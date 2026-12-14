@@ -1,0 +1,180 @@
+import React, { useId, useState } from "react";
+import { Star, Copy, ChevronDown } from "lucide-react";
+import { assessCondition } from "./condition.js";
+import { metrics, checkedTime, passportId } from "./passport";
+import { duration } from "./tester-metrics";
+import { currentTester } from "./tester-profile.js";
+
+function summaryRows(r,data){
+  const values=Object.fromEntries(data.main);
+  const model=(r.model||"Нет данных").replace(/^(?:NVIDIA )?GeForce /i,"");
+  const field=(name,label=name)=>[label,values[name]??r.facts[name]??"Нет данных"];
+  const rows=[["Модель",model]];
+  const peak=field("Пик температуры");
+  const volume=Number(r.facts["Ёмкость, байт"]);
+  const num=n=>Number.isFinite(n)?n.toLocaleString("ru-RU"):"Нет данных";
+  switch(r.kind){
+    case "gpu": return [...rows,["Стресс-тест",duration(r.elapsed)],
+      field("Видеопамять"),field("Тип памяти"),field("Пик температуры","Температура GPU"),field("Ошибки VRAM","Ошибки памяти"),
+      field("Буфер VRAM"),r.version===currentTester?[...field("DirectX 11","DirectX 11 · 3D"),"render"]:field("Проходы до / после прогрева","Проходы до / после"),
+      field("ByteBridge OpenCL"),field("Ошибки FP32 / целых чисел","Ошибки FP32 / целых")];
+    case "cpu": return [...rows,field("Ядра / потоки"),field("Сокет"),["Частота · пик",r.peaks.mhz>0?num(r.peaks.mhz)+" МГц":"Нет данных"],
+      peak,field("Запас до остановки"),field("Скорость SHA-256"),field("Ошибки SHA-256 / FP32"),
+      r.version===currentTester?["Целые · ошибки",num(r.values.cpuIntegerErrors)]:["Сверки FP32",num(r.values.cpuFloatChecks)],
+      ["Стресс-тест",duration(r.elapsed)]];
+    case "ram": return [...rows,field("Модулей"),field("Буфер ОЗУ"),field("Полных проходов"),field("Ошибки ОЗУ"),field("Пик DIMM"),
+      field("Пик CPU"),field("Запас до остановки"),field("Настроено 1, MT/s","Модуль 1 · MT/s"),["Стресс-тест",duration(r.elapsed)]];
+    case "mb": return [...rows,...data.main.map(([label,value])=>[
+      ({"Установленный процессор":"Процессор","Слоты RAM по SMBIOS":"Слоты ОЗУ","Опрошено устройств PnP":"Устройства PnP","Ошибки групп PnP":"Ошибки PnP"})[label]||label,value
+    ]),["Проверка портов","Вручную"]];
+    default: return [...rows,["Объём",volume>0?num(Math.round(volume/1e9))+" ГБ":"Нет данных"],
+      field("SMART"),field("Наработка"),peak,field("Интерфейс"),field("Чтение выборки"),field("Прочитано выборочно"),
+      ...(r.kind==="ssd"?[field("Использовано ресурса"),field("Ошибки носителя")]:
+      [field("Переназначенные секторы","Переназначено"),["Ожидают / сбойные",num(r.values.pending)+" / "+num(r.values.uncorrectable)]])];
+  }
+}
+
+// A topic for each cell in the same order as the compact rows above.
+const topics={
+  gpu:["identity","cycle","vram","type","heat","vramErrors","buffer","passes","speed","compute"],
+  cpu:["identity","processor","processor","speed","heat","heat","speed","compute","compute","cycle"],
+  ram:["identity","modules","buffer","passes","ramErrors","heat","heat","heat","modules","cycle"],
+  mb:["identity","identity","identity","identity","board","board","board","ports","ports","ports"],
+  ssd:["identity","disk","smart","smart","heat","disk","read","read","wear","smart"],
+  hdd:["identity","disk","smart","smart","heat","disk","read","read","smart","smart"]
+};
+
+function Readings({fields,r,detail,example,ok}){
+  const rating=assessCondition(r);
+  const [active,setActive]=useState(null);
+  const id=useId();
+  const toggle=(i,button)=>{
+    setActive(prev=>prev===i?null:i);
+    requestAnimationFrame(()=>{
+      if(!button.isConnected)return;
+      const rect=button.getBoundingClientRect();
+      if(rect.top<0||rect.bottom>innerHeight-80)button.scrollIntoView({block:"center"});
+    });
+  };
+  const control=i=>({"aria-expanded":active===i,"aria-controls":id+"-"+i,onClick:e=>toggle(i,e.currentTarget)});
+  const panel=(i,topic,name)=>(
+    <div key={i+"panel"} id={id+"-"+i} style={typeof i==="number"?{order:2*(i-i%2)+3}:undefined} className="pp-panel" hidden={active!==i}
+         role="region" aria-label={name}>
+      {active===i&&(topic==="condition"?<Calculation rating={rating} example={example}/>:detail(topic))}
+    </div>
+  );
+  return <>
+    <Scores {...rating} label={<>Балл<br/>теста</>} control={control("condition")}/>
+    {panel("condition","condition","Расчёт оценки состояния")}
+    <div className="pp-fields">
+      {fields.map(([name,value,topic],i)=><React.Fragment key={name}>
+        <button type="button" className="pp-field" style={{order:2*i}} {...control(i)} aria-label={name+" · "+value}>
+          <span>{name}</span><b>{value}</b><ChevronDown aria-hidden="true" size={14}/>
+        </button>
+        {panel(i,topic||topics[r.kind][i],name)}
+      </React.Fragment>)}
+    </div>
+    <small className="passport-disclosure" role="status">
+      {example?"Демо · расчёт по учебным данным.":<>
+        {ok?(r.kind==="mb"?"Только опрос Windows":"Ошибок не выявлено"):
+          (r.state==="fault"?"Обнаружена ошибка. ":"Проверка не завершена. ")+(r.reason||"")}
+        {r.signed?" · Подпись сервера":" · Без подписи сервера"}
+      </>}
+    </small>
+    <div className="pp-actions">
+      <button type="button" {...control("all")}>Этапы и показатели<ChevronDown size={13} aria-hidden="true"/></button>
+      <button type="button" {...control("missing")}>Не проверено · {r.missingCount}<ChevronDown size={13} aria-hidden="true"/></button>
+    </div>
+    {panel("all","all","Этапы и показатели")}
+    {panel("missing","missing","Не проверено")}
+  </>;
+}
+
+function Scores({grade,score,stars,label,control}){
+  return <div className={"scores"+(control?" pp-rating":"")}>
+    <div><small>Класс состояния</small><strong>{grade||"—"}</strong></div>
+    <div><small>{label}</small><strong>{score??"—"}{score!=null&&<em>/100</em>}</strong></div>
+    <div>
+      <small>Оценка состояния</small>
+      <span className="stars" aria-label={stars?stars+" из 5":"Без оценки"}>
+        {[1,2,3,4,5].map(i=><Star key={i} size={19} aria-hidden="true" fill={i<=stars?"currentColor":"none"}/>)}
+      </span>
+    </div>
+    {control&&<button type="button" className="pp-rating-toggle" {...control}
+      aria-label={grade?"Как рассчитан класс "+grade+", "+score+" из 100, звёзд "+stars+" из 5":"Почему нет оценки"}
+      title={grade?"Как рассчитана оценка":"Почему нет оценки"}><ChevronDown size={14} aria-hidden="true"/></button>}
+  </div>;
+}
+
+function Calculation({rating,example}){
+  const {score,grade,stars,steps,reason,version}=rating;
+  return <>
+    <b>{grade?"Расчёт оценки":"Без оценки"} · <span className="pp-code">{version}</span></b>
+    {reason?<p>{reason}</p>:<>
+      <div className="pp-table pp-steps">
+        <div><span>{example?"Учебный пример":"Полный цикл без ошибок"}</span><b>100</b></div>
+        {steps.map(([label,value])=><div key={label}><span>{label}</span><b>{value}</b></div>)}
+        <div><span>Класс {grade} · {"★".repeat(stars)}</span><b>{score}/100</b></div>
+      </div>
+      {steps.some(([,v])=>v.startsWith("до "))&&<p>После вычетов применяется самый низкий из указанных пределов.</p>}
+      <p>Оценка относится к условиям этой проверки. По ней нельзя предсказать срок службы.</p>
+    </>}
+    <a className="bb-preview" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Шкала и правила расчёта</a>
+  </>;
+}
+
+export function PassportFace({p,toast,r,data,ok,example,detail}){
+  const legacy = !r || example;
+  const { score, stars, grade, rows, hours, degradation } = !r ? metrics(p) : {};
+  const code=passportId(p)||"№ "+p.id.slice(0,8).toUpperCase();
+  const [copied,setCopied]=useState(false);
+  async function copyId(){
+    try{
+      await navigator.clipboard.writeText(code);
+      if(toast)toast("Скопировано");
+      else {setCopied(true);setTimeout(()=>setCopied(false),1500)}
+    }catch{toast?.(code)}
+  }
+  const number = new Intl.NumberFormat("ru-RU");
+  const stamp = checkedTime(p);
+  const date = stamp
+    ? new Intl.DateTimeFormat("ru-RU", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "Europe/Moscow",
+      }).format(stamp) + " МСК"
+    : "Дата недоступна";
+  const fields=r?summaryRows(r,data):[...rows,
+    ["Часы работы",hours===null?"Нет данных":number.format(hours)+" ч"],
+    ["Деградация",degradation===null?"Нет данных":number.format(degradation)+" %"]];
+  const tag=legacy?(p.report?"Стенд":"Демо"):r.signed?"Подписан":"Локальный";
+  return (
+    <section className="passport passport-gloss">
+      <div className="passport-topline"><span>BYTEBRIDGE / DEVICE IDENTITY</span><span className="sample">{tag}</span></div>
+      <h2 className="passport-wordmark" aria-label="Hardware Passport — цифровой паспорт">
+        <span className="passport-hardware" aria-hidden="true">Hardware</span>
+        <span className="passport-digital" aria-hidden="true">Passport</span>
+      </h2>
+      <div className="row flex passid">
+        <button
+          onClick={copyId}
+          title="Скопировать ID"
+        >
+          {copied?"Скопировано":code} <Copy size={14} />
+        </button>
+        <span>{legacy?(p.report?"Проверено ":"Демо от "):""}{date}</span>
+      </div>
+      {!r&&<Scores grade={p.report?grade:p.grade} score={score} stars={stars} label={p.report?"Балл стенда":"Демо-балл"}/>}
+      {r?<Readings fields={fields} r={r} detail={detail} example={example} ok={ok}/>:<>
+      <dl>
+        {fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl>
+      <small className="passport-disclosure">
+        {p.report ? "Стендовая проверка 16 МиБ. Устройство не сертифицировано." : p.seller === "demo"
+          ? "Пример результатов. Фактическое состояние устройства не подтверждено."
+          : "Оборудование не тестировалось. Класс не присвоен."}
+      </small>
+      </>}
+    </section>
+  );
+}

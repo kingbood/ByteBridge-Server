@@ -1,0 +1,169 @@
+import {assessCondition} from "./condition.js";
+import {compare} from "./identity.js";
+import {seeds} from "./parts.js";
+// Private handoff for the static GitHub Pages build. No trust is placed in
+// reports from a seller-controlled computer. No Worker API accepts these.
+import {profiles,validCycle,currentTester} from "./tester-profile.js";
+// Append only, matching the compact metric order in Core/Pages.cs.
+const metricNames="activeSec stopC tempSamples idleC meanC marginC stressLoad stressMhz stressWatts earlyRate lateRate rateChangePct clockChangePct thermalFlags throttleReads slowdownFlags powerFlags sensorLosses minTjMarginC wheaEvents displayResets diskEvents availableRamMiB availableCommitMiB gpuPreflightErrors vramBufferMiB vramSegments vramPatterns vramHostWords vramInitialRounds vramWarmRounds vramRounds vramErrors computeErrors integerErrors integerRuns checkedGflops dxWidth dxHeight dxFrames dxErrors dxPixels dxFps dxActiveSec dxHresult vramSec stressSec renderSec warmVramSec benchSec rampSec fillSec verifySec workers shaErrors sha256MiBs cpuFloatChecks cpuFloatErrors cpuIntegerChecks cpuIntegerErrors bufferMiB ramErrors ramPatterns ramVerifiedMiB smartSamples readCoveragePct sampleMiB sampleReadMiBs readErrors readMaxMs slowReads availableSpare spareThreshold unsafeShutdowns powerOnHours percentageUsed pending reallocated mediaErrors criticalWarning uncorrectable minute1 minute2 minute3 minute4 minute5 minute6 minute7 minute8 minute9 minute10 minute11 minute12 minute13 minute14 minute15".split(" ");
+function expand(r){
+  if(r?.packed==null)return;
+  ensure(r.version===currentTester&&Array.isArray(r.packed)&&r.packed.length<=metricNames.length&&r.values&&typeof r.values==="object");
+  r.packed.forEach((v,i)=>{
+    if(v===null)return;
+    const name=metricNames[i];
+    ensure(Number.isFinite(v)&&!Object.hasOwn(r.values,name));
+    r.values[name]=v;
+  });
+  delete r.packed;
+}
+async function unpack(data) {
+  const bytes=new Uint8Array(data);
+  if(bytes[0]!==31||bytes[1]!==139)return bytes;
+  // Bound inflated data even when a local user controls both key and ciphertext.
+  const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+  const output=new Uint8Array(65536);
+  let length=0;
+  try {
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      ensure(length+value.length<=output.length);
+      output.set(value,length);length+=value.length;
+    }
+  }finally{await reader.cancel()}
+  return output.subarray(0,length);
+}
+const keyOf = id => "bytebridge.job.v1." + id;
+const hex = bytes => Array.from(bytes, b=>b.toString(16).padStart(2,"0")).join("");
+const supported = kind => Object.hasOwn(profiles,kind);
+const now = () => Date.now();
+const lifetime = 2*60*60*1000;
+const sameProfile = "Откройте ссылку из отчёта в том же браузере и профиле, где создавали объявление. Если прошло два часа, начните новую проверку.";
+function pending(id) {
+  const name=keyOf(id), job=JSON.parse(localStorage.getItem(name)||"null");
+  if (job && (job.issued>now()+30000 || now()-job.issued>lifetime)) {
+    localStorage.removeItem(name);
+    return null;
+  }
+  return job;
+}
+function ensure(condition,reason) {
+  if(!condition)throw Error(reason || "Сводка проверки повреждена или не совпадает с заданием.");
+}
+export function testerPages({one,run,persist,refresh,locked}){
+  const read=id=>one("SELECT id,seller,created,state,data FROM lots WHERE id=? AND seller='local-preview' AND state='draft'",[id]);
+  function order(id){
+    const row=one("SELECT o.id,o.created,o.lot,p.saleRef FROM orders o LEFT JOIN order_passports p ON p.orderId=o.id WHERE o.id=? AND o.buyer='local-preview' AND o.state='received'",[id]);
+    if(!row)return null;
+    const sale=row.saleRef?JSON.parse(row.saleRef):null;
+    return {...row,sale,kind:sale?.kind||seeds.find(p=>p.id===row.lot)?.cat};
+  }
+  const start=(listing,action="download")=>{
+    const buyer=listing.recheck===true,mode=buyer?"order":"pages";
+    const id=listing.id.replaceAll("-",""),kind=listing.cat;
+    ensure(/^[a-f0-9]{32}$/.test(id)&&supported(kind),"Для этой категории нет проверки в клиенте.");
+    ensure(window.isSecureContext && crypto.subtle && /^https?:$/.test(location.protocol),"Для запуска откройте сайт ByteBridge по HTTPS.");
+    let job;
+    try{
+      const row=buyer?order(listing.id):read(listing.id);
+      ensure(row&&row.created===listing.created&&(buyer?row.kind:JSON.parse(row.data).cat)===kind,"Обновите черновик.");
+      const storage=localStorage;
+      for(const entry of Object.keys(storage)){
+        if(entry.startsWith(keyOf("")))pending(entry.slice(keyOf("").length));
+      }
+      job=pending(id);
+      // Reusing an outstanding ticket lets a seller open an already installed
+      // app if the browser renamed the installer or download was interrupted.
+      if(!job || !!job.buyer!==buyer || job.kind!==kind || job.created!==listing.created || job.id!==listing.id || action==="replace"){
+        job={buyer,id:listing.id,created:listing.created,kind,key:hex(crypto.getRandomValues(new Uint8Array(32))),issued:now()};
+        storage.setItem(keyOf(id),JSON.stringify(job));
+      }
+    }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
+    window.dispatchEvent(new Event("bb-job"));
+    const a=document.createElement("a");
+    if(action==="open"){
+      a.href=`bytebridge://${mode}/${kind}/${id}/${job.key}`;
+    }else{
+      a.href=new URL("ByteBridge-Setup.exe?v=0.8.5",location.href).href;
+      a.download=`ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`;
+    }
+    a.rel="noreferrer";document.body.appendChild(a);a.click();a.remove();
+  };
+  async function accept(hash){
+    const match=/^#bb-result\/([a-f0-9]{32})\.([-_A-Za-z0-9]{40,1760})$/.exec(hash);
+    ensure(match,"Некорректная ссылка возврата.");
+    const [,id,token]=match;
+    const job=pending(id);
+    ensure(job && job.id.replaceAll("-","")===id && supported(job.kind),sameProfile);
+    let r;
+    try{
+      const key=await crypto.subtle.importKey("raw",Uint8Array.from(job.key.match(/../g),b=>parseInt(b,16)),"AES-GCM",false,["decrypt"]);
+      const bytes=Uint8Array.from(atob(token.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+      const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:new TextEncoder().encode((job.buyer?"bb-order1/":"bb1/")+id+"/"+job.kind)},key,bytes.slice(12));
+      r=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await unpack(plain)));
+    }catch{throw Error("Не удалось проверить одноразовый ключ отчёта. Вернитесь в исходный черновик.");}
+    expand(r);
+    validate(r,job);
+    // This transport never carries a server certificate.
+    r.signed=false;
+    delete r.condition;
+    delete r.grade;
+    delete r.score;
+    delete r.stars;
+    delete r.identified;
+    delete r.id;
+    if((r.v===1||r.version!==currentTester)&&r.state==="completed"){
+      r.state="incomplete";
+      r.reason="Проверка из предыдущей версии. Скачайте тестер 0.8.0 и пройдите проверку заново.";
+    }
+    return locked(()=>{
+      refresh();
+      ensure(pending(id)?.key===job.key,sameProfile);
+      if(job.buyer){
+        const row=order(job.id);
+        ensure(r.buyer===true&&row&&row.created===job.created&&row.kind===r.kind,"Заказ недоступен для этой проверки.");
+        const comparison=compare(row.sale,r);
+        const result={id:crypto.randomUUID(),...comparison,summary:r};
+        run("INSERT INTO order_passports(orderId,saleRef,buyerReport) VALUES(?,?,?) ON CONFLICT(orderId) DO UPDATE SET buyerReport=excluded.buyerReport",[job.id,row.saleRef||"null",JSON.stringify(result)]);
+        if(comparison.comparison==="MISMATCH")run("UPDATE orders SET state='dispute',note=? WHERE id=? AND state='received'",["Расхождение с паспортом. "+comparison.differences.join(", "),job.id]);
+        run("INSERT INTO checks VALUES(?,?,?,?,?)",[result.id,"local-preview",job.id,now(),comparison.comparison]);
+        persist();localStorage.removeItem(keyOf(id));
+        return "orders";
+      }
+      ensure(!r.buyer);
+      const row=read(job.id);
+      ensure(row && row.created===job.created,"Черновик уже обработан или недоступен.");
+      const data=JSON.parse(row.data);
+      ensure(data.cat===r.kind && !data.reportId && data.hardwareCheck?.finished!==r.finished);
+      // One writing transaction under the database lock. Mark a failed or
+      // partial report visible on the draft but keep publication disabled.
+      const state=r.state==="completed"&&r.errors===0?"ready":"draft";
+      if(state==="ready")data.name=r.model;
+      data.hardwareCheck=r;
+      run("UPDATE lots SET data=?, state=? WHERE id=? AND seller='local-preview' AND state='draft' AND created=?",
+        [JSON.stringify(data),state,row.id,row.created]);
+      persist();
+      localStorage.removeItem(keyOf(id));
+      return row.id;
+    });
+  }
+  return {start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
+}
+function validate(r,job){
+  const object=x=>x && typeof x==="object"&&!Array.isArray(x);
+  const fields=(x,max,test)=>object(x)&&Object.keys(x).length<=max&&Object.entries(x).every(([k,v])=>k.length<=60&&test(v));
+  const short=x=>typeof x==="string"&&x.length<=160;
+  const count=x=>Number.isSafeInteger(x)&&x>=0;
+  ensure(object(r)&&r.kind===job.kind&&((r.v===2&&[currentTester,"0.7.0"].includes(r.version)&&r.seconds===profiles[r.kind])||(r.v===1&&r.seconds===({gpu:600,cpu:300,ram:600,ssd:60,hdd:120,mb:0})[r.kind]))&&short(r.model)&&short(r.reason));
+  ensure(r.unit==null||typeof r.unit==="string"&&/^[a-f0-9]{64}$/.test(r.unit));
+  ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
+  ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);
+  ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
+  if(r.state==="completed"){
+    ensure(r.errors===0&&r.model.trim());
+    if(r.v===2)ensure(validCycle(r)&&assessCondition(r).score!==null,"В отчёте нет всех обязательных этапов или превышен порог остановки.");
+    if(r.kind==="gpu"&&Object.hasOwn(r.values,"gpuPreflightErrors"))ensure(r.values.gpuPreflightErrors===0);
+    if(["gpu","cpu","ram"].includes(r.kind))ensure(r.elapsed>=r.seconds-1&&Number.isFinite(r.peaks.temp));
+  }
+}

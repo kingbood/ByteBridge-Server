@@ -1,0 +1,298 @@
+import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify} from 'node:crypto'
+import {isDeepStrictEqual as equal} from 'node:util'
+import {compare,identity,hasUnit} from '../app/identity.js'
+import {assessCondition} from '../app/condition.js'
+import {profiles,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+export {profiles}
+export const hash=s=>createHash('sha256').update(s).digest('hex')
+const token=(n=32)=>randomBytes(n).toString('hex')
+const format='ieee-p1363'
+const object=x=>x&&typeof x==='object'&&!Array.isArray(x)
+const bound=(s,n)=>typeof s==='string'&&s.length<=n
+const validKey=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
+export function requireThat(ok,status=400,message='Проверка отклонена'){
+  if(!ok)throw Object.assign(Error(message),{status})
+}
+const check=requireThat
+function parseKey(s){
+  check(bound(s,180))
+  try{
+    const k=createPublicKey({key:Buffer.from(s,'base64'),format:'der',type:'spki'})
+    check(k.asymmetricKeyType==='ec'&&k.asymmetricKeyDetails.namedCurve==='prime256v1')
+    return k
+  }catch{check(false)}
+}
+const fields=['temp','hotspot','memoryC','load','mhz','memoryMhz','watts','rpm','rate']
+const displayFields=['PCI ID','PCI Vendor','VRAM, МиБ','Тип видеопамяти','VBIOS','OpenCL · драйвер','Глобальная память OpenCL, МиБ','Ядра','Потоки','Сокет','Модулей','Настроено 1, MT/s','Ёмкость, байт','Интерфейс','Прошивка','SMART','Ревизия','BIOS','Слоты RAM по SMBIOS','Установлено модулей','Шина памяти, бит','Порог драйвера NVML, °C','Предел NVIDIA, °C','Память по справочнику NVIDIA (не замер)',
+  'Производитель','Источник отпечатка','Серийный номер платы','Частота WMI, МГц','Кэш L2, КиБ','Кэш L3, КиБ','ОЗУ, МиБ','Опрошено устройств PnP',
+  'Датчик температуры','Контроль троттлинга','Direct3D','Direct3D · первое расхождение','VRAM · место расхождения','Память GPU','PawnIO','Термодатчики DIMM','Установленный процессор','HealthStatus Windows',...boardFields,...boardFields.map(k=>k+' · устройств')]
+function checkSamples(samples,seconds){
+  check(Array.isArray(samples)&&samples.length<2400)
+  let t=-1
+  for(const s of samples){
+    check(object(s)&&Number.isFinite(s.sec)&&s.sec>=0&&s.sec>=t&&s.sec<=seconds+5&&bound(s.phase,24))
+    check(fields.every(k=>s[k]==null||Number.isFinite(s[k])&&s[k]>=0&&s[k]<=1e9))
+    check(s.load==null||s.load<=101)
+    t=s.sec
+  }
+}
+function validate(r,j,now){
+  check(r?.version==='0.8.0'&&[false,undefined].includes(r.plan?.extended)&&r.plan?.kind===j.kind&&r.plan.seconds===j.seconds&&typeof r.plan.write==='boolean'&&(!r.plan.write||j.kind==='ssd'))
+  check(['completed','incomplete','fault'].includes(r.state)&&bound(r.model,512)&&bound(r.vendor,128)&&bound(r.reason,2048))
+  check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=j.seconds+5)
+  check(object(r.facts)&&Object.entries(r.facts).every(([k,v])=>k.length<=128&&bound(v,512)))
+  check(object(r.results)&&Object.entries(r.results).every(([k,v])=>k.length<=128&&Number.isFinite(v)))
+  check(Array.isArray(r.missing)&&r.missing.length<256&&r.missing.every(s=>bound(s,512)))
+  check(r.unitHash==null||validKey(r.unitHash))
+  const start=Date.parse(r.started),end=Date.parse(r.finished)
+  check(start>=j.claimed-120000&&end>=start&&Math.abs(now-end)<=120000&&end-start+1500>=r.elapsed*1000)
+  check(now-j.claimed+1500>=r.elapsed*1000)
+  checkSamples(r.samples,j.seconds)
+  if(r.state!=='completed')return
+  const p=r.results,k=j.kind
+  check(!r.errors&&r.model.trim()&&validKey(r.configuration)&&validKey(r.snapshot))
+  const peaks={}
+  for(const sample of r.samples)for(const field of fields)if(Number.isFinite(sample[field]))peaks[field]=Math.max(peaks[field]??0,sample[field])
+  check(validCycle({...r,values:p,kind:k,seconds:j.seconds,peaks}))
+  if(k==='mb'){check(r.facts.BIOS&&r.samples.length===0);return}
+  const limit={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k]
+  check(p.stopC>5&&p.stopC<=limit&&r.samples.length>=2)
+  let prev=-1
+  for(const s of r.samples){
+    check(s.temp>=5&&s.temp<p.stopC&&(s.hotspot==null||s.hotspot<92)&&(s.memoryC==null||s.memoryC<(k==='ram'?65:88)))
+    if(['gpu','cpu','ram'].includes(k))check(s.sec-prev<3.25)
+    prev=s.sec
+  }
+  check(r.samples[0].temp<p.stopC-8)
+  if(['gpu','cpu','ram'].includes(k)){
+    check(r.elapsed>=j.seconds&&prev>=j.seconds-3&&r.passes>0&&r.samples.length>j.seconds/2)
+    check(r.samples[0].sec===0&&r.samples[0].phase==='idle'&&p.activeSec>0&&p.activeSec<=r.elapsed+.05)
+    check(p.tempSamples===r.samples.length-1)
+    const active=r.samples.slice(1)
+    const near=(name,n)=>check(Number.isFinite(p[name])&&Math.abs(n-p[name])<=.0051)
+    near('idleC',r.samples[0].temp)
+    near('meanC',active.reduce((a,s)=>a+s.temp,0)/active.length)
+    near('marginC',p.stopC-peaks.temp)
+    const stress=active.filter(s=>s.phase==='stress')
+    for(const [key,field] of [['stressLoad','load'],['stressMhz','mhz'],['stressWatts','watts']]){
+      const numbers=stress.map(s=>s[field]).filter(Number.isFinite)
+      if(numbers.length)near(key,numbers.reduce((a,b)=>a+b,0)/numbers.length)
+      else check(p[key]==null)
+    }
+    const median=a=>{a.sort((x,y)=>x-y);return (a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2}
+    const early=stress.filter(s=>s.sec<stress[0].sec+60&&s.rate>0).map(s=>s.rate)
+    const late=stress.filter(s=>s.sec>stress.at(-1).sec-60&&s.rate>0).map(s=>s.rate)
+    if(early.length>=20&&late.length>=20){
+      const start=median(early),end=median(late)
+      near('earlyRate',start);near('lateRate',end);near('rateChangePct',(end/start-1)*100)
+    }else check(p.earlyRate==null&&p.lateRate==null&&p.rateChangePct==null)
+    const startClocks=stress.filter(s=>s.sec<stress[0].sec+60&&s.mhz>0).map(s=>s.mhz)
+    const endClocks=stress.filter(s=>s.sec>stress.at(-1).sec-60&&s.mhz>0).map(s=>s.mhz)
+    if(startClocks.length>=20&&endClocks.length>=20)near('clockChangePct',(median(endClocks)/median(startClocks)-1)*100)
+    else check(p.clockChangePct==null)
+    for(let i=0;i<15;i++){
+      const rows=r.samples.slice(1).filter(s=>s.sec>=60*i&&(s.sec<60*(i+1)||i===14))
+      check(rows.length>0&&Math.abs(Math.max(...rows.map(s=>s.temp))-p['minute'+(i+1)])<.051)
+    }
+    const phases={gpu:['vram','stress','render','warmVram','bench'],cpu:['ramp','stress','bench'],ram:['fill','verify']}[k]
+    check(phases.every(q=>r.samples.some(s=>s.phase===q)))
+    for(const s of r.samples.slice(1)){
+      if(k==='ram')check(phases.includes(s.phase))
+      else if(s.sec>0){
+        const edges=k==='gpu'?[180,450,675,765]:[30,720]
+        const i=edges.filter(edge=>s.sec>=edge).length
+        check(s.phase===phases[i]||edges.some((b,j)=>Math.abs(s.sec-b)<.002&&[phases[j],phases[j+1]].includes(s.phase)))
+      }
+    }
+  }
+  if(k==='ssd'||k==='hdd'){
+    check(p.smartSamples===r.samples.length)
+    check(r.facts.SMART==='Good'&&['criticalWarning','mediaErrors','pending','reallocated','uncorrectable'].every(v=>p[v]==null||p[v]===0))
+    check((p.percentageUsed??0)<100)
+    if(k==='hdd')check(p.pending===0&&p.reallocated===0&&p.sampleMiB===256)
+    else check(p.sampleMiB===128||p.fileReadMiBs>0)
+    if(r.plan.write)check(p.writtenMiB===64&&p.writeMiBs>0)
+  }
+}
+function summary(r,j,id,now,live){
+  const peaks={}
+  for(const s of r.samples)for(const k of fields)if(!(s.phase==="render"&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
+  const incomplete=!live&&r.state==='completed'
+  return {id,signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,elapsed:r.elapsed,
+    state:incomplete?'incomplete':r.state,reason:incomplete?'Не получены все контрольные замеры. Нужна ручная проверка.':r.reason,
+    finished:now,passes:r.passes,errors:r.errors,values:r.results,peaks,absent:r.missing,missingCount:r.missing.length,
+    facts:Object.fromEntries(Object.entries(r.facts).filter(([k])=>(k!=="Серийный номер платы"&&displayFields.includes(k))||memoryFields.test(k)||(k==="Серийный номер платы"&&r.facts[k]==="Прочитан и скрыт")))}
+}
+export function ledger(db,key,clock=Date.now){
+  const photoUrl=(lot,value)=>value?'/photos/'+lot+'?v='+hash(value).slice(0,20):null
+  db.function('bb_photo_url',{deterministic:true},photoUrl)
+  const pub=createPublicKey(key),get=(q,...p)=>db.prepare(q).get(...p),run=(q,...p)=>db.prepare(q).run(...p)
+  const pepper=createHmac('sha256',key.export({type:'pkcs8',format:'der'})).update('ByteBridge/private-unit-index/v1').digest()
+  const audit=(actor,what,id)=>run('INSERT INTO activity VALUES(?,?,?,?,?)',randomUUID(),actor,what,id,clock())
+  db.exec(`
+   CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, actor TEXT, lot TEXT, ord TEXT, sale TEXT, kind TEXT, seconds INTEGER,
+    ticket TEXT UNIQUE, issued INTEGER, expires INTEGER, claimed INTEGER, pub TEXT, challenge TEXT, nonce TEXT, seq INTEGER DEFAULT 0,
+    lastAt INTEGER,lastSec REAL, received TEXT);
+   CREATE TABLE IF NOT EXISTS issued_units(token TEXT NOT NULL,lot TEXT NOT NULL,report TEXT PRIMARY KEY);
+   CREATE INDEX IF NOT EXISTS unit_lot ON issued_units(token,lot);
+   CREATE TABLE IF NOT EXISTS ticks(job TEXT,seq INTEGER,stamp INTEGER,digest TEXT,count INTEGER,PRIMARY KEY(job,seq));
+   CREATE TABLE IF NOT EXISTS attestations(id TEXT PRIMARY KEY,job TEXT UNIQUE,lot TEXT,ord TEXT,actor TEXT,stamp INTEGER,
+    payload TEXT,signature TEXT,evidence TEXT,requestHash TEXT,sampleHash TEXT UNIQUE);
+   CREATE INDEX IF NOT EXISTS report_lot ON attestations(lot,ord,stamp);
+   CREATE INDEX IF NOT EXISTS job_owner ON jobs(actor,lot,ord);`)
+  function read(id){
+    const row=get('SELECT * FROM attestations WHERE id=?',id)
+    if(!row)return
+    try{
+      if(!verify('sha256',Buffer.from(row.payload),{key:pub,dsaEncoding:format},Buffer.from(row.signature,'base64')))return
+      const a=JSON.parse(row.payload)
+      if(a.id!==id||a.job!==row.job||a.lot!==row.lot||a.order!==row.ord||a.actorHash!==hash(row.actor)||a.stamp!==row.stamp||hash(row.evidence)!==a.evidenceHash)return
+      const raw=JSON.parse(row.evidence)
+      return {a,unit:raw.report.unitHash,payload:row.payload,signature:row.signature}
+    }catch{return}
+  }
+  function validListing(lot,d){
+    const s=d.hardwareCheck,record=s&&read(s.id)
+    return !!record&&record.a.lot===lot&&!record.a.order&&equal(s,record.a.summary)&&d.cat===s.kind&&
+      (s.state!=='completed'||d.name===s.model)
+  }
+  function validSale(lot,pin){
+    const l=get('SELECT * FROM lots WHERE id=?',lot)
+    if(!l)return false
+    const d=JSON.parse(l.data)
+    return validListing(lot,d)&&(pin===undefined||pin===d.hardwareCheck.id)&&d.hardwareCheck.state==='completed'&&read(d.hardwareCheck.id).a.actorHash===hash(l.seller)
+  }
+  function validOrder(order,pin,latest){
+    const receipt=read(latest.id)?.a
+    const last=get('SELECT id FROM attestations WHERE ord=? ORDER BY rowid DESC LIMIT 1',order.id)
+    return !!receipt&&last?.id===receipt.id&&receipt.order===order.id&&receipt.lot===order.lot&&receipt.actorHash===hash(order.buyer)&&
+      receipt.original===pin.saleRef&&equal(latest,{...receipt.verdict,id:receipt.id,summary:receipt.summary})&&validSale(order.lot,pin.saleRef)
+  }
+  function validConfirmation(order,pin,latest){
+    const active=get('SELECT 1 FROM jobs WHERE ord=? AND received IS NULL AND expires>?',order.id,clock())
+    return !active&&validOrder(order,pin,latest)
+  }
+  function target(actor,ref,purpose){
+    check(purpose==='sale'||purpose==='recheck')
+    const buyer=purpose==='recheck'
+    const row=buyer?get(`SELECT l.*,p.saleRef FROM orders o JOIN lots l ON l.id=o.lot JOIN order_passports p ON p.orderId=o.id
+      WHERE o.id=? AND o.buyer=? AND o.state='received' AND l.state='reserved'`,ref,actor):
+      get("SELECT * FROM lots WHERE id=? AND seller=? AND state='draft'",ref,actor)
+    check(row&&!get('SELECT blocked FROM members WHERE id=?',actor)?.blocked,403)
+    const d=JSON.parse(row.data)
+    check(Object.hasOwn(profiles,d.cat))
+    if(buyer)check(row.saleRef===d.hardwareCheck?.id&&validSale(row.id),409,'Исходный паспорт не подтверждён')
+    return {lot:row.id,ord:buyer?ref:null,sale:row.saleRef??null,kind:d.cat}
+  }
+  function current(j){
+    check(j&&j.claimed&&!j.received&&j.expires>clock(),409)
+    const t=target(j.actor,j.ord||j.lot,j.ord?'recheck':'sale')
+    check(t.lot===j.lot&&t.sale===j.sale&&t.kind===j.kind,409)
+  }
+  function issue(actor,{ref,purpose}){
+    check(typeof ref==='string'&&ref.length===36)
+    const {lot,ord,sale,kind}=target(actor,ref,purpose)
+    const now=clock(),ticket=token(24),job=randomUUID()
+    check(get('SELECT count(*) n FROM jobs WHERE actor=? AND issued>?',actor,now-60000).n<8,429)
+    run('UPDATE jobs SET ticket=NULL,expires=0 WHERE actor=? AND lot=? AND ord IS ? AND received IS NULL',actor,lot,ord)
+    run('INSERT INTO jobs(id,actor,lot,ord,sale,kind,seconds,ticket,issued,expires) VALUES(?,?,?,?,?,?,?,?,?,?)',
+      job,actor,lot,ord,sale,kind,profiles[kind],hash(ticket),now,now+900000)
+    audit(actor,'tester-'+purpose,ref)
+    return {ticket,job,kind,expires:now+900000}
+  }
+  function claim({ticket,publicKey}){
+    check(typeof ticket==='string'&&/^[a-f0-9]{48}$/.test(ticket))
+    parseKey(publicKey)
+    const now=clock(),nonce=token()
+    const j=get('UPDATE jobs SET claimed=?,expires=?,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *',
+       now,now+1800000,nonce,nonce,publicKey,hash(ticket),now)
+    current(j)
+    return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,seconds:j.seconds,live:true,challenge:nonce}
+  }
+  function receive({payload,signature},tick){
+    check(bound(payload,tick?65536:2000000)&&bound(signature,96))
+    const bytes=Buffer.from(payload,'base64')
+    let m
+    try{m=JSON.parse(bytes.toString())}catch{check(false)}
+    check(typeof m?.job==='string'&&m.job.length===36)
+    const j=get('SELECT * FROM jobs WHERE id=?',m.job),now=clock()
+    check(j?.pub&&verify('sha256',bytes,{key:parseKey(j.pub),dsaEncoding:format},Buffer.from(signature,'base64')),403)
+    if(!tick&&j.received){
+      const old=get('SELECT requestHash FROM attestations WHERE id=?',j.received)
+      check(old?.requestHash===hash(bytes)&&read(j.received),409)
+      return {id:j.received,duplicate:true}
+    }
+    current(j)
+    if(tick){
+      check(m.seq===j.seq&&m.nonce===j.nonce&&m.samples?.length>0&&m.samples.length<64,409)
+      checkSamples(m.samples,j.seconds)
+      const sec=m.samples.at(-1).sec
+      check(sec*1000<=now-j.claimed+1200)
+      if(j.seq===0)check(m.samples.length===1&&sec<4)
+      else check(m.samples[0].sec>=j.lastSec&&sec-j.lastSec>=14&&sec-j.lastSec<=20&&
+        Math.abs((now-j.lastAt)-(sec-j.lastSec)*1000)<9000&&
+        Math.abs(now-get('SELECT stamp FROM ticks WHERE job=? AND seq=0',j.id).stamp-sec*1000)<10000)
+      const nonce=token()
+      run('INSERT INTO ticks VALUES(?,?,?,?,?)',j.id,j.seq,now,hash(JSON.stringify(m.samples)),m.samples.length)
+      run('UPDATE jobs SET nonce=?,seq=seq+1,lastAt=?,lastSec=? WHERE id=?',nonce,now,sec,j.id)
+      return {nonce}
+    }
+    check(m.challenge===j.challenge,409)
+    const r=m.report
+    validate(r,j,now)
+    const ticks=db.prepare('SELECT seq,stamp,digest,count FROM ticks WHERE job=? ORDER BY seq').all(j.id)
+    let offset=0
+    for(const t of ticks){
+      const chunk=r.samples.slice(offset,offset+t.count)
+      check(hash(JSON.stringify(chunk))===t.digest,409)
+      offset+=t.count
+    }
+    const live=j.kind==='mb'||(m.last===j.nonce&&m.seq===j.seq&&ticks.length>0&&r.elapsed>=j.lastSec-.5&&
+      r.elapsed-j.lastSec<20&&now-ticks[0].stamp>=r.elapsed*1000-10000&&now-j.lastAt<=120000)
+    const id=randomUUID(),s=summary(r,j,id,now,live)
+    s.condition=assessCondition(s)
+    if(s.state==='completed')check(s.condition.score!==null,400,'Некорректные данные для оценки состояния')
+    // Stable ordering makes deduplication independent of JSON key order and null omission.
+    const samplesHash=hash(JSON.stringify(r.samples.map(s=>[s.sec,s.phase,...fields.map(k=>s[k]??null)])))
+    const dedupe=s.state==='completed'&&r.samples.length>=8?samplesHash:null
+    if(dedupe)check(!get('SELECT id FROM attestations WHERE sampleHash=?',dedupe),409,'Повтор набора измерений')
+    const before=j.ord?read(j.sale):null
+    const verdict=j.ord?compare({...before.a.summary,unit:before.unit},{...s,unit:r.unitHash}):null
+    const evidence=JSON.stringify({report:r,ticks,challenge:j.challenge,clientKey:j.pub,proof:signature,body:payload})
+    const device=hasUnit({unit:r.unitHash})?hash(JSON.stringify([j.lot,j.kind,r.unitHash])):null
+    const receipt={schema:1,id,job:j.id,actorHash:hash(j.actor),lot:j.lot,order:j.ord,original:j.sale,stamp:now,
+      device,configuration:hash(JSON.stringify(identity(s))),health:hash(JSON.stringify([samplesHash,r.results,r.errors])),
+      evidenceHash:hash(evidence),summary:s,verdict,live,ticks:ticks.length,source:j.ord?'buyer-controlled':'seller-controlled'}
+    const text=JSON.stringify(receipt)
+    const seal=sign('sha256',Buffer.from(text),{key,dsaEncoding:format}).toString('base64')
+    run('INSERT INTO attestations VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,j.id,j.lot,j.ord,j.actor,now,text,seal,evidence,hash(bytes),dedupe)
+    run('UPDATE jobs SET received=? WHERE id=?',id,j.id)
+    if(!j.ord){
+      const d=JSON.parse(get('SELECT data FROM lots WHERE id=?',j.lot).data)
+      if(s.state==='completed'&&s.identified){
+        const index=createHmac('sha256',pepper).update(j.kind+'|'+r.unitHash).digest('hex')
+        if(get('SELECT 1 FROM issued_units WHERE token=? AND lot<>?',index,j.lot))audit(j.actor,'duplicate-unit-review',j.lot)
+        run('INSERT INTO issued_units VALUES(?,?,?)',index,j.lot,id)
+      }
+      d.hardwareCheck=s
+      if(s.state==='completed')d.name=s.model
+      run('UPDATE lots SET data=?,state=? WHERE id=?',JSON.stringify(d),s.state==='completed'?'ready':'draft',j.lot)
+    }else{
+      run('UPDATE order_passports SET buyerReport=? WHERE orderId=?',JSON.stringify({...verdict,id,summary:s}),j.ord)
+      if(verdict.comparison==='MISMATCH'){
+        run("UPDATE orders SET state='dispute',note=? WHERE id=?",'Расхождение с паспортом. '+verdict.differences.join(', '),j.ord)
+        audit(j.actor,'auto-dispute',j.ord)
+      }
+    }
+    run('INSERT INTO checks VALUES(?,?,?,?,?)',id,j.actor,j.ord||j.lot,now,verdict?.comparison||s.state)
+    audit(j.actor,'tester-report',id)
+    return {id,state:s.state,comparison:verdict?.comparison}
+  }
+  function passport(id){
+    const record=read(id),a=record?.a
+    check(a&&!a.order&&validSale(a.lot)&&get(`SELECT 1 FROM lots l JOIN members m ON l.seller=m.id WHERE l.id=? AND m.blocked=0
+      AND l.state IN ('published','reserved','sold') AND json_extract(l.data,'$.hardwareCheck.id')=?`,a.lot,id),404)
+    return {payload:record.payload,signature:record.signature,publicKey:pub.export({type:'spki',format:'der'}).toString('base64')}
+  }
+  return {issue,claim,receive,passport,photoUrl,validListing,validSale,validOrder,validConfirmation,read,supports:k=>Object.hasOwn(profiles,k)}
+}

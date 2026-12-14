@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797180639688,
+      "tag": "0000_wandering_black_panther",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797239346999,
+      "tag": "0001_web_and_gpu",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797240286885,
+      "tag": "0002_moderation",
+      "breakpoints": true
+    }
+  ]
+}

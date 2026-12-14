@@ -1,0 +1,19 @@
+[Unit]
+Description=ByteBridge verified local database backup
+After=bytebridge.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/bytebridge
+User=bytebridge
+Group=bytebridge
+EnvironmentFile=/etc/bytebridge.env
+ExecStart=/bin/sh /opt/bytebridge/pilot/backup.sh
+UMask=0077
+StateDirectory=bytebridge bytebridge-backups
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true

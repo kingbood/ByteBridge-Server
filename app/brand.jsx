@@ -1,0 +1,203 @@
+import React, { useEffect, useRef } from "react";
+import { Box, Store, Info, ShieldCheck } from "lucide-react";
+import { swatches, colorFor } from "./parts";
+import marks from "./marks.json";
+
+export function brandOf(name) {
+  if (!name) return "";
+  const text = name.trim().toLowerCase();
+  return (
+    Object.keys(swatches).find(
+      (x) => text === x.toLowerCase() || text.startsWith(x.toLowerCase() + " "),
+    ) || name.split(" ")[0]
+  );
+}
+function LogoMark({ name }) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = marks[slug];
+  const standalone = [
+    "asus",
+    "samsung",
+    "intel",
+    "nzxt",
+    "toshiba",
+    "amd",
+    "sony",
+    "seagate",
+    "dell",
+  ].includes(slug);
+  return (
+    <div key={name} className="watermark" aria-label={name}>
+      {path && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className={standalone ? "solo" : ""}
+        >
+          <path d={path} fill="currentColor" />
+        </svg>
+      )}
+      {(!standalone || !path) && <b>{name}</b>}
+    </div>
+  );
+}
+function wave(canvas, from, to, transitioning) {
+  const ctx = canvas.getContext("2d");
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let width, height, size, cols, cells;
+  let raf;
+  const start = performance.now();
+
+  function resize() {
+    width = canvas.width = canvas.clientWidth;
+    height = canvas.height = canvas.clientHeight;
+    if (!width || !height) {
+      cells = [];
+      return;
+    }
+    size = height / 4;
+    cols = Math.ceil(width / size);
+    cells = Array.from({ length: cols * 4 }, (_, index) => {
+      const x = index % cols;
+      const y = Math.floor(index / cols);
+      const delay =
+        (1.02 * (cols - 1 - x)) / cols +
+        y * 0.041 +
+        0.038 * Math.sin(x * 1.7 + y * 2.7);
+      return {
+        x, y, delay,
+        cycle: -1,
+        duration: 3 + Math.random() * 5,
+        offset: Math.random() * 6,
+        visible: false,
+        opacity: 0,
+      };
+    });
+  }
+
+  function frame(now) {
+    ctx.clearRect(0, 0, width, height);
+    const t = (now - start) / 1000;
+    if (width && height && !document.hidden) {
+      for (const cell of cells) {
+        const { x, y, delay } = cell;
+        const progress = transitioning
+          ? Math.max(0, Math.min(1, (t - delay) / 0.49))
+          : 1;
+        const cx = x * size + size / 2;
+        const cy = y * size + size / 2;
+        const radius = size / 2;
+        const square = (extent, color) => {
+          ctx.fillStyle = color;
+          ctx.fillRect(cx - extent, cy - extent, extent * 2, extent * 2);
+        };
+
+        if (progress < 1) {
+          square(radius + 0.7, from);
+          if (progress > 0) {
+            const bloom = Math.sin(Math.PI * progress);
+            square(radius + 0.6, progress < 0.44 ? from : to);
+            square(radius * bloom, "rgba(255,255,255,.9)");
+            square(radius * bloom * 0.82, progress < 0.44 ? to : from);
+            square(radius * Math.min(1, progress * 1.6), to);
+            if (progress < 0.68)
+              square(radius * (0.68 - progress) * 0.85, from);
+          }
+          continue;
+        }
+
+        // Each cell begins breathing as soon as the wave clears that cell.
+        const elapsed = t - (transitioning ? delay + 0.49 : 0);
+        const phase = (elapsed + cell.offset) / cell.duration;
+        const cycle = Math.floor(phase);
+        if (cycle !== cell.cycle) {
+          cell.cycle = cycle;
+          cell.visible = Math.random() < 0.22;
+          cell.opacity = 0.06 + Math.random() * 0.10;
+        }
+        const fade = Math.sin(Math.PI * (phase - cycle)) ** 2 * Math.min(1, elapsed / 0.65);
+        if (cell.visible)
+          square(radius, `rgba(255,255,255,${fade * cell.opacity})`);
+      }
+    }
+    if (!motion.matches) raf = requestAnimationFrame(frame);
+  }
+
+  const observer = new ResizeObserver(resize);
+  resize();
+  observer.observe(canvas);
+  const refresh = () => {
+    cancelAnimationFrame(raf);
+    if (motion.matches) ctx.clearRect(0, 0, width, height);
+    else raf = requestAnimationFrame(frame);
+  };
+  motion.addEventListener("change", refresh);
+  refresh();
+  return () => {
+    cancelAnimationFrame(raf);
+    observer.disconnect();
+    motion.removeEventListener("change", refresh);
+    ctx.clearRect(0, 0, width, height);
+  };
+}
+export function BrandHeader({ brand, go, screen, open }) {
+  const baseColor = "#1f73c2";
+  const color = brand ? colorFor(brand) : baseColor;
+  const prev = useRef(color),
+    ref = useRef(null);
+  useEffect(() => {
+    const from = prev.current;
+    prev.current = color;
+    return wave(
+      ref.current,
+      from === color ? baseColor : from,
+      color,
+      from !== color || Boolean(brand),
+    );
+  }, [brand, color, baseColor]);
+  let rgb = color.match(/[0-9a-f]{2}/gi).map((x) => parseInt(x, 16));
+  let light = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 139;
+  return (
+    <div
+      className={"brandstrip " + (brand ? "" : "neutral")}
+      style={{ background: color, color: light ? "#10191c" : "#fff" }}
+    >
+      <canvas ref={ref} aria-hidden="true" />
+      <div className="wrap row">
+        <div className="stripnav">
+          {[
+            [Store, "Объявления", "home"],
+            [Box, "Конфигуратор", "build"],
+            [Info, "О ByteBridge", "about"],
+          ].map(([Icon, title, key]) => (
+            <button
+              key={key}
+              className={
+                screen === key ||
+                (key === "home" && ["catalog", "lot"].includes(screen))
+                  ? "active"
+                  : ""
+              }
+              onClick={() => go(key)}
+            >
+              <Icon size={18} />
+              {title}
+            </button>
+          ))}
+        </div>
+        {brand ? (
+          <LogoMark name={brand} />
+        ) : (
+          <button
+            className="lookup"
+            aria-label="Проверить паспорт"
+            onClick={() => open("lookup")}
+          >
+            <ShieldCheck size={21} />
+            <span>Проверить паспорт</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

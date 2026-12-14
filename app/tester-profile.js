@@ -1,0 +1,51 @@
+// Versioned requirements for a new marketplace passport, independent of optional sensors.
+export const profiles={gpu:900,cpu:900,ram:900,ssd:60,hdd:120,mb:0};
+export const memoryFields=/^(?:Модуль \d+|(?:Настроено|Паспортная скорость) \d+, MT\/s|SPD \d+ · [^, ]{1,24}, нс)$/u;
+export const boardFields=["Устройства PCI / PCIe","Контроллеры SATA","USB","Сеть","Аудио"];
+const integer=(n,min=0)=>Number.isSafeInteger(n)&&n>=min;
+export const currentTester="0.8.0";
+// Old passports remain readable. Only the current client may complete a new job.
+function extendedCycle(r){
+  const k=r.kind,p=r.values;
+  if(["wheaEvents","displayResets","diskEvents","thermalFlags","sensorLosses","slowdownFlags"].some(key=>p[key]!=null&&p[key]!==0))return false;
+  if(p.throttleReads!=null&&(!integer(p.throttleReads,1)||p.thermalFlags!==0||
+     p.powerFlags!=null&&(!integer(p.powerFlags)||p.powerFlags>p.throttleReads)))return false;
+  if(k==="mb")return true;
+  if(k==="ssd"||k==="hdd"){
+    if(!integer(p.smartSamples,2)||p.availableSpare<p.spareThreshold||p.extendedMiB!=null||p.readFailureOffset!=null)return false;
+    if(/nvme/i.test(r.facts["Интерфейс"])&&(!["availableSpare","spareThreshold","criticalWarning","mediaErrors","percentageUsed"].every(key=>Number.isFinite(p[key]))||
+        !(p.availableSpare>0&&p.availableSpare<=100&&p.spareThreshold>=0&&p.spareThreshold<=100&&(p.availableSpare>p.spareThreshold||p.spareThreshold===100))))return false;
+    if(p.sampleMiB==null)return k==="ssd"&&p.readErrors==null;
+    return p.readErrors===0&&p.readMaxMs>=0&&integer(p.slowReads)&&p.readCoveragePct>=0&&p.readCoveragePct<=100;
+  }
+  const limits={gpu:{vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135},cpu:{rampSec:30,stressSec:690,benchSec:180},ram:{fillSec:900,verifySec:900}}[k];
+  if(Object.entries(limits).some(([name,max])=>!(p[name]>0&&p[name]<=max+3)))return false;
+  const total=Object.keys(limits).reduce((sum,name)=>sum+p[name],0);
+  if(total>r.elapsed+.1)return false;
+  if(k==="cpu")return p.cpuIntegerErrors===0&&integer(p.cpuIntegerChecks,64)&&p.cpuIntegerChecks===p.cpuFloatChecks&&p.cpuIntegerChecks===r.passes*16;
+  if(k==="ram")return p.ramPatterns===12&&r.passes>=12&&p.ramVerifiedMiB===r.passes*p.bufferMiB;
+  const perRound=p.vramSegments*256;
+  return p.vramPatterns===12&&p.vramInitialRounds>=12&&p.vramWarmRounds>=12&&p.vramSegments===p.vramBufferMiB/16&&
+    integer(p.vramHostWords,p.vramRounds*perRound)&&p.vramHostWords%256===0&&p.vramHostWords<(p.vramRounds+2)*perRound&&
+    integer(p.dxFrames,60)&&p.dxWidth===640&&p.dxHeight===360&&p.dxPixels===p.dxFrames*640*360&&
+    p.dxErrors===0&&p.dxHresult==null&&p.dxFps>0&&p.dxActiveSec>0&&p.dxActiveSec<=p.renderSec+.01;
+}
+export function validCycle(r){
+  const k=r.kind,p=r.values,s=r.peaks,f=r.facts;
+  if(![currentTester,"0.7.0"].includes(r.version)||!p||!s||!f||!Object.hasOwn(profiles,k)||r.seconds!==profiles[k]||r.state!=="completed"||r.errors!==0||!r.model?.trim())return false;
+  if(r.version===currentTester&&!extendedCycle(r))return false;
+  if(k==="mb")return !!f.BIOS && Number(f["Опрошено устройств PnP"])>0 && p.pnpGroupErrors===0;
+  const max={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k];
+  if(!(p.stopC>5&&p.stopC<=max&&s.temp>=5&&s.temp<p.stopC)||s.hotspot>=92||s.memoryC>=(k==="ram"?65:88))return false;
+  if(k==="ssd"||k==="hdd"){
+    if(f.SMART!=="Good"||["criticalWarning","mediaErrors","pending","reallocated","uncorrectable"].some(x=>p[x]!=null&&p[x]!==0)||p.percentageUsed>=100)return false;
+    return k==="hdd"?p.pending===0&&p.reallocated===0&&p.sampleMiB===256&&p.sampleReadMiBs>0:
+      (p.sampleMiB===128&&p.sampleReadMiBs>0||p.fileReadMiBs>0&&p.writtenMiB===64&&p.writeMiBs>0);
+  }
+  if(!(r.elapsed>=900&&r.elapsed<=905&&integer(r.passes,1)&&p.activeSec>0&&p.activeSec<=r.elapsed+.05&&integer(p.tempSamples,450)))return false;
+  if(k==="gpu")return p.gpuPreflightErrors===0&&p.vramErrors===0&&p.computeErrors===0&&p.integerErrors===0&&
+    integer(p.integerRuns,1)&&integer(p.vramInitialRounds,8)&&integer(p.vramWarmRounds,8)&&integer(p.vramRounds,p.vramInitialRounds+p.vramWarmRounds)&&
+    p.vramBufferMiB>=32&&p.vramBufferMiB<=(r.version===currentTester?8192:2048)&&p.vramBufferMiB%16===0&&p.checkedGflops>0&&(p.thermalFlags==null||p.thermalFlags===0);
+  if(k==="cpu")return p.sha256MiBs>0&&p.shaErrors===0&&p.cpuFloatErrors===0&&integer(p.cpuFloatChecks,1);
+  return p.ramErrors===0&&r.passes>=8&&p.bufferMiB>=64&&p.bufferMiB<=4096;
+}

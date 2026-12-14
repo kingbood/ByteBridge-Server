@@ -1,0 +1,24 @@
+[Unit]
+Description=ByteBridge closed pilot
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/bytebridge
+User=bytebridge
+Group=bytebridge
+EnvironmentFile=/etc/bytebridge.env
+ExecStart=/usr/bin/node /opt/bytebridge/pilot/server.mjs
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+StateDirectory=bytebridge
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target
