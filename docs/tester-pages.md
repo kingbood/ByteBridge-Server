@@ -43,17 +43,18 @@
 
 ## Обновление
 
-В корне Pages должны находиться index.html, ByteBridge-Setup.exe, ByteBridge-3D.html, ByteBridge-Source.zip, method.html и tester-sha256.txt. При обновлении используйте совместимую сборку клиента и обновляйте версию ссылок. Сохраняйте .nojekyll. Исходники привязки представлены в app/tester-pages.js, app/tester.jsx, app/tester-metrics.js, app/tester.css и tools/build-pages.mjs.
+Соберите страницы в ByteBridge-Server. Обновите версию ссылок в app/tester-pages.js, app/tester.jsx и tools/check-tester.mjs. Проверьте сборку командой npm test.
 
 ```sh
 npm run pages
 npm test
-node tools/check-tester.mjs
-sha256sum ByteBridge-Setup.exe ByteBridge-3D.html index.html ByteBridge-Source.zip launch.html ByteBridge-Pilot.zip mvp.html > tester-sha256.txt
 ```
 
-Старый консольный стенд в tester и серверный сценарий проверки GPU используют собственный протокол. Для Pages они не нужны.
+Перенесите index.html и method.html в рабочую копию [публичного сайта](https://github.com/kingbood/ByteBridge). Из каталога out [тестера](https://github.com/kingbood/ByteBridge-Tester) скопируйте ByteBridge-Setup.exe и ByteBridge-3D.html. Сохраните .nojekyll, public, guide и страницы справки. Не добавляйте серверный пакет, базы данных, ключи или исходные архивы. В корне сайта обновите контрольные суммы перед публикацией.
 
+```sh
+sha256sum ByteBridge-Setup.exe ByteBridge-3D.html index.html method.html mvp.html launch.html > tester-sha256.txt
+```
 
 ## Обновление 0.3.1 для компьютеров с небольшим объёмом ОЗУ
 
