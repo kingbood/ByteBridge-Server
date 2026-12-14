@@ -1,0 +1,91 @@
+const peaks={
+  temp:"Температура, °C",hotspot:"Hotspot, °C",memoryC:"Температура памяти, °C",load:"Нагрузка, %",mhz:"Частота, МГц",memoryMhz:"Память, МГц",
+  watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
+};
+const result={
+  sceneFrames:"Отрисовано кадров",sceneFps:"Последнее окно, FPS",sceneAvg:"Средняя скорость, FPS",sceneMin:"Минимум, FPS",sceneMax:"Максимум, FPS",sceneMs:"Время кадра в последнем окне, мс",sceneElapsed:"Время серии 3D, с",gpuUsedMiB:"Занято VRAM, МиБ",gpuTotalMiB:"Объём VRAM, МиБ",gpuLimitW:"Лимит мощности, Вт",fan0Pct:"Вентилятор 0, %",fan1Pct:"Вентилятор 1, %",fan0Rpm:"Вентилятор 0, об/мин",fan1Rpm:"Вентилятор 1, об/мин",
+  vramSec:"Первая проверка VRAM, с",stressSec:"Вычислительная нагрузка, с",renderSec:"Графический этап, с",
+  warmVramSec:"Повторная проверка VRAM, с",benchSec:"Измерение скорости, с",rampSec:"Плавный старт, с",
+  fillSec:"Запись в ОЗУ, с",verifySec:"Сверка ОЗУ, с",
+  vramPatterns:"Шаблоны VRAM",vramSegments:"Сегменты VRAM по 16 МиБ",vramHostWords:"Слова VRAM, сверенные на CPU",
+  dxFrames:"Сверено пар кадров",dxPixels:"Проверено позиций пикселей",dxErrors:"Ошибки рендеринга",
+  dxFps:"Пар кадров в секунду со сверкой",dxActiveSec:"Рендеринг и сверка, с",dxWidth:"Ширина кадра, пикс.",dxHeight:"Высота кадра, пикс.",
+  dxHresult:"Код DirectX · HRESULT",
+  clockChangePct:"Изменение частоты под нагрузкой, %",minTjMarginC:"Минимальный запас до TjMax, °C",
+  powerFlags:"Опросов с лимитом мощности",slowdownFlags:"Опросов с аппаратным замедлением или сигналом питания",sensorLosses:"Потери данных датчика",
+  wheaEvents:"WHEA · предупреждения и ошибки в системе",displayResets:"Сбросы видеодрайвера в системе",diskEvents:"Ошибки или повторы операций диска в системе",
+  cpuIntegerChecks:"Сверки целых чисел CPU",cpuIntegerErrors:"Несовпадения целых чисел CPU",
+  ramPatterns:"Шаблоны ОЗУ",ramVerifiedMiB:"Сверено за все проходы ОЗУ, МиБ",
+  smartSamples:"Замеры SMART",readMaxMs:"Наибольшее время чтения блока, мс",slowReads:"Чтения от 250 мс",
+  readCoveragePct:"Прочитано от объёма диска, %",readErrors:"Ошибки чтения",availableSpare:"Резерв NVMe, %",
+  spareThreshold:"Порог резерва NVMe, %",unsafeShutdowns:"Небезопасные отключения",
+  extendedMiB:"Расширенное чтение, МиБ",extendedReadMiBs:"Расширенное чтение, МиБ/с",extendedComplete:"Прочитан весь накопитель",
+  "vramInitialRounds": "VRAM до прогрева · проходы",
+  "vramWarmRounds": "VRAM после прогрева · проходы",
+  "vramErrors": "Несовпадения в VRAM",
+  "computeErrors": "Несовпадения FP32 GPU",
+  "integerErrors": "Несовпадения целых чисел GPU / CPU",
+  "integerRuns": "Целочисленные сверки GPU / CPU",
+  "tempSamples": "Замеры температуры в цикле",
+  "idleC": "До старта, °C",
+  "meanC": "Средняя за цикл, °C",
+  "marginC": "Запас до остановки, °C",
+  "stressLoad": "Средняя загрузка под нагрузкой, %",
+  "stressWatts": "Средняя мощность под нагрузкой, Вт",
+  "stressMhz": "Средняя частота под нагрузкой, МГц",
+  "rateChangePct": "Изменение скорости за этап нагрузки, %",
+  "throttleReads": "Опросов флагов ограничений",
+  "thermalFlags": "Опросов с тепловым ограничением",
+  "ramErrors": "Несовпадения в ОЗУ",
+  "shaErrors": "Несовпадения SHA-256",
+  "cpuFloatChecks": "Сверки FP32 CPU",
+  "cpuFloatErrors": "Несовпадения FP32 CPU",
+  "pnpGroupErrors": "Ошибки PnP в проверенных группах",
+  "readFailureOffset": "Смещение ошибки чтения, байт",
+  gpuPreflightErrors:"Несовпадения в пробе OpenCL",availableRamMiB:"Свободная ОЗУ до теста, МиБ",availableCommitMiB:"Запас выделения Windows, МиБ",
+  vramBufferMiB:"Буфер VRAM, МиБ",vramRounds:"Сверок VRAM",activeSec:"Время выполнения задач, с",checkedGflops:"Расчёты, GFLOP/s",
+  stopC:"Порог остановки, °C",sha256MiBs:"SHA-256, МиБ/с",workers:"Потоки теста",bufferMiB:"Область ОЗУ, МиБ",
+  powerOnHours:"Наработка, ч",powerCycles:"Включений",hostWritesGiB:"Записано, ГиБ",percentageUsed:"Использовано ресурса по SMART, %",mediaErrors:"Ошибки носителя",
+  criticalWarning:"Critical Warning",reallocated:"Переназначенные секторы",pending:"Нестабильные секторы",uncorrectable:"Неисправимые секторы",
+  readErrorRateRaw:"Ошибки чтения, RAW",writeMiBs:"Запись, МиБ/с",writtenMiB:"Объём записи, МиБ",fileReadMiBs:"Чтение файла, МиБ/с",
+  sampleMiB:"Выборка, МиБ",sampleReadMiBs:"Чтение выборки, МиБ/с",
+};
+export const hresult=n=>"0x"+(n>>>0).toString(16).padStart(8,"0").toUpperCase();
+export function measurementRows(r,include=()=>true){
+  const number=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:2});
+  const rows=[];
+  if(include("Длительность")&&r.kind!=="mb")rows.push(["Длительность",duration(r.elapsed)]);
+  if(include("Видеопамять")&&r.kind==="gpu"&&r.facts["VRAM, МиБ"]>0)rows.push(["Видеопамять",number(Number(r.facts["VRAM, МиБ"])/1024)+" ГиБ"]);
+  if(include("Объём")&&r.kind==="ram"&&r.facts["ОЗУ, МиБ"]>0)rows.push(["Объём",number(Number(r.facts["ОЗУ, МиБ"])/1024)+" ГиБ"]);
+  if(r.passes||r.errors){
+    const passLabel=({gpu:"Пакеты FP32",cpu:"Сверки SHA-256",ram:"Полные проходы ОЗУ",ssd:"Блоки чтения",hdd:"Блоки чтения"})[r.kind]||"Проходы";
+    if(include(passLabel))rows.push([passLabel,number(r.passes)]);
+    if(include("Ошибки сверки")&&(!["ssd","hdd"].includes(r.kind)||r.values.fileReadMiBs>0||r.errors))rows.push(["Ошибки сверки",number(r.errors)]);
+  }
+  for(const [k,v] of Object.entries(r.peaks)){
+    const label=k==="rate"&&r.kind==="gpu"?"OpenCL, GFLOP/s":k==="temp"&&r.kind==="ram"?"Температура CPU, °C":peaks[k];
+    if(label&&include(k))rows.push([label+" · макс.",number(v)]);
+  }
+  for(const [k,v] of Object.entries(r.values)){
+    let label=result[k];
+    if(k==="earlyRate"||k==="lateRate")label=(k==="earlyRate"?"Первая минута нагрузки":"Последняя минута нагрузки")+" · медиана, "+(r.kind==="gpu"?"GFLOP/s":"МиБ/с");
+    if(k.endsWith(" · ошибки PnP"))label=k;
+    if(!label||!include(k))continue;
+    const value=k==="dxHresult"?hresult(v):k==="extendedComplete"?(v===1?"Да":"Нет"):
+      k==="readCoveragePct"&&v>0&&v<.01?"< 0,01":number(v);
+    rows.push([label,value]);
+  }
+  for(const [k,v] of Object.entries(r.facts)){
+    if(k==="VRAM, МиБ"||k==="ОЗУ, МиБ")continue;
+    else if(k==="Ёмкость, байт" && Number(v)>0){if(include("Объём"))rows.push(["Объём",number(Number(v)/1e9)+" ГБ"]);}
+    else if(include(k))rows.push([k,v]);
+  }
+  return rows;
+}
+
+export function duration(sec){
+  if(!Number.isFinite(sec))return "Нет данных";
+  const n=Math.floor(sec);
+  return n>=60?Math.floor(n/60)+" мин"+(n%60?" "+(n%60)+" с":""):sec.toLocaleString("ru-RU",{maximumFractionDigits:1})+" с";
+}
+export const missingText=name=>result[name]||name;

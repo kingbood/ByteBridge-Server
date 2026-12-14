@@ -1,0 +1,207 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import {generateKeyPairSync,sign,verify,createPublicKey,randomBytes} from 'node:crypto'
+import {open,saveCopy} from './store.mjs'
+import {application} from './server.mjs'
+import {compare} from '../app/identity.js'
+import {hash} from './ledger.mjs'
+import {verifyPassport} from './verify.mjs'
+const vendor='NVIDIA',model='GeForce RTX 2060'
+const facts={'PCI ID':'VEN_10DE&DEV_1F08&SUBSYS_12345678','VRAM, МиБ':'6144',VBIOS:'1.01'}
+const original={kind:'gpu',state:'completed',model,facts,errors:0,unit:hash('first')}
+test('Identity, stable configuration and health stay separate',()=>{
+  const verdict=b=>compare(original,{...original,...b}).comparison
+  assert.equal(verdict({peaks:{temp:53,mhz:1500}}),'MATCH')
+  assert.equal(verdict({unit:hash('second')}),'MISMATCH')
+  assert.equal(verdict({unit:null}),'UNVERIFIABLE')
+  assert.equal(verdict({unit:hash('board'),facts:{...facts,'Источник отпечатка':'Номер платы'}}),'UNVERIFIABLE')
+  assert.equal(verdict({facts:{...facts,VBIOS:'1.02'}}),'PARTIAL MATCH')
+  assert.equal(verdict({facts:{...facts,'VRAM, МиБ':'12288'}}),'MISMATCH')
+  assert.equal(verdict({state:'fault',errors:2}),'PARTIAL MATCH')
+  assert.equal(verdict({facts:{...facts,'PCI ID':'VEN_10DE&DEV_1F00'}}),'MISMATCH')
+  assert.equal(compare(null,original).comparison,'UNVERIFIABLE')
+})
+test('Two accounts, live checkpoints, signed passports, recheck, dispute and restore',async t=>{
+  let time=Date.now()
+  const dir=mkdtempSync(join(tmpdir(),'bb-private-')),store=open(dir,()=>time)
+  const origin='http://127.0.0.1:39147'
+  const server=application(store,origin)
+  server.listen(39147,'127.0.0.1');await once(server,'listening')
+  t.after(()=>{server.close();store.db.close()})
+  const guide=await fetch(origin+'/method.html')
+  const html=await guide.text(),script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+  assert.equal(guide.status,200)
+  assert(script&&html.includes('id="condition"')&&html.includes('id="gpu"'))
+  assert(guide.headers.get('content-security-policy').includes("'sha256-"+Buffer.from(hash(script.replace(/\r\n?/g,'\n')),'hex').toString('base64')+"'"))
+  async function req(path,data,cookie='',status=200,headers={}){
+    const res=await fetch(origin+path,{method:data?'POST':'GET',headers:{...(data?{'content-type':'application/json'}:{}),
+      ...(!path.startsWith('/v1/')?{origin}:{}),cookie,...headers},body:data?JSON.stringify(data):undefined})
+    const d=await res.json()
+    assert.equal(res.status,status,path+' '+JSON.stringify(d).slice(0,200))
+    return res.headers.get('set-cookie')?.split(';')[0]||d
+  }
+  const register=async login=>{
+    const data={login,invite:store.invite(),password:randomBytes(14).toString('hex')}
+    const cookie=await req('/auth/register',data)
+    await req('/auth/register',{...data,login:login+'2'},'',403)
+    return cookie
+  }
+  const seller=await register('seller'),buyer=await register('buyer')
+  await req('/api',null,'',401)
+  const action=(cookie,type,id,details={},status=200)=>req('/api',{type,id,...details},cookie,status)
+  const api=async cookie=>req('/api',null,cookie)
+  const create=async()=> (await action(seller,'create','',{name:'Draft',cat:'gpu',price:9999,city:'Москва'})).next
+  const job=(user,ref,purpose='sale',code=200)=>req('/jobs',{ref,purpose},user,code)
+  // Mobile clients can manage existing items and orders but cannot post.
+  const mobile={'user-agent':'Mozilla/5.0 (iPhone) Mobile'}
+  await req('/api',{type:'create',name:'Draft',cat:'gpu',price:9999,city:'Москва'},seller,403,mobile)
+  await req('/api',null,seller,200,mobile)
+  const first=await create()
+  await req('/api',{type:'publish',id:first},seller,403,{'sec-ch-ua-mobile':'?1'})
+  const image='data:image/jpeg;base64,'+Buffer.from([255,216,255,217]).toString('base64')
+  const pic=(await action(seller,'edit',first,{photo:image})).lots.find(l=>l.id===first).photo
+  assert(pic.startsWith('/photos/'+first+'?v='))
+  const checkPicture=async (user,status)=>{
+    const resp=await fetch(origin+pic,{headers:{cookie:user}})
+    assert.equal(resp.status,status)
+    if(status===200){
+      assert.equal(resp.headers.get('content-type'),'image/jpeg')
+      assert.equal(Buffer.from(await resp.arrayBuffer()).toString('base64'),image.slice(23))
+    }
+  }
+  await checkPicture('',401)
+  await checkPicture(buyer,404)
+  await checkPicture(seller,200)
+  await action(seller,'edit',first,{photo:pic,price:9999})
+  await action(seller,'test',first,{},400)
+  await job(buyer,first,'sale',403)
+  await req('/api',{type:'publish',id:first},seller,403,{origin:'https://example.invalid'})
+  const expired=await job(seller,first)
+  time+=901000
+  async function report(user,ref,unit,temp,{fail=false,incomplete=false,stale=false}={}){
+    const p=user===seller?'sale':'recheck'
+    const {ticket}=await job(user,ref,p)
+    const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+    const publicKey=pair.publicKey.export({format:'der',type:'spki'}).toString('base64')
+    const claim=(ticket,code=200)=>req('/v1/claim',{ticket,publicKey},'',code)
+    if(ref===first&&temp===41)await claim(expired.ticket,409)
+    const a=await claim(ticket)
+    await claim(ticket,409)
+    const started=new Date(time).toISOString()
+    assert.equal(a.purpose,p)
+    const envelope=m=>{
+      const bytes=Buffer.from(JSON.stringify({job:a.job,...m}))
+      const signature=sign('sha256',bytes,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64')
+      return {payload:bytes.toString('base64'),signature}
+    }
+    const post=(body,code=201)=>req('/v1/reports',body,'',code)
+    const samples=[]
+    let nonce=a.challenge,seq=0,offset=0
+    for(let i=0;i<=900;i++){
+      if(i)time+=1000
+      samples.push({sec:i,temp:temp+(i%7),phase:i===0?'idle':i<180?'vram':i<450?'stress':i<675?'render':i<765?'warmVram':'bench'})
+      if(!incomplete&&i%15===0){
+        const body=envelope({seq,nonce,samples:samples.slice(offset)})
+        const route='/v1/checkpoint'
+        nonce=(await req(route,body)).nonce
+        if(seq===0)await req(route,body,'',409)
+        seq++;offset=samples.length
+      }
+    }
+    const r={version:'0.8.0',started,finished:new Date(time).toISOString(),plan:{kind:'gpu',seconds:900,write:false},passes:457,
+      condition:{grade:'A',score:100},state:'completed',elapsed:900,reason:'Test',vendor,model,errors:0,missing:[],samples,unitHash:unit,configuration:hash('cfg'),snapshot:hash('snap'),
+      facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/900,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:138240000,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:900,
+        ...Object.fromEntries(Array.from({length:15},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
+    const packet=report=>envelope({report,seq,last:nonce,challenge:a.challenge})
+    if(fail){
+      await post({...packet(r),signature:Buffer.alloc(64).toString('base64')},403)
+      await post(packet({...r,errors:1}),400)
+      for(const field of [{vramPatterns:11},{vramHostWords:512},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:226},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{idleC:3},{meanC:1},{marginC:19},{rateChangePct:10},{vramWarmRounds:7},{integerErrors:1},{minute8:1},{tempSamples:700},{vramErrors:1}])await post(packet({...r,results:{...r.results,...field}}),400)
+      await post(packet({...r,version:'0.7.0'}),400)
+      await post(packet({...r,plan:{...r.plan,extended:true}}),400)
+      await post(packet({...r,samples:samples.map(s=>s.phase==='render'?{...s,phase:'stress'}:s)}),400)
+      await post(packet({...r,elapsed:600}),400)
+      await post(packet({...r,samples:samples.map((s,i)=>i===1?{...s,temp}:s)}),409)
+      await post(packet({...r,plan:{...r.plan,kind:'ram'}}),400)
+    }
+    if(stale){await post(packet(r),409);return}
+    const result=await post(packet(r))
+    assert.equal((await post(packet(r))).duplicate,true)
+    await post(packet({...r,passes:9999}),409)
+    return result
+  }
+  await action(seller,'create','',{name:'Case',cat:'case',price:9999,city:'Москва'},400)
+  const receipt=await report(seller,first,original.unit,41,{fail:true})
+  const pub='/passport/'+receipt.id
+  await req(pub,null,'',404)
+  await action(seller,'publish',first)
+  await checkPicture(buyer,200)
+  const packet=await req(pub)
+  assert(verify('sha256',Buffer.from(packet.payload),{key:createPublicKey({key:Buffer.from(packet.publicKey,'base64'),type:'spki',format:'der'}),dsaEncoding:'ieee-p1363'},Buffer.from(packet.signature,'base64')))
+  assert(!JSON.stringify(packet).includes(original.unit))
+  const trusted=hash(Buffer.from(packet.publicKey,'base64'))
+  assert.equal(verifyPassport(packet,trusted,receipt.id).lot,first)
+  assert.throws(()=>verifyPassport(packet,hash('other'),receipt.id))
+  assert.throws(()=>verifyPassport({...packet,payload:packet.payload+' '},trusted,receipt.id))
+  assert.throws(()=>verifyPassport(packet,trusted,first))
+  assert(!packet.payload.includes(original.unit))
+  assert.equal(JSON.parse(packet.payload).summary.identified,true)
+  const rating=JSON.parse(packet.payload).summary.condition
+  assert.deepEqual([rating.version,rating.score,rating.grade,rating.stars],['BB-1',79,'C',3])
+  assert.equal((await api(buyer)).lots[0].grade,rating.grade)
+  assert.equal(JSON.parse(packet.payload).ticks,61)
+  await action(seller,'edit',first,{hardwareCheck:{model:'other'},price:11111})
+  assert.equal((await api(buyer)).lots[0].hardwareCheck.model,model)
+  assert(!(await api(buyer)).me.admin)
+  const purchase=async ref=>{
+    const order=(await action(buyer,'buy',ref)).next
+    await job(buyer,order,'recheck',403)
+    await action(buyer,'receive',order)
+    await job(seller,order,'recheck',403)
+    await action(buyer,'check',order,{},400)
+    return order
+  }
+  const ord=await purchase(first)
+  const mismatch=await report(buyer,ord,hash('second'),42)
+  assert.equal(mismatch.comparison,'MISMATCH')
+  assert.equal((await api(buyer)).orders[0].state,'dispute')
+  await action(buyer,'resolve',ord,{note:'no'},403)
+  const other=await create()
+  await report(seller,other,original.unit,41,{stale:true})
+  await report(seller,other,original.unit,43)
+  assert.equal(store.db.prepare("select count(*) n from activity where action='duplicate-unit-review' and ref=?").get(other).n,1)
+  await action(seller,'publish',other)
+  const ord2=await purchase(other)
+  const missing=await report(buyer,ord2,null,44)
+  assert.equal(missing.comparison,'UNVERIFIABLE')
+  await action(buyer,'check',ord2,{reportId:missing.id,confirm:true},400)
+  const gap=await report(buyer,ord2,original.unit,45,{incomplete:true})
+  assert.equal(gap.state,'incomplete')
+  assert.equal(gap.comparison,'PARTIAL MATCH')
+  const good=await report(buyer,ord2,original.unit,46)
+  assert.equal(good.comparison,'MATCH')
+  await action(buyer,'check',ord2,{reportId:missing.id,confirm:true},400)
+  const saved=store.db.prepare('select buyerReport from order_passports where orderId=?').get(ord2).buyerReport
+  const setReport=store.db.prepare('update order_passports set buyerReport=? where orderId=?')
+  setReport.run(JSON.stringify({...JSON.parse(saved),message:'unverified'}),ord2)
+  const altered=(await api(buyer)).orders.find(o=>o.id===ord2)
+  assert.equal(altered.invalidSignature,true)
+  assert.equal(altered.buyerReport,null)
+  await action(buyer,'check',ord2,{reportId:good.id,confirm:true},400)
+  setReport.run(saved,ord2)
+  await action(buyer,'check',ord2,{reportId:good.id,confirm:true})
+  assert.equal((await api(seller)).orders.find(o=>o.id===ord2).state,'done')
+  const save=join(dir,'saved')
+  await saveCopy(store,save)
+  const restored=open(save)
+  assert.equal(restored.authority.passport(receipt.id).signature,packet.signature)
+  assert.equal(restored.db.prepare('select count(*) n from sessions').get().n,0)
+  restored.db.close()
+  store.db.prepare("UPDATE attestations SET evidence='changed' WHERE id=?").run(receipt.id)
+  await req(pub,null,'',404)
+  assert.equal((await api(buyer)).lots.find(l=>l.id===first).invalidSignature,true)
+})

@@ -1,0 +1,196 @@
+import {createServer} from 'node:http'
+import {promisify} from 'node:util'
+import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual} from 'node:crypto'
+import {readFileSync,createReadStream,statSync,existsSync} from 'node:fs'
+import {join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {handleRequest} from '../app/api/service.js'
+import {hash,requireThat as check} from './ledger.mjs'
+import {open,root} from './store.mjs'
+const derive=promisify(scrypt)
+async function body(req,n){
+  check(req.headers['content-type']?.split(';')[0]==='application/json',415)
+  check(Number(req.headers['content-length']||0)<=n,413)
+  let size=0,all=[]
+  for await (const part of req){size+=part.length;check(size<=n,413);all.push(part)}
+  try{
+    const b=JSON.parse(Buffer.concat(all).toString())
+    check(b&&typeof b==='object'&&!Array.isArray(b))
+    return b
+  }catch{check(false)}
+}
+const types={webp:'image/webp',svg:'image/svg+xml',mp4:'video/mp4',ttf:'font/ttf',json:'application/json',txt:'text/plain',exe:'application/octet-stream',html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css'}
+function file(req,res,path){
+  const stat=existsSync(path)&&statSync(path)
+  check(stat&&stat.isFile(),404)
+  let start=0,end=stat.size-1,code=200
+  if(req.headers.range){
+    const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range)
+    check(range,416)
+    start=Number(range[1]);if(range[2])end=Math.min(end,Number(range[2]))
+    check(start<=end,416)
+    code=206;res.setHeader('content-range','bytes '+start+'-'+end+'/'+stat.size)
+  }
+  res.writeHead(code,{'Content-Type':types[path.split('.').at(-1)],'Content-Length':end-start+1,'Accept-Ranges':'bytes'})
+  if(req.method==='HEAD')return res.end()
+  const r=createReadStream(path,{start,end});r.on('error',()=>res.destroy());res.on('close',()=>r.destroy());r.pipe(res)
+}
+export function application(store,origin,installer=process.env.BB_SETUP){
+  const {db,authority,DB,clock}=store,url=new URL(origin)
+  const local=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
+  check(url.origin===origin&&(local||url.protocol==='https:'))
+  // The standalone demo is a fixed offline document. Authorize its bundled
+  // script by hash only on this route, leaving the marketplace CSP intact.
+  const demoPath=join(root,'ByteBridge-3D.html')
+  const demoScript=existsSync(demoPath)&&readFileSync(demoPath,'utf8').match(/<script>([\s\S]*?)<\/script>/)?.[1]
+  const demoHash=demoScript&&createHash('sha256').update(demoScript.replace(/\r\n?/g,'\n')).digest('base64')
+  const guide=join(root,'method.html')
+  const guideScript=existsSync(guide)&&readFileSync(guide,'utf8').match(/<script>([\s\S]*?)<\/script>/)?.[1]
+  const guideHash=guideScript&&createHash('sha256').update(guideScript.replace(/\r\n?/g,'\n')).digest('base64')
+  const cookie=local?'bb':'__Host-bb'
+  const read=(sql,...args)=>db.prepare(sql).get(...args)
+  const run=(sql,...args)=>db.prepare(sql).run(...args)
+  let queue=Promise.resolve()
+  const tx=fn=>{
+    const result=queue.then(async()=>{
+      db.exec('BEGIN IMMEDIATE')
+      try{
+        const r=await fn()
+        db.exec(r instanceof Response&&!r.ok?'ROLLBACK':'COMMIT')
+        return r
+      }catch(e){db.exec('ROLLBACK');throw e}
+    })
+    queue=result.catch(()=>{})
+    return result
+  }
+  const counts=new Map()
+  function rate(key,n){
+    const now=clock()
+    if(counts.size>10000)for(const [k,v] of counts)if(v.until<=now)counts.delete(k)
+    const v=counts.get(key)
+    if(!v||v.until<=now)counts.set(key,{n:1,until:now+60000})
+    else check(++v.n<=n,429,'Слишком много запросов. Подождите минуту.')
+  }
+  let pendingAuth=0
+  return createServer(async(req,res)=>{
+    const send=(status,value)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(value))}
+    res.setHeader('Cache-Control','private, no-store')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.setHeader('Referrer-Policy','no-referrer')
+    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    try{
+      const path=new URL(req.url,origin).pathname,post=req.method==='POST',native=['/v1/claim','/v1/reports','/v1/checkpoint'].includes(path)
+      const photoId=!post&&/^\/photos\/([a-f0-9-]{36})$/.exec(path)?.[1]
+      const ip=local?req.socket.remoteAddress:req.headers['x-real-ip']||req.socket.remoteAddress
+      check(req.headers.host===url.host,403)
+      if(!post){
+        check(['GET','HEAD'].includes(req.method),405)
+        if(path==='/health')return send(200,{ok:true})
+        if(path==='/'||['/client.js','/client.css'].includes(path))return file(req,res,join(root,'pilot/dist',path==='/'?'index.html':path))
+        if(path==='/public/manrope.ttf')return file(req,res,join(root,'public/manrope.ttf'))
+        if(path==='/method.html'){
+          if(guideHash)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src 'sha256-${guideHash}'`)
+          return file(req,res,guide)
+        }
+        if(path==='/ByteBridge-Setup.exe'){
+          check(installer||local,503,'Сначала соберите клиент для своего домена')
+          return file(req,res,installer||join(root,'ByteBridge-Setup.exe'))
+        }
+        if(path==='/ByteBridge-3D.html'){
+          check(demoHash,404)
+          res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src 'sha256-${demoHash}'`)
+          return file(req,res,demoPath)
+        }
+        if(/^\/[a-zA-Z0-9_/-]+\.(ttf|webp|svg|txt|mp4|json)$/.test(path))return file(req,res,join(root,'public',path))
+        if(/^\/passport\/[a-f0-9-]{36}$/.test(path)){
+          rate('passport'+ip,90)
+          return send(200,await tx(()=>authority.passport(path.slice(10))))
+        }
+        check(photoId||path==='/api'||path==='/auth/me'||/^\/jobs\/[a-f0-9-]{36}$/.test(path),404)
+      }
+      if(post)check(native?!req.headers.origin:req.headers.origin===origin&&!['cross-site','same-site'].includes(req.headers['sec-fetch-site']),403)
+      const sid=(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)
+      const setSession=s=>res.setHeader('Set-Cookie',cookie+'='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(s?28800:0)+(local?'':'; Secure'))
+      if(post&&native){
+        rate('native'+ip,240)
+        const data=await body(req,path==='/v1/reports'?2000000:path==='/v1/checkpoint'?70000:4096)
+        const result=await tx(()=>path==='/v1/claim'?authority.claim(data):authority.receive(data,path==='/v1/checkpoint'))
+        return send(path==='/v1/reports'?201:200,result)
+      }
+      if(post&&(path==='/auth/register'||path==='/auth/login')){
+        rate('login'+ip,15)
+        const a=await body(req,2048),login=String(a.login||'').trim().toLowerCase(),reg=path.endsWith('register')
+        check(/^[a-z0-9_]{3,30}$/.test(login)&&typeof a.password==='string'&&a.password.length>=12&&a.password.length<=160,400,'Логин от 3 до 30 символов. Пароль от 12 до 160 символов.')
+        rate('user'+login,8)
+        const row=await tx(()=>read('SELECT * FROM accounts WHERE login=?',login))
+        const salt=row?.salt||randomBytes(16).toString('hex')
+        check(pendingAuth<3,429)
+        pendingAuth++
+        let pwd
+        try{pwd=await derive(a.password,salt,64,{N:32768,r:8,p:3,maxmem:67108864})}finally{pendingAuth--}
+        const session=randomBytes(32).toString('hex')
+        await tx(()=>{
+          let id=row?.id
+          if(reg){
+            const invite=read('DELETE FROM invites WHERE code=? AND expires>? RETURNING admin',hash(String(a.invite)),clock())
+            check(invite&&!row&&!read('SELECT id FROM accounts WHERE login=?',login),403,'Проверьте приглашение или выберите другой логин.')
+            id=randomUUID()
+            run('INSERT INTO accounts VALUES(?,?,?,?,?)',id,login,salt,pwd.toString('hex'),invite.admin)
+            run('INSERT INTO members(id,name,role,prefs) VALUES(?,?,?,?)',id,login,invite.admin?'admin':'member',JSON.stringify({registeredAt:clock()}))
+          }else check(row&&timingSafeEqual(pwd,Buffer.from(row.pwd,'hex')),403,'Проверьте логин и пароль.')
+          check(!read('SELECT blocked FROM members WHERE id=?',id)?.blocked,403)
+          run('DELETE FROM sessions WHERE expires<=? OR id=?',clock(),hash(sid||''))
+          run('INSERT INTO sessions VALUES(?,?,?)',hash(session),id,clock()+28800000)
+          run('INSERT INTO activity VALUES(?,?,?,?,?)',randomUUID(),id,reg?'register':'login',id,clock())
+        })
+        setSession(session)
+        return send(200,{ok:true})
+      }
+      const data=post?await body(req,path==='/api'?360000:2048):null
+      const result=await tx(async()=>{
+        const actor=read('SELECT a.id,a.admin,m.blocked FROM sessions s JOIN accounts a ON a.id=s.actor JOIN members m ON m.id=a.id WHERE s.id=? AND s.expires>?',hash(sid||''),clock())
+        check(actor&&!actor.blocked,401,'Войдите в профиль')
+        if(post&&path==='/auth/logout'){run('DELETE FROM sessions WHERE id=?',hash(sid));setSession('');return {ok:true}}
+        if(!post&&path==='/auth/me')return {id:actor.id}
+        rate('api'+actor.id,180)
+        if(photoId){
+          const item=read(`SELECT l.photo FROM lots l JOIN members m ON m.id=l.seller
+            WHERE l.id=? AND (l.seller=? OR ? OR (l.state='published' AND m.blocked=0)
+            OR EXISTS (SELECT 1 FROM orders WHERE lot=l.id AND buyer=?))`,photoId,actor.id,actor.admin,actor.id)
+          check(item?.photo?.startsWith('data:image/jpeg;base64,')&&authority.photoUrl(photoId,item.photo)===req.url,404)
+          const data=Buffer.from(item.photo.slice(23),'base64')
+          check(data[0]===255&&data[1]===216&&data[2]===255,404)
+          return data
+        }
+        if(post&&path==='/jobs'){
+          check(local||installer&&existsSync(installer),503,'Сборка тестера для этого домена не подключена.')
+          return authority.issue(actor.id,data)
+        }
+        if(!post&&path.startsWith('/jobs/')){
+          const j=read('SELECT received,expires FROM jobs WHERE id=? AND actor=?',path.slice(6),actor.id)
+          check(j,404)
+          return {done:!!j.received,expired:j.expires<=clock()}
+        }
+        check(path==='/api',404)
+        const request=new Request(origin+'/api',post?{method:'POST',headers:{'content-type':'application/json',origin,
+          'user-agent':req.headers['user-agent']||'','sec-ch-ua-mobile':req.headers['sec-ch-ua-mobile']||''},body:JSON.stringify(data)}:{})
+        return handleRequest(request,{DB,BB_PILOT:authority,BB_ADMIN_ID:actor.admin?actor.id:null},{userId:actor.id})
+      })
+      if(Buffer.isBuffer(result)){
+        res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':result.length,'Cross-Origin-Resource-Policy':'same-origin'})
+        return res.end(req.method==='HEAD'?undefined:result)
+      }
+      if(result instanceof Response)return send(result.status,await result.json())
+      return send(200,result)
+    }catch(error){
+      if(res.headersSent)return res.destroy()
+      if(!error.status)console.error('request failed',error.code||error.name)
+      send(error.status||500,{error:error.status?error.message:'Операция недоступна'})
+    }
+  })
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  process.umask(0o077)
+  const origin=process.env.BB_ORIGIN||'http://127.0.0.1:39141'
+  application(open(),origin).listen(39141,'127.0.0.1',()=>console.log('ByteBridge pilot',origin))
+}

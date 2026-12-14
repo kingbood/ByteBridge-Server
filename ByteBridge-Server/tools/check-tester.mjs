@@ -1,0 +1,105 @@
+// Execute with node tools/check-tester.mjs. Only in-memory drafts and test keys.
+import {gzipSync} from "node:zlib";
+import {evidence} from "../app/tester-evidence.js";
+import {exampleCard} from "../app/passport-example.js";
+import assert from "node:assert/strict";
+import { testerPages } from "../app/tester-pages.js";
+
+const values=new Map();
+globalThis.localStorage={
+  getItem:name=>values.get(name)??null,
+  setItem:(name,value)=>values.set(name,value),
+  removeItem:name=>values.delete(name)
+};
+globalThis.window={isSecureContext:true,dispatchEvent(){}};
+globalThis.location=new URL("https://example.invalid/ByteBridge/#sell");
+let download;
+globalThis.document={body:{appendChild(){}},createElement:()=>({click(){download=this},remove(){}})};
+const rows=new Map();
+let writes=0;
+const page=testerPages({
+  refresh(){},locked:async fn=>fn(),persist:()=>writes++,
+  one:(_, [id])=>rows.get(id)?.state==="draft" ? rows.get(id):undefined,
+  run:(_, [data,state,id])=>Object.assign(rows.get(id),{state,data})
+});
+const issue=cat=>{
+  const id=crypto.randomUUID();
+  const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
+  rows.set(id,row);
+  page.start(row);
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.8.5");
+  assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
+  const fields=download.download.slice(0,-4).split("-");
+  page.start(row,"open");
+  assert.equal(download.href,"bytebridge://pages/"+fields.slice(2).join("/"));
+  return {id,short:fields[3],key:fields[4],cat};
+};
+async function fixture(task,state="completed",values={}){
+  const {cat,key,short}=task,seconds={gpu:900,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
+  const defaultValues={stopC:cat==="hdd"?48:cat==="ssd"?60:70,activeSec:462,tempSamples:905,
+    ...Object.fromEntries(Array.from({length:15},(_,i)=>["minute"+(i+1),42])),
+    ...({gpu:{integerRuns:3,integerErrors:0,vramErrors:0,computeErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:138240000,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,vramBufferMiB:64,gpuPreflightErrors:0,checkedGflops:312},
+      cpu:{shaErrors:0,cpuFloatErrors:0,cpuIntegerChecks:256,cpuIntegerErrors:0,cpuFloatChecks:256,rampSec:30,stressSec:690,benchSec:180,sha256MiBs:123},ram:{fillSec:400,verifySec:400,ramPatterns:12,ramVerifiedMiB:1024,ramErrors:0,bufferMiB:64},ssd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:128,sampleReadMiBs:612},
+      hdd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:256,sampleReadMiBs:120,pending:0,reallocated:0},mb:{pnpGroupErrors:0}})[cat]};
+  const r={v:2,signed:true,identified:true,condition:{grade:"A"},grade:"A",stars:5,score:100,version:"0.8.0",kind:cat,seconds,model:"Test only",state,finished:Date.now(),reason:"Fixture",
+    elapsed:seconds,passes:16,errors:state==="fault"?1:0,values:{...defaultValues,...values},peaks:{temp:42},facts:{SMART:"Good",BIOS:"2.0","Опрошено устройств PnP":"16"},absent:[],missingCount:0};
+  const aes=await crypto.subtle.importKey("raw",Buffer.from(key,"hex"),"AES-GCM",false,["encrypt"]);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Buffer.from("bb1/"+short+"/"+cat)},aes,gzipSync(Buffer.from(JSON.stringify(r))));
+  return "#bb-result/"+short+"."+Buffer.concat([iv,Buffer.from(result)]).toString("base64url");
+}
+const gpu=issue("gpu"),ram=issue("ram");
+const valid=await fixture(gpu);
+await assert.rejects(page.accept(valid.replace(gpu.short,ram.short)));
+assert.equal(writes,0);
+assert.equal(await page.accept(valid),gpu.id);
+await assert.rejects(page.accept(valid));
+assert.equal(rows.get(gpu.id).state,"ready");
+assert.equal(JSON.parse(rows.get(gpu.id).data).price,15000);
+assert.equal(JSON.parse(rows.get(gpu.id).data).hardwareCheck.signed,false);
+for(const key of ["condition","grade","score","stars"])assert(!Object.hasOwn(JSON.parse(rows.get(gpu.id).data).hardwareCheck,key));
+assert.equal(rows.get(ram.id).state,"draft");
+assert.equal(await page.accept(await fixture(ram,"incomplete")),ram.id);
+assert.equal(rows.get(ram.id).state,"draft");
+assert.equal(JSON.parse(rows.get(ram.id).data).hardwareCheck.state,"incomplete");
+for(const cat of ["ssd","hdd","mb","cpu","ram"]) {
+  const x=issue(cat);
+  assert.equal(await page.accept(await fixture(x)),x.id);
+  assert.equal(rows.get(x.id).state,"ready");
+}
+const bad=issue("gpu");
+await page.accept(await fixture(bad,"fault"));
+assert.equal(rows.get(bad.id).state,"draft");
+const preflight=issue("gpu");
+await assert.rejects(page.accept(await fixture(preflight,"completed",{gpuPreflightErrors:1})));
+assert.equal(rows.get(preflight.id).state,"draft");
+const expired=issue("cpu");
+const entry="bytebridge.job.v1."+expired.short;
+values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-3*3600*1000}));
+await assert.rejects(page.accept(await fixture(expired)));
+assert.equal(writes,8);
+assert(!page.supported("psu"));
+console.log("Passed Pages download, deep link, six profiles, wrong draft, expiry, replay, incomplete and faulty results.");
+
+for(const invalid of [{wheaEvents:1},{displayResets:1},{vramPatterns:11},{vramHostWords:512},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:226},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{vramWarmRounds:0},{vramInitialRounds:7},{vramErrors:1},{integerErrors:1},{tempSamples:30},{stopC:41},{thermalFlags:1}]){
+  const task=issue("gpu");
+  await assert.rejects(page.accept(await fixture(task,"completed",invalid)));
+  assert.equal(rows.get(task.id).state,"draft");
+}
+const sample=exampleCard(),summary=evidence(sample);
+assert(summary.score>0&&summary.score<100);
+assert.equal(summary.score,Math.round(100*summary.count/summary.checks.length));
+assert.equal(evidence({...sample,elapsed:600}).score,null);
+assert.equal(evidence({...sample,state:"fault"}).score,null);
+assert.equal(evidence({...sample,state:"incomplete"}).score,null);
+assert(!summary.checks.find(([k])=>k==="Тип памяти по данным устройства")[1]);
+assert(summary.main.find(([k])=>k==="Буфер VRAM")[1].includes("16,67"));
+assert.equal(evidence({...sample,values:{...sample.values,vramErrors:undefined}}).score,null);
+console.log("Passed mandatory checks, explicit missing data, thermal limits and coverage calculation.");
+
+for(const [cat,values] of [["cpu",{cpuIntegerErrors:1}],["cpu",{cpuIntegerChecks:1}],["ram",{ramPatterns:8}],["ram",{ramVerifiedMiB:1}],["ssd",{diskEvents:1}],["ssd",{readErrors:1}],["ssd",{smartSamples:1}],["hdd",{availableSpare:1,spareThreshold:5}]]){
+  const task=issue(cat);
+  await assert.rejects(page.accept(await fixture(task,"completed",values)));
+  assert.equal(rows.get(task.id).state,"draft");
+}
+console.log("Passed extended profile omissions, corruption and sensor stops.");

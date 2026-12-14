@@ -1,0 +1,434 @@
+import { assessCondition, gradeFor } from "../condition.js";
+import { mobileAgent, publishing, desktopOnly } from "../publishing.js";
+import { badges, outcomes } from "../moderation.js";
+import { models } from "../certification/engine.js";
+import { issue } from "../certification/service.js";
+import { readSigned, configured } from "../certification/signing.js";
+import { listingFields, photo, profiles } from "./market.js";
+import { cats, seeds, slots, inventory } from "../parts.js";
+const fail = (msg, status = 400) => Response.json({ error: msg }, { status });
+const str = (s, n = 180) => typeof s === "string" ? s.trim().slice(0, n) : "";
+function validBuild(value) {
+  return Object.fromEntries(
+    slots.flatMap((slot) => {
+      const index = value?.[slot];
+      return Number.isInteger(index) && inventory[slot][index] ? [[slot, index]] : [];
+    }),
+  );
+}
+
+export async function handleRequest(req, env, user) {
+  const id = user?.userId;
+  if (!id) return fail("Требуется вход", 401);
+  const stmt = (sql, ...args) => env.DB.prepare(sql).bind(...args);
+  const all = async (...q) => (await stmt(...q).all()).results;
+  const one = (...q) => stmt(...q).first();
+  const run = (...q) => stmt(...q).run();
+  const post = req.method === "POST";
+  if (
+    post &&
+    (!req.headers.get("content-type")?.includes("application/json") ||
+      req.headers.get("sec-fetch-site") === "cross-site" ||
+      (req.headers.has("origin") && req.headers.get("origin") !== new URL(req.url).origin))
+  )
+    return fail("Запрос отклонён", 403);
+  // The trusted gateway supplies identity. No administrator by registration order.
+  let me = await one("SELECT * FROM members WHERE id=?", id);
+  if (!me) {
+    await run(
+      "INSERT OR IGNORE INTO members(id,name,role,prefs) VALUES(?,?,?,?)",
+      id,
+      user?.fullName || "Пользователь",
+      id === env.BB_ADMIN_ID ? "admin" : "member",
+      JSON.stringify({ registeredAt: Date.now() }),
+    );
+    me = await one("SELECT * FROM members WHERE id=?", id);
+  }
+  if (me.blocked) return fail("Профиль заблокирован", 403);
+  const admin = id === env.BB_ADMIN_ID,
+    now = Date.now(),
+    uuid = crypto.randomUUID();
+  const validOriginal = async key => {
+    if(env.BB_PILOT)return env.BB_PILOT.validSale(key);
+    const lot = await one("SELECT data FROM lots WHERE id=?",key);
+    if (!lot) return false;
+    const { reportId, cat } = JSON.parse(lot.data);
+    const row = await one("SELECT * FROM gpu_reports WHERE lot=? AND orderId IS NULL",key);
+    if (!row && !reportId) return !(configured(env) && cat === "gpu");
+    return row?.id === reportId && !!await readSigned(env,row);
+  };
+  let next = null, session = null;
+  if (post) {
+    if (Number(req.headers.get("content-length")) > 360000) return fail("Запрос слишком большой", 413);
+    const raw = await req.text();
+    if (raw.length > 360000) return fail("Запрос слишком большой", 413);
+    let a;
+    try { a = JSON.parse(raw); } catch { return fail("Нужен JSON"); }
+    if (!a || typeof a.type !== "string") return fail("Проверь формат запроса");
+    if (publishing(a.type) && mobileAgent(req.headers.get("user-agent"),req.headers.get("sec-ch-ua-mobile"))) return fail(desktopOnly,403);
+    if (a.id != null && typeof a.id !== "string") return fail("Некорректный идентификатор");
+    const key = str(a.id);
+    const count = await one("SELECT COUNT(*) AS n FROM activity WHERE actor=? AND created>?", id, now-60000);
+    if (count.n >= 90) return fail("Слишком много действий, подожди минуту", 429);
+    switch (a.type) {
+      case "support":
+      case "reply": {
+        const body = str(a.text,800);
+        if (!body) return fail("Напишите сообщение");
+        if (a.type === "support") {
+          await run("INSERT INTO support (id,actor,body,created) VALUES(?,?,?,?)",uuid,id,body,now);
+          next = uuid;
+        } else {
+          if (!admin) return fail("Нет доступа",403);
+          const r = await run("UPDATE support SET reply=?,repliedAt=? WHERE id=? AND reply IS NULL",body,now,key);
+          if (!r.meta.changes) return fail("Обращение уже закрыто");
+        }
+        break;
+      }
+      case "badge":
+        if (!admin) return fail("Нет доступа",403);
+        if (!badges.includes(a.badge) || !await one("SELECT id FROM members WHERE id=?",key))
+          return fail("Проверьте статус и профиль");
+        await run("INSERT OR REPLACE INTO seller_status VALUES(?,?)",key,a.badge);
+        break;
+      case "rules":
+        if (!admin) return fail("Нет доступа",403);
+        if (!Object.hasOwn(models,key) || ![60,120].includes(a.seconds) || typeof a.enabled !== "boolean")
+          return fail("Проверьте профиль");
+        await run("INSERT INTO rule_versions VALUES(?,?,?,?,?,?)",uuid,key,id,now,a.seconds,+a.enabled);
+        break;
+      case "session": {
+        session = await issue(env,id,a.purpose,key);
+        if (!session) return fail("Проверка недоступна для этой записи",403);
+        break;
+      }
+      case "prefs": {
+        const p = a.prefs || {};
+        const build = validBuild(p.build);
+        const savedBuilds = [];
+        const seen = new Set();
+        const candidates = Array.isArray(p.savedBuilds)
+          ? p.savedBuilds
+          : JSON.parse(me.prefs).savedBuilds || [];
+        for (const candidate of candidates.slice(0, 30)) {
+          if (typeof candidate?.id !== "string" || !/^[a-z0-9-]{1,60}$/i.test(candidate.id) || seen.has(candidate.id)) continue;
+          const name = typeof candidate.name === "string" ? str(candidate.name, 60) : "";
+          const saved = validBuild(candidate.build);
+          if (!name || !Object.keys(saved).length) continue;
+          seen.add(candidate.id);
+          savedBuilds.push({ id: candidate.id, name, build: saved });
+        }
+        const fav = Array.isArray(p.fav)
+          ? p.fav
+              .filter((s) => typeof s === "string" && s.length < 50)
+              .slice(0, 1000)
+          : [];
+        await run(
+          "UPDATE members SET prefs=?,name=? WHERE id=?",
+          JSON.stringify({ fav, build, dark: !!p.dark, ...(savedBuilds.length ? { savedBuilds } : {}), ...(JSON.parse(me.prefs).registeredAt ? { registeredAt: JSON.parse(me.prefs).registeredAt } : {}) }),
+          str(p.name, 60) || me.name,
+          id,
+        );
+        me = await one("SELECT * FROM members WHERE id=?", id);
+        break;
+      }
+      case "create": {
+        const fields = listingFields(a);
+        if (typeof a.cat !== "string" || !Object.hasOwn(cats, a.cat) || !str(a.name) || !fields)
+          return fail("Проверь данные объявления и номер для связи");
+        if ((env.BB_PILOT && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb"].includes(a.cat)))
+          return fail("Пока доступны видеокарты, процессоры, ОЗУ, SSD, HDD и материнские платы.");
+        const data = { cat: a.cat, name: str(a.name), ...fields };
+        await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", uuid, id, JSON.stringify(data), "draft", now, photo(a.photo));
+        next = uuid;
+        break;
+      }
+      case "edit": {
+        const lot = await one("SELECT * FROM lots WHERE id=? AND seller=?", key, id);
+        if (!lot) return fail("Нет доступа", 403);
+        const old = JSON.parse(lot.data), fields = listingFields(a, old);
+        if (env.BB_PILOT && a.photo && a.photo === env.BB_PILOT.photoUrl(key,lot.photo)) delete a.photo;
+        if (!fields || (a.photo && !photo(a.photo))) return fail("Проверь данные объявления");
+        const r = await run(`UPDATE lots SET data=?,photo=? WHERE id=? AND seller=? AND data=?
+          AND state IN ('draft','ready','published','hidden')`,
+          JSON.stringify({ ...old, ...fields }), a.photo === undefined ? lot.photo : photo(a.photo), key, id, lot.data);
+        if (!r.meta.changes) return fail("Нельзя менять товар после бронирования");
+        next = key;
+        break;
+      }
+      case "question":
+      case "answer": {
+        const body = str(a.text, 800);
+        if (!body) return fail("Введите текст");
+        const r = a.type === "question" ? await run(
+          `INSERT INTO questions (id,lot,buyer,body,created)
+           SELECT ?,id,?,?,? FROM lots WHERE id=? AND seller!=? AND state='published'
+           AND seller IN (SELECT id FROM members WHERE blocked=0)`, uuid, id, body, now, key, id)
+          : await run(`UPDATE questions SET answer=? WHERE id=? AND answer IS NULL
+            AND lot IN (SELECT id FROM lots WHERE seller=?)`, body, key, id);
+        if (!r.meta.changes) return fail("Переписка недоступна", 403);
+        break;
+      }
+      case "review": {
+        const body = str(a.text, 800);
+        if (!body || !Number.isInteger(a.stars) || a.stars < 1 || a.stars > 5)
+          return fail("Добавь отзыв и оценку");
+        const r = await run(`INSERT OR IGNORE INTO reviews
+          SELECT orders.id,?,?,? FROM orders JOIN lots ON lots.id=orders.lot
+          WHERE orders.id=? AND orders.buyer=? AND orders.state='done'`,
+          a.stars, body, now, key, id);
+        if (!r.meta.changes) return fail("Отзыв доступен один раз после завершения сделки");
+        break;
+      }
+      case "test":
+      case "publish":
+      case "hide":
+      case "restore": {
+        const lot = await one("SELECT seller,state,data FROM lots WHERE id=?", key);
+        if (!lot || (lot.seller !== id && !admin))
+          return fail("Нет доступа", 403);
+        if (a.type==="test" && env.BB_PILOT) return fail("Нужен паспорт серверной проверки.");
+        if (a.type==="test" && env.BB_PAGES)
+          return fail("Откройте проверку в ByteBridge Hardware Tester.");
+        if (a.type === "test" && configured(env) && JSON.parse(lot.data).cat === "gpu")
+          return fail("Для видеокарты на стенде требуется отчёт Windows");
+        const [from, to] = {
+          test: ["draft", "ready"],
+          publish: ["ready", "published"],
+          hide: ["published", "hidden"],
+          restore: ["hidden", "published"],
+        }[a.type];
+        if (
+          lot.state !== from ||
+          (["test", "publish"].includes(a.type) && lot.seller !== id) ||
+          (["hide", "restore"].includes(a.type) && !admin)
+        )
+          return fail("Недоступное действие");
+        if (to==="published" && env.BB_PAGES && JSON.parse(lot.data).hardwareCheck?.state!=="completed")
+          return fail("Нужен завершённый отчёт тестера.");
+        if (to === "published" && !await validOriginal(key)) return fail("Подпись не подтверждена");
+        const update = stmt(
+          "UPDATE lots SET state=? WHERE id=? AND state=?",
+          to,
+          key,
+          from,
+        );
+        const writes = await env.DB.batch(a.type === "test"
+          ? [update, stmt("INSERT INTO checks SELECT ?,?,?,?,? WHERE changes()=1",uuid,id,key,now,"DEMO")]
+          : [update]);
+        if (!writes[0].meta.changes) return fail("Статус изменился");
+        next = key;
+        break;
+      }
+      case "buy": {
+        const demo = seeds.some((s) => s.id === key);
+        if(demo&&env.BB_PILOT)return fail("Это пример каталога. Для пилота выберите объявление другого участника.");
+        if (demo)
+          await run(
+            "INSERT INTO orders(id,buyer,lot,state,created) VALUES(?,?,?,'ordered',?)",
+            uuid,
+            id,
+            key,
+            now,
+          );
+        else {
+          if (!await validOriginal(key)) return fail("Отчёт недоступен или подпись неверна");
+          const simulate=env.BB_PAGES&&a.previewOrder===true;
+          const original=await one("SELECT seller,data FROM lots WHERE id=?",key);
+          const passport=original&&JSON.parse(original.data).hardwareCheck;
+          if(simulate&&(!passport||original.seller!==id))return fail("Нужен свой опубликованный товар с отчётом");
+          const r = await env.DB.batch([
+            stmt(
+              "INSERT INTO orders(id,buyer,lot,state,created) SELECT ?,?,id,'ordered',? FROM lots WHERE id=? AND state='published' AND seller"+(simulate?"=":"!=")+"? AND seller IN (SELECT id FROM members WHERE blocked=0)",
+              uuid,
+              id,
+              now,
+              key,
+              id,
+            ),
+            stmt(
+              "UPDATE lots SET state='reserved' WHERE id=? AND EXISTS(SELECT 1 FROM orders WHERE id=?)",
+              key,
+              uuid,
+            ),
+            ...(passport?[stmt("INSERT INTO order_passports(orderId,saleRef) SELECT id,? FROM orders WHERE id=?",env.BB_PILOT?passport.id:JSON.stringify(passport),uuid)]:[]),
+          ]);
+          if (!r[0].meta.changes) return fail("Товар недоступен");
+        }
+        next = uuid;
+        break;
+      }
+      case "receive":
+      case "check":
+      case "dispute":
+      case "resolve": {
+        const order = await one("SELECT * FROM orders WHERE id=?", key);
+        if (!order || (a.type === "resolve" ? !admin : order.buyer !== id))
+          return fail("Нет доступа", 403);
+        let confirmed = null;
+        let protectedCheck=false;
+        if (a.type === "check") {
+          const pin=await one("SELECT * FROM order_passports WHERE orderId=?",key);
+          if(pin||env.BB_PILOT){
+            const latest=pin?.buyerReport&&JSON.parse(pin.buyerReport);
+            if(!latest||latest.comparison!=="MATCH"||latest.summary.state!=="completed"||latest.summary.errors!==0||
+                a.confirm!==true||latest.id!==a.reportId||(env.BB_PILOT&&!env.BB_PILOT.validConfirmation(order,pin,latest)))
+              return fail("Для завершения нужна последняя успешная сверка с исходным паспортом.");
+            protectedCheck=true;
+          }
+          if (!seeds.some(s => s.id === order.lot) && !await validOriginal(order.lot))
+            return fail("Нет подтверждения подписи");
+          const sale = await one("SELECT * FROM gpu_reports WHERE lot=? AND orderId IS NULL",order.lot);
+          if (sale) {
+            const last = await one("SELECT * FROM gpu_reports WHERE orderId=? ORDER BY created DESC,rowid DESC LIMIT 1",key);
+            const checked = await readSigned(env,last);
+            if (!await readSigned(env,sale) || !checked || checked.comparison !== "MATCH" ||
+                checked.result !== "PASS" || a.confirm !== true || checked.id !== a.reportId)
+              return fail("Нужны совпадение устройства, полная повторная проверка и подтверждение последнего отчёта");
+            confirmed = checked.id;
+          }
+        }
+        const mismatch = !protectedCheck && !confirmed && a.type === "check" && a.mismatch;
+        const [from, to] = {
+          receive: ["ordered", "received"],
+          check: ["received", mismatch ? "dispute" : "done"],
+          dispute: ["received", "dispute"],
+          resolve: ["dispute", "closed"],
+        }[a.type];
+        if (from !== order.state) return fail("Статус изменился");
+        const note = mismatch ? "Демо • MISMATCH" : ["resolve","dispute"].includes(a.type) ? str(a.note, 600) : null;
+        if (["resolve", "dispute"].includes(a.type) && !note)
+          return fail("Добавь комментарий");
+        const ops = [
+          stmt(
+            `UPDATE orders SET state=?,note=?,result=? WHERE id=? AND state=?
+              AND (? IS NULL OR ?=(SELECT id FROM gpu_reports WHERE orderId=orders.id ORDER BY created DESC,rowid DESC LIMIT 1))`,
+            to,
+            a.type === "resolve" ? order.note : note,
+            a.type === "resolve" ? note : null,
+            key,
+            from,
+            confirmed,
+            confirmed,
+          ),
+        ];
+        if (a.type === "resolve") {
+          const kind = a.kind ?? "reviewed";
+          if (typeof kind !== "string" || !Object.hasOwn(outcomes,kind)) return fail("Неизвестный тип решения");
+          ops.push(stmt("INSERT INTO decisions SELECT ?,? WHERE changes()=1",key,kind));
+        }
+        if (a.type === "check" && !confirmed && !protectedCheck)
+          ops.push(stmt("INSERT INTO checks SELECT ?,?,?,?,? WHERE changes()=1",uuid,id,key,now,mismatch ? "DEMO MISMATCH" : "DEMO MATCH"));
+        if (["done", "closed"].includes(to)) {
+          const quarantined = to === "closed" && ["return","confirmed_swap"].includes(a.kind);
+          ops.push(stmt("UPDATE lots SET state=? WHERE id=? AND changes()=1 AND EXISTS(SELECT 1 FROM orders WHERE id=? AND state=?)",
+            quarantined ? "withheld" : "sold",order.lot,key,to));
+        }
+        const changes = await env.DB.batch(ops);
+        if (!changes[0].meta.changes) return fail("Статус изменился");
+        next = key;
+        break;
+      }
+      case "block":
+        if (!admin || key === id || key === env.BB_ADMIN_ID) return fail("Нет доступа", 403);
+        await run(
+          "UPDATE members SET blocked=1-blocked WHERE id=?",
+          key,
+        );
+        break;
+      default:
+        return fail("Неизвестное действие");
+    }
+    await run("INSERT INTO activity VALUES(?,?,?,?,?)", crypto.randomUUID(), id, a.type, next || key, now);
+  }
+  const sellers = await profiles(all);
+  const tickets = await all("SELECT * FROM support WHERE actor=? OR ? ORDER BY created DESC",id,+admin);
+  const labels = new Map((await all("SELECT * FROM seller_status")).map(r => [r.seller,r.badge]));
+  const versions = admin ? await all("SELECT * FROM rule_versions ORDER BY created DESC,rowid DESC LIMIT 100") : [];
+  const rules = admin ? await Promise.all(Object.entries(models).map(async ([key,m]) => {
+    const current = await one("SELECT * FROM rule_versions WHERE model=? ORDER BY created DESC,rowid DESC LIMIT 1",key);
+    return {key, name:m.model, seconds:current?.seconds || 60, enabled:current ? !!current.enabled : true};
+  })) : [];
+  const duplicates = admin ? await all(`SELECT json_extract(payload,'$.deviceId') AS deviceId, COUNT(*) AS n
+    FROM gpu_reports WHERE orderId IS NULL AND json_valid(payload) AND json_extract(payload,'$.identityLevel')='DEVICE'
+    GROUP BY json_extract(payload,'$.deviceId') HAVING COUNT(*)>1`) : [];
+  const popularity = Object.fromEntries((await all("SELECT lot,COUNT(*) AS n FROM orders GROUP BY lot")).map(x => [x.lot, x.n]));
+  const questions = await all(`SELECT id,lot,body,answer,created FROM questions
+    WHERE buyer=? OR lot IN (SELECT id FROM lots WHERE seller=?) ORDER BY created DESC`, id, id);
+  const activity = admin ? await all("SELECT * FROM activity ORDER BY created DESC LIMIT 100") : [];
+  const orders = await all(
+    "SELECT orders.*,(SELECT saleRef FROM order_passports WHERE orderId=orders.id) AS saleRef,(SELECT buyerReport FROM order_passports WHERE orderId=orders.id) AS comparisonData,(SELECT kind FROM decisions WHERE orderId=orders.id) AS decision,(SELECT stars FROM reviews WHERE orderId=orders.id) AS reviewed FROM orders WHERE buyer=? OR ? OR lot IN (SELECT id FROM lots WHERE seller=?) ORDER BY created DESC",
+    id,
+    +admin,
+    id,
+  );
+  const lots = await all(
+    "SELECT id,seller,data,state,created,"+(env.BB_PILOT?"bb_photo_url(id,photo) AS photo":"photo")+",(SELECT name FROM members WHERE id=lots.seller) AS sellerName,(SELECT MIN(checks.created) FROM checks WHERE checks.ref=lots.id AND checks.result='DEMO') AS checkedAt FROM lots WHERE (state='published' AND seller IN (SELECT id FROM members WHERE blocked=0)) OR seller=? OR ? OR id IN (SELECT lot FROM orders WHERE buyer=?) ORDER BY created DESC",
+    id,
+    +admin,
+    id,
+  );
+  const reports = await all(`SELECT r.* FROM gpu_reports r JOIN lots l ON l.id=r.lot
+    WHERE ? OR l.seller=? OR EXISTS(SELECT 1 FROM orders WHERE lot=l.id AND buyer=?)
+    OR (r.orderId IS NULL AND l.state='published') ORDER BY r.created DESC, r.rowid DESC`,+admin,id,id);
+  const byLot = new Map(), byOrder = new Map(), history = new Map();
+  for (const row of reports) {
+    const list = row.orderId ? byOrder : byLot, ref = row.orderId || row.lot;
+    if (list.has(ref) && !admin) continue;
+    const report = await readSigned(env,row);
+    if (!list.has(ref)) list.set(ref,report);
+    if (admin) history.set(row.id,report);
+  }
+  const members = admin
+    ? await all("SELECT id,name,blocked,CASE WHEN id=? THEN 'admin' ELSE 'member' END AS role FROM members", id)
+    : [];
+  const checks = await all(
+    "SELECT * FROM checks WHERE actor=? OR ? ORDER BY created DESC",
+    id,
+    +admin,
+  );
+  const { registeredAt, ...preferences } = JSON.parse(me.prefs);
+  return Response.json(
+    {
+      me: { id, name: me.name, admin, registeredAt: registeredAt || null, profile:sellers.get(id), badge:labels.get(id)||badges[0] },
+      tickets, rules, versions, duplicates,
+      prefs: preferences,
+      pilot:Boolean(env.BB_PILOT),hardwareEnabled: configured(env), session,
+      testerUrl: configured(env) && /^https:\/\//.test(env.BB_TESTER_URL || "") ? env.BB_TESTER_URL : null,
+      localDemo: Boolean(env.BB_DEMO),
+      lots: lots.map(({ data, ...r }) => {
+        const {reportId, ...listing} = JSON.parse(data);
+        const signed = byLot.get(r.id);
+        const report = signed && signed.id === reportId ? signed : null;
+        const hasReport = byLot.has(r.id) || Boolean(reportId);
+        const invalidSignature=(hasReport && !report)||Boolean(env.BB_PILOT&&listing.hardwareCheck&&!env.BB_PILOT.validListing(r.id,listing));
+        const check=listing.hardwareCheck;
+        const grade=!invalidSignature&&check&&check.kind===listing.cat ? assessCondition(check).grade : null;
+        return {
+          ...listing, ...r, report, invalidSignature,
+          checkedAt: report?.created ?? r.checkedAt,
+          grade: report ? gradeFor(report.score).grade : grade,
+          profile: sellers.get(r.seller) || null, badge:labels.get(r.seller)||badges[0],
+          demo: !hasReport,
+        };
+      }),
+      questions, activity, popularity,
+      orders: orders.map(({comparisonData,saleRef,...o}) => {
+        let buyerReport=null,invalidSignature=byOrder.has(o.id) && !byOrder.get(o.id);
+        if(comparisonData){
+          try{
+            const r=JSON.parse(comparisonData);
+            if(!env.BB_PILOT||env.BB_PILOT.validOrder(o,{saleRef},r))buyerReport=r;
+            else invalidSignature=true;
+          }catch{invalidSignature=true}
+        }
+        return {...o,buyerReport,recheck:byOrder.get(o.id),invalidSignature};
+      }),
+      members:members.map(m=>({...m,badge:labels.get(m.id)||badges[0]})),
+      checks:admin ? checks.map(c => history.has(c.id)
+        ? {...c, report:history.get(c.id), invalidSignature:!history.get(c.id)} : c) : checks,
+      next,
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}

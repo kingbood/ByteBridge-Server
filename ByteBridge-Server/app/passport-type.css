@@ -1,0 +1,88 @@
+@font-face {
+  font-family: Oswald;
+  src: url("/fonts/Oswald.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Anton";
+  src: url("/fonts/Anton-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/fonts/PixelifySans.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+.passport-gloss .passport-wordmark {
+  display: grid;
+  gap: 0;
+  margin: 10px 0 11px;
+  color: #001f27;
+  line-height: 1;
+  font-style: normal;
+}
+.passport-hardware {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  font-family: "Anton", Impact, sans-serif;
+  font-size: clamp(62px, 5.3vw, 78px);
+  font-weight: 400;
+  font-synthesis: none;
+  line-height: .96;
+  letter-spacing: -.025em;
+  text-transform: uppercase;
+}
+.passport-digital {
+  display: block;
+  justify-self: start;
+  margin-left: 40%;
+  margin-top: -3px;
+  padding-right: 1px;
+  font-family: "Pixelify Sans", monospace;
+  font-weight: 500;
+  font-synthesis: none;
+  font-size: clamp(28px, 2.8vw, 38px);
+  line-height: .92;
+  letter-spacing: -.06em;
+}
+.dark .passport-gloss .passport-wordmark { color: #f8f1e7; }
+.passport-gloss .scores { padding: 8px 13px; margin-top: 9px; }
+.passport-gloss .scores strong { font-size: 34px; }
+.passport-gloss .stars { height: 32px; }
+.passport-gloss dl > div { padding: 3px 0; }
+.passport-gloss dl { margin: 8px 0; }
+.passport-gloss .passid { margin-top: 0; }
+@media (min-width:1000px) and (max-height:800px) {
+  .passport-gloss { padding: 14px 19px; }
+  .passport-gloss .passport-wordmark { margin: 8px 0; }
+  .passport-hardware { font-size: 65px; }
+  .passport-digital { font-size: 31px; }
+}
+@media (max-width:760px) {
+  .passport-hardware { font-size: clamp(52px, 16vw, 88px); }
+  .passport-digital { font-size: clamp(27px, 8.5vw, 43px); }
+  .passport-gloss .passport-wordmark { margin: 13px 0 15px; }
+}
+@media (max-width:360px) {
+  .passport-topline { letter-spacing: .04em; font-size: 8px; }
+  .passport-hardware { font-size: 16vw; }
+}
+/* Use the approved phone-sized passport on larger screens as well. */
+@media (min-width:761px) {
+  .rightcol > .passport-gloss {
+    width: 360px;
+    max-width: 100%;
+    margin-inline: auto;
+    padding: 17px;
+  }
+  .passport-gloss .passport-wordmark { margin: 13px 0 15px; }
+  .passport-hardware { font-size: 62.4px; }
+  .passport-digital { font-size: 33.15px; }
+}

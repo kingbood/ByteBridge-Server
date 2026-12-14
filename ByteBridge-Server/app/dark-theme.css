@@ -1,0 +1,69 @@
+.word .brand-byte { color: var(--ink); }
+.dark {
+  --black: #0b0b0b;
+  --cream: #f8f1e7;
+  --bg: var(--black);
+  --card: color-mix(in srgb, var(--cream) 4%, var(--black));
+  --surface: color-mix(in srgb, var(--cream) 8%, var(--black));
+  --surface2: var(--card);
+  --ink: var(--cream);
+  --muted: color-mix(in srgb, var(--cream) 72%, var(--black));
+  --accent: var(--cream);
+  --deep: var(--cream);
+  --line: #f8f1e731;
+  --pale: color-mix(in srgb, var(--cream) 12%, var(--black));
+  --warn: var(--pale);
+  --danger: var(--cream);
+  accent-color: var(--cream);
+  color-scheme: dark;
+}
+body, header, .panel, .search, .account-hero, .account-group {
+  transition: background-color .35s ease, color .35s ease, border-color .35s ease;
+}
+.dark ::selection { background: var(--cream); color: var(--black); }
+.dark :focus-visible { outline: 2px solid var(--cream); outline-offset: 3px; }
+.dark .word b span, .dark .logo, .dark .promo-terms, .dark .account-stars,
+.dark .account-pro-label, .dark .account-pro > span:last-child, .dark .heart,
+.dark .heart.liked, .dark .grade, .dark .promo-slide { color: var(--cream); }
+.dark .logo > g > circle { fill: var(--black); }
+.dark .heart.liked svg { fill: currentColor; }
+.dark .primary, .dark .tabs .on, .dark .navheart sup, .dark .toast, .dark .film span,
+.dark .account-avatar, .dark .account-wallet-large,
+.dark .bar i, .dark .account-meter, .dark .intro button {
+  background: var(--cream); color: var(--black);
+}
+.dark .account-wallet-large :is(span, small) {
+  color: var(--black); border-color: #0b0b0b50;
+}
+.dark .primary:hover { color: var(--black); background: var(--cream); box-shadow: 0 0 0 3px #f8f1e748; }
+.dark .secondary, .dark .user, .dark .mobile-filter, .dark .grade {
+  color: var(--cream); background: var(--surface); border: 1px solid var(--line);
+}
+.dark .secondary:hover, .dark .user:hover { background: var(--pale); color: var(--cream); border-color: var(--muted); }
+.dark .picture, .dark .productphoto { background: var(--surface); }
+.dark .part { mix-blend-mode: normal; background: transparent; }
+.dark video { filter: grayscale(1); }
+.dark .search input::placeholder { color: var(--muted); }
+.dark .brandstrip { box-shadow: inset 0 1px var(--line), inset 0 -1px var(--line); }
+.dark .overlay, .dark .product-contact-dialog::backdrop { background: #0b0b0bc9; }
+
+.dark .account-pro { border: 1px solid var(--line); }
+
+.dark .passport-gloss {
+  --ink: var(--cream);
+  --muted: var(--cream);
+  --accent: var(--cream);
+  --line: #f8f1e745;
+  background: var(--black);
+  color: var(--cream);
+  border-color: var(--cream);
+  box-shadow: 0 8px 0 -4px var(--cream);
+}
+.dark .passport-gloss :is(h2, .passport-topline, .sample, .passid, .scores small, .scores strong, .scores em, .stars, dt, dd, .passport-disclosure) {
+  color: var(--cream);
+}
+.dark .passport-gloss :is(.scores, dl > div, .sample) { border-color: var(--line); }
+.site[data-screen="profile"] main { padding-top: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  body, header, .panel, .search, .account-hero, .account-group { transition: none; }
+}

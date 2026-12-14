@@ -1,0 +1,17 @@
+// Only for the built-in training listing. This object never enters a user's lot or a receipt.
+export function exampleCard() {
+  const values={vramBufferMiB:2048,gpuPreflightErrors:0,vramRounds:42,vramInitialRounds:20,vramWarmRounds:12,
+    vramPatterns:12,vramSegments:128,vramHostWords:42*128*256,
+    dxFrames:12240,dxErrors:0,dxWidth:640,dxHeight:360,dxPixels:12240*640*360,dxFps:72,dxActiveSec:170,
+    vramSec:178,stressSec:268,renderSec:221,warmVramSec:88,benchSec:132,
+    computeErrors:0,integerErrors:0,integerRuns:64,vramErrors:0,checkedGflops:8340,stopC:80,marginC:13,activeSec:609,
+    tempSamples:1100,idleC:37,meanC:58.3,stressMhz:2430,stressLoad:74,stressWatts:163,thermalFlags:0,throttleReads:1100,
+    clockChangePct:-0.62,sensorLosses:0,powerFlags:0,slowdownFlags:0,wheaEvents:0,displayResets:0,
+    earlyRate:8280,lateRate:8210,rateChangePct:-0.85};
+  [41,44,47,51,54,57,60,62,64,65,66,67,65,66,67].forEach((n,i)=>values["minute"+(i+1)]=n);
+  return {version:"0.8.0",kind:"gpu",seconds:900,model:"NVIDIA GeForce RTX 4070",elapsed:900,errors:0,passes:4096,
+    state:"completed",values,peaks:{temp:67,load:87,mhz:2505,memoryMhz:10501,watts:194,rpm:1610},
+    facts:{"VRAM, МиБ":"12288","Память по справочнику NVIDIA (не замер)":"GDDR6 или GDDR6X","Предел NVIDIA, °C":"90","Шина памяти, бит":"192","Производитель":"NVIDIA",
+      "Датчик температуры":"NVIDIA NVML","Контроль троттлинга":"NVIDIA NVML"},
+    absent:["Hotspot","Температура видеопамяти","Точный тип памяти","Все микросхемы VRAM","Идентификатор экземпляра","Часы работы и процент деградации GPU","3DMark Time Spy"],missingCount:7};
+}

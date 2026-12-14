@@ -1,0 +1,252 @@
+import React, { useEffect, useState } from "react";
+import { PassportFace } from "./passport-face";
+import { Activity, Download, MonitorPlay } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { measurementRows, missingText } from "./tester-metrics";
+import { validCycle, currentTester } from "./tester-profile.js";
+import { assessCondition } from "./condition.js";
+import { evidence, stageReadings } from "./tester-evidence.js";
+
+export function usesTester(kind) {
+  return typeof window!=="undefined" && !!globalThis.bbPages?.supported(kind);
+}
+export async function launchTester(lot,toast,action="download"){
+  try{
+    await window.bbPages.start(lot,action);
+    toast(action==="open"?"Подтвердите открытие ByteBridge":"Откройте установщик из загрузок");
+  }catch(e){toast(e.message)}
+}
+export function LaunchButtons({p,busy,toast}){
+  const [waiting,set]=useState(false);
+  useEffect(()=>{
+    const refresh=()=>set(window.bbPages.waiting(p.id));
+    refresh();
+    window.addEventListener("bb-job",refresh);
+    window.addEventListener("storage",refresh);
+    return ()=>{window.removeEventListener("bb-job",refresh);window.removeEventListener("storage",refresh)};
+  },[p.id]);
+  return <section className="bb-launch">
+    <button className="primary" disabled={busy} onClick={()=>launchTester(p,toast)}>
+      <Download size={18}/>{waiting?"Скачать клиент ещё раз":p.recheck?"Проверить полученный товар":"Проверить комплектующее"}
+    </button>
+    <button className="secondary" disabled={busy} onClick={()=>launchTester(p,toast,"open")}>
+      <MonitorPlay size={18}/>Клиент уже установлен
+    </button>
+    {waiting && <div role="status" className="bb-waiting">Ожидаем результат проверки</div>}
+    <small>Windows 10/11 x64 · 0.8.5 · Тестовая сборка без цифровой подписи</small>
+  </section>;
+}
+const durations={gpu:"15 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
+export function TesterCard({p,toast,example=null}){
+  const r=example||p.hardwareCheck;
+  if(r)return <PassportReport key={p.id} p={p} r={r} toast={toast} example={!!example}/>;
+  return <section className="panel bb-check">
+    <div className="bb-top"><Activity size={21}/><span>HARDWARE TESTER</span><strong>{p.cat.toUpperCase()}</strong></div>
+    <h2>Проверка из объявления</h2>
+    <p className="bb-detail">{p.name} · {durations[p.cat]}</p>
+    <a className="bb-preview bb-method" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Что проверяет тестер</a>
+    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.8.5#"+p.cat} target="_blank" rel="noopener noreferrer">
+      <MonitorPlay size={18}/>Посмотреть 3D-демо
+    </a>
+    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.8.5#intro" target="_blank" rel="noopener noreferrer">
+      <MonitorPlay size={18}/>Интерактивная презентация
+    </a>
+    <ol>
+      <li>Сохраните работу, верните штатные частоты и проверьте охлаждение. Подключите ноутбук к сети.</li>
+      <li>Закройте старый тестер. Запустите новый установщик, сохранив имя файла. В нём есть ключ черновика, поэтому файл нельзя пересылать.</li>
+      <li>Подтвердите запуск и возврат результатов в приложении. Категория выбрана автоматически.</li>
+      <li>{globalThis.bbPages?.pilot?"Оставьте страницу открытой. Сервер примет замеры и обновит карточку. Билет на запуск действует 15 минут.":"После теста откроется объявление с отчётом. Нужен тот же профиль браузера. Ключ действует два часа."}</li>
+    </ol>
+    {p.cat==="gpu"&&<small>Нужны OpenCL, DirectX 11 и доступ к температуре выбранной карты. При сбое или артефактах остановите нагрузку и сохраните отчёт.</small>}
+    {!globalThis.bbPages?.pilot&&<small>Если Windows откроет другой браузер, скопируйте ссылку в окне отчёта и откройте её здесь.</small>}
+  </section>;
+}
+
+const topics={
+  identity:["Идентификация и ограничения",/Производитель|Ревизия|PCI ID|VBIOS|BIOS|Прошивка|драйвер|отпечатка|Сокет/],
+  cycle:["Ход проверки",/Длительность|Время цикла|activeSec|tempSamples|Проходы|Пакеты|Сверки|Ошибки сверки|integerRuns|cpu.*Checks|vramPatterns|ramPatterns|sensorLosses/],
+  render:["Графический тест · DirectX 11",/^dx|DirectX|Direct3D|D3D11|renderSec/],
+  heat:["Температура и охлаждение",/^(temp|hotspot|memoryC|rpm|idleC|meanC|stopC|marginC|tempSamples|minTjMarginC|clockChangePct|thermalFlags|throttleReads|powerFlags|slowdownFlags|sensorLosses)$|°C|Пик |Запас до остановки|Датчик температуры|Контроль троттлинга|PawnIO|Термодатчики DIMM/],
+  vram:["Видеопамять",/VRAM|Видеопамять|памяти|[пП]амять|memoryMhz|memoryC|vram/],
+  type:["Тип и параметры памяти",/памяти|[пП]амять|memoryMhz|Видеопамять|VRAM, МиБ/],
+  buffer:["Проверенный объём",/Буфер|bufferMiB|vram|ramPatterns|ramVerifiedMiB|available|Глобальная память|Видеопамять|Объём|ОЗУ, МиБ/],
+  passes:["Проходы по памяти",/проход|Проход|vram|ramErrors|ramPatterns|ramVerifiedMiB|Буфер|bufferMiB|Длительность/],
+  vramErrors:["Сверка видеопамяти",/vram|Ошибки VRAM|Проходы до/],
+  speed:["Скорость и нагрузка",/stress|rate|Rate|mhz|Mhz|watts|load|Gflops|sha256MiBs|activeSec|benchSec|clockChangePct|Flags|throttleReads|Контроль троттлинга/],
+  compute:["Сверка вычислений",/Errors|integerRuns|cpu.*Checks|Сверки|Пакеты|Ошибки|Gflops|sha256MiBs/],
+  processor:["Конфигурация процессора",/Ядра|Потоки|Кэш|Частота|Сокет|workers|mhz|stressMhz|rampSec/],
+  modules:["Модули и настройки",/Модул|Настроено|Паспортная|SPD|ОЗУ|Объём/],
+  ramErrors:["Сверка ОЗУ",/ramErrors|ramPatterns|ramVerifiedMiB|bufferMiB|fillSec|verifySec|проход|Ошибки|Буфер|Длительность/],
+  disk:["Накопитель",/Производитель|Объём|Прошивка|Интерфейс|SMART|powerOnHours|HealthStatus/],
+  smart:["Состояние SMART",/SMART|smartSamples|HealthStatus|powerOnHours|powerCycles|hostWrites|percentageUsed|mediaErrors|criticalWarning|reallocated|pending|uncorrectable|readError|availableSpare|spareThreshold|unsafeShutdowns/],
+  wear:["Ресурс и запись",/powerOnHours|powerCycles|hostWrites|percentageUsed|mediaErrors|criticalWarning|writeMiBs|writtenMiB|availableSpare|spareThreshold|unsafeShutdowns/],
+  read:["Выборочное чтение",/sample|fileRead|writtenMiB|writeMiBs|^read|slowReads|extended|Блоки чтения|Ошибки сверки|Длительность/],
+  board:["Конфигурация платы",/Ревизия|BIOS|процессор|RAM|модулей|Производитель/],
+  ports:["Контроллеры и разъёмы",/PCI|USB|SATA|Сеть|Аудио|PnP|pnpGroupErrors/]
+};
+
+function PassportReport({p,r,toast,example}){
+  const data=evidence(r);
+  const ok=validCycle(r);
+  return <PassportFace p={p} toast={toast} r={r} data={data} ok={ok} example={example}
+    detail={topic=><ReportPanel {...{topic,p,r,data,ok,example}}/>}/>;
+}
+function Stages({r}){
+  return <ol className="pp-stages" aria-label="Результаты этапов">
+    {stageReadings(r).map(({name,time,text,error})=><li key={name} className={error?"pp-issue":undefined}>
+      <div><b>{name}</b>{time&&<span>{time}</span>}</div>
+      <span>{text}</span>
+    </li>)}
+  </ol>;
+}
+const eventKeys=["wheaEvents","displayResets","diskEvents"];
+function SystemEvents({r}){
+  const rows=measurementRows(r,key=>eventKeys.includes(key));
+  const flagged=eventKeys.some(key=>r.values[key]>0);
+  return <>
+    <b>Журнал Windows</b>
+    {rows.length>0?<><div className="pp-table">
+      {rows.map(([name,value])=><div key={name}><span>{name}</span><b>{value}</b></div>)}
+    </div>
+    <p className={flagged?"bb-warning":undefined}>{flagged&&"Проверка не засчитана. "}События относятся ко всей системе за время проверки. Связь с выбранным устройством не установлена.</p></>:
+      <p>В отчёте нет данных системного журнала. По нему нельзя судить о наличии сбоев.</p>}
+  </>;
+}
+
+function ReportPanel({topic,p,r,data,ok,example}){
+  const {main,checks,count,score,unit,note}=data;
+  const table=list=><div className="pp-table">{list.map(([k,v],i)=><div key={i}><span>{k}</span><b>{v}</b></div>)}</div>;
+  const v=r.values, cpu=r.kind==="ram", stats=r.kind==="gpu"||r.kind==="cpu";
+  const temps=Array.from({length:15},(_,i)=>v["minute"+(i+1)]);
+  const recorded=temps.filter(Number.isFinite);
+  const peak=Math.max(1,...recorded,v.stopC||0);
+  const shift=v.rateChangePct;
+  const all=topic==="all";
+  if(topic==="missing")return <>
+    <b>Не проверено · {r.missingCount}</b>
+    {r.absent.length>0&&<ul>{r.absent.map((name,i)=><li key={i}>{missingText(name)}</li>)}</ul>}
+    {r.absent.length<r.missingCount&&<p>Остальные пропуски указаны в полном отчёте тестера.</p>}
+    {!r.missingCount&&<p>В отчёте нет отмеченных пропусков. У профиля есть ограничения.</p>}
+  </>;
+  const [title,match]=all?["Этапы и показатели",null]:topics[topic];
+  const modern=r.version===currentTester;
+  const showStages=topic==="cycle"||all;
+  const showEvents=modern&&showStages&&r.kind!=="mb";
+  const include=key=>(!match||match.test(key))&&(!showEvents||!eventKeys.includes(key));
+  const rows=measurementRows(r,include);
+  // Keep the derived buffer-to-capacity ratio alongside the raw sensor data.
+  for(const [label,value] of main){
+    if(!include(label))continue;
+    if(label==="Буфер VRAM"||label==="Буфер ОЗУ"){
+      const raw=rows.findIndex(([key])=>key==="Буфер VRAM, МиБ"||key==="Область ОЗУ, МиБ");
+      if(raw>=0)rows[raw]=[label,value];
+    }else if(label==="Тип памяти"&&value==="Точно не определён"){
+      rows.unshift([label,value]);
+    }
+  }
+  if(topic==="heat"&&r.kind==="gpu"){
+    if(!Number.isFinite(r.peaks.hotspot))rows.push(["Hotspot","Нет данных"]);
+    if(!Number.isFinite(r.peaks.memoryC))rows.push(["Температура VRAM","Нет данных"]);
+  }
+  return <>
+    <b>{title}</b>
+    {showStages&&<>
+      {!ok&&<p className="bb-warning">{r.reason||"Профиль не подтверждён полностью. Ниже приведены доступные замеры."}</p>}
+      <Stages r={r}/>
+      {stats&&<p>Число ошибок вычислений указано за весь тест.</p>}
+      {modern&&(cpu||stats)&&<p>Время этапов включает паузы для охлаждения. На опрос датчиков уходит часть времени цикла.</p>}
+    </>}
+    {modern&&r.kind==="gpu"&&(showStages||topic==="render")&&<>
+      <p>Тестер дважды рисует каждый кадр вне экрана и сравнивает все пиксели двух копий. Процессор отдельно сверяет код позиции и кадра, фон и участки силуэта.</p>
+      <p>Скорость учитывает чтение и сверку пары. Игровой FPS, монитор и кабель не проверяются. Одинаковая ошибка цвета в обеих копиях может остаться незамеченной.</p>
+    </>}
+    {topic==="identity"&&<>
+        {table([["Модель",r.model||"Нет данных"],["Версия тестера",r.version||"Архив"],
+          ["Отпечаток экземпляра",unit?"Доступен для сверки":"Нет данных"],["Серийный номер",r.facts["Серийный номер платы"]||"Не опубликован"],
+          ...(r.kind==="gpu"?[["3DMark Time Spy","Не запускался"],["Часы работы","Нет счётчика в отчёте"],["Деградация","Нельзя измерить за один тест"]]:[])])}
+        <p className="bb-explain">{note}</p>
+        {!unit&&<p className="bb-explain">Без уникального идентификатора два экземпляра одной модели нужно сверять вручную.</p>}
+        {!example&&<small>{r.signed?"Измерения получены с компьютера продавца. Перед завершением заказа проверьте устройство повторно.":"Локальный отчёт без подписи сервера. Сверьте модель и маркировку. Подлинность устройства и исправность не подтверждены сервисом."}</small>}
+      {ok&&r.signed&&["published","reserved","sold"].includes(p.state)&&<CertificateLink id={r.id}/>}
+    </>}
+    {(topic==="heat"||all)&&recorded.length>0&&<figure className="bb-temperatures">
+      <figcaption>{cpu?"Температура CPU":"Температура"} · максимум за минуту</figcaption>
+      <div className="bb-bars">{temps.map((t,i)=><div key={i} title={"Минута "+(i+1)+(t==null?" · нет данных":" · "+t+" °C")}>
+        <span>{t==null?"–":Math.round(t)}</span>
+        <i style={{height:(t==null?0:Math.min(100,t*100/peak))+"%"}}/>
+      </div>)}</div>
+      <div className="bb-axis"><span>1 мин</span><span>Порог {v.stopC} °C</span><span>15 мин</span></div>
+    </figure>}
+    {(topic==="speed"||all)&&stats&&Number.isFinite(shift)&&<p className="bb-explain"><b>Скорость вычислений {shift>0?"+":""}{shift.toLocaleString("ru-RU")} %</b>. Сравниваем медианы первой и последней минуты вычислительной нагрузки. На результат влияют охлаждение, питание и фоновые задачи.</p>}
+    {modern&&stats&&["speed","heat","all"].includes(topic)&&<>
+      {v.throttleReads>0?<p>Счётчики показывают число опросов с активным ограничением. Лимит мощности может действовать при нормальной температуре.</p>:
+        <p>Нет показаний флагов троттлинга. По снижению частоты нельзя установить причину замедления.</p>}
+      {Number.isFinite(v.clockChangePct)&&<p>Для сравнения частот берём медианы в начале и конце вычислительной нагрузки. На них влияют температура и режим питания.</p>}
+    </>}
+    {modern&&["ssd","hdd"].includes(r.kind)&&["read","all"].includes(topic)&&<p>Время чтения блока от 250 мс отмечаем отдельно. На задержки влияют и другие программы. Расширенное чтение до часа доступно отдельно в клиенте.</p>}
+    {showStages&&<p>{note}</p>}
+    {showEvents&&<SystemEvents r={r}/>}
+    {showStages&&rows.length>0&&<b>Измерения</b>}
+    {table(rows)}
+    {!rows.length&&!showStages&&topic!=="identity"&&<p>Нет измерений по этому параметру.</p>}
+    {["type","vram","buffer","passes","vramErrors","ramErrors","modules","ports","read","smart","wear","compute"].includes(topic)&&<p>{note}</p>}
+    {topic==="heat"&&<p>Запас показывает разницу между порогом остановки тестера и пиком температуры основного датчика.</p>}
+    {all&&<>
+      {score!=null&&<div className="bb-evidence">
+        <div><span>Полнота данных</span><strong>{score}<small> / 100</small></strong></div>
+        <progress value={count} max={checks.length} aria-label="Полнота данных паспорта"/>
+        <small>Получено {count} из {checks.length} показателей. Балл описывает наполнение паспорта. Прогноз срока службы недоступен.</small>
+        <details><summary>Как рассчитана полнота</summary>
+          <p>Каждый пункт даёт одну отметку. Делим число отметок на число пунктов и умножаем на 100. Округляем до целого.</p>
+          <ul>{checks.map(([name,seen])=><li key={name}><span>{name}</span><b>{seen?"Есть":"Нет данных"}</b></li>)}</ul>
+        </details>
+      </div>}
+      {r.state==="completed"&&score==null&&<p className="bb-warning">Нет подтверждения всех этапов профиля. Балл полноты не присвоен.</p>}
+      {r.truncated&&<p className="bb-warning">Сводка сокращена для передачи в браузер. Полный отчёт можно сохранить в тестере.</p>}
+      <a className="bb-preview" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
+    </>}
+  </>;
+}
+
+function CertificateLink({id}){
+  const url=location.origin+"/#certificate/"+id;
+  return <div className="bb-qr"><QRCodeSVG size={166} marginSize={4} value={url}/><a href={url} target="_blank" rel="noopener">Открыть подписанный паспорт</a></div>
+}
+export function Comparison({before,report}){
+  const {summary:s,comparison,message,differences,changes,missing}=report;
+  const displayRating=r=>{
+    const {grade,score}=assessCondition(r);
+    return grade?grade+" · "+score+"/100":"Без оценки";
+  };
+  const old=new Map(before?measurementRows(before):[]),fresh=new Map(measurementRows(s));
+  const names=[...new Set([...old.keys(),...fresh.keys()])];
+  const verdict={MATCH:"Признаки совпали","PARTIAL MATCH":"Частичное совпадение",MISMATCH:"Найдено расхождение",UNVERIFIABLE:"Экземпляр не подтверждён"}[comparison];
+  return <section className="bb-compare">
+    <strong className={comparison==="MATCH"?"bb-ok":"bb-review"}>{verdict}</strong>
+    <p>{message}</p>
+    {[[differences,"Не совпало"],[changes,"Изменилось"],[missing,"Нет данных"]].map(([list,title])=>list?.length>0&&<p key={title}><b>{title}</b> · {list.join(", ")}</p>)}
+    {s.state!=="completed"&&<p>{s.reason}</p>}
+    <details><summary>Сравнить показатели</summary>
+      <div className="bb-diff"><b>Параметр</b><b>Продавец</b><b>Покупатель</b>
+      <span>Класс и балл</span><span>{displayRating(before)}</span><span>{displayRating(s)}</span>
+      <span>Модель</span><span>{before?.model||"—"}</span><span>{s.model||"—"}</span>
+      {names.map(n=><React.Fragment key={n}><span>{n}</span><span>{old.get(n)??"—"}</span><span>{fresh.get(n)??"—"}</span></React.Fragment>)}
+      </div>
+      <small>Температура, скорость и частоты зависят от условий. Прочерк означает отсутствие данных.</small>
+    </details>
+  </section>
+}
+export function BuyerCheck({order:o,p,busy,update,toast}){
+  const report=o.buyerReport;
+  if(o.state!=="received"&&!report)return null;
+  const confirm=report?.comparison==="MATCH"&&report.summary.state==="completed"&&!p.invalidSignature;
+  return <section className="bb-buyer">
+    <div className="bb-top"><Activity size={19}/>СВЕРКА С ПАСПОРТОМ</div>
+    {report&&<Comparison before={p.hardwareCheck} report={report}/>}
+    {o.state==="received"&&<>{!report&&<p>{p.hardwareCheck?"Продавец проверил "+p.hardwareCheck.model+".":"Демонстрационный товар без исходного отпечатка. Подтвердить экземпляр нельзя."} Запустите тестер на ПК с полученной деталью. Сверка займёт {durations[p.cat]}.</p>}
+      {confirm?<button className="primary" onClick={()=>update("check",o.id,{confirm:true,reportId:report.id})} disabled={busy}>Подтвердить соответствие</button>:
+        <LaunchButtons p={{id:o.id,created:o.created,cat:p.cat,recheck:true}} busy={busy} toast={toast}/>}
+      <small>{globalThis.bbPages?.pilot?"Сервер сверяет оба отчёта.":"Деморежим. Сверка и спор сохраняются только в этом браузере."} При существенном расхождении откроется спор. Автоматического возврата денег нет.</small>
+    </>}
+  </section>
+}
