@@ -50,7 +50,7 @@ window.bbPages={
     }
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
     track(lot.id,data.job)
-    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=0.11.6","ByteBridge-"+data.ticket+".exe",onDownload)
+    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=0.11.7","ByteBridge-"+data.ticket+".exe",onDownload)
   }
 }
 function Login(){

@@ -83,7 +83,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     window.dispatchEvent(new Event("bb-job"));
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}`,
-      new URL("ByteBridge-Setup.exe?v=0.11.6",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=0.11.7",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`,onDownload)
   };
   async function accept(hash){
@@ -158,7 +158,7 @@ function validate(r,job){
   ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
   if(r.state==="completed"){
     ensure(r.errors===0&&r.model.trim());
-    if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&[1200,1800].includes(r.seconds)&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester до 0.11.6 или новее. Для нового паспорта GPU нужна проверка на 20 или 30 минут.");
+    if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&[1200,1800].includes(r.seconds)&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester до 0.11.7 или новее. Для нового паспорта GPU нужна проверка на 20 или 30 минут.");
     if(r.v===2)ensure(validCycle(r)&&assessCondition(r).score!==null,"В отчёте нет всех обязательных этапов или превышен порог остановки.");
     if(r.kind==="gpu"&&Object.hasOwn(r.values,"gpuPreflightErrors"))ensure(r.values.gpuPreflightErrors===0);
     if(["gpu","cpu","ram"].includes(r.kind))ensure(r.elapsed>=r.seconds-1&&Number.isFinite(r.peaks.temp));
