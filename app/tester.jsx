@@ -1,3 +1,4 @@
+import {bbOrderTable,bbOrderInfo,bbSamePlan,bbSellerPlan} from "./order-profile.js";
 import {RecoveryLink} from "./recovery-link";
 import React, { useEffect, useState } from "react";
 import { PassportFace } from "./passport-face";
@@ -34,7 +35,7 @@ export function LaunchButtons({p,busy,toast}){
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge.</div>}
-    <small>Windows 10/11 x64 · 0.11.8 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 0.11.9 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"20–30 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
@@ -52,10 +53,10 @@ export function TesterCard({p,toast,example=null}){
       <a className="bb-preview bb-method" href="./method.html?v=guide3" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.11.8#"+p.cat} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.11.9#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>
-      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.11.8#intro" target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.11.9#intro" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
       </a>
     </div>
@@ -227,7 +228,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>}
       {r.state==="completed"&&score==null&&<p className="bb-warning">Нет подтверждения всех этапов профиля. Балл полноты не присвоен.</p>}
       {r.truncated&&<p className="bb-warning">Сводка сокращена для передачи в браузер. Полный отчёт можно сохранить в тестере.</p>}
-      <a className="bb-preview" href="./method.html?v=0.11.8" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
+      <a className="bb-preview" href="./method.html?v=0.11.9" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
     </>}
   </>;
 }
@@ -238,6 +239,7 @@ function CertificateLink({id}){
 }
 export function Comparison({before,report}){
   const {summary:s,comparison,message,differences,changes,missing}=report;
+  const legacyMismatch=comparison==="MATCH"&&!bbSamePlan(before,s);
   const displayRating=r=>{
     const {grade,score}=assessCondition(r);
     return grade?grade+" · "+score+"/100":"Без оценки";
@@ -246,8 +248,9 @@ export function Comparison({before,report}){
   const names=[...new Set([...old.keys(),...fresh.keys()])];
   const verdict={MATCH:"Признаки совпали","PARTIAL MATCH":"Частичное совпадение",MISMATCH:"Найдено расхождение",UNVERIFIABLE:"Экземпляр не подтверждён"}[comparison];
   return <section className="bb-compare">
-    <strong className={comparison==="MATCH"?"bb-ok":"bb-review"}>{verdict}</strong>
+    <strong className={comparison==="MATCH"&&!legacyMismatch?"bb-ok":"bb-review"}>{legacyMismatch?"Нужна повторная сверка":verdict}</strong>
     <p>{message}</p>
+    {bbOrderTable(React.createElement,before,s,report)}
     {[[differences,"Не совпало"],[changes,"Изменилось"],[missing,"Нет данных"]].map(([list,title])=>list?.length>0&&<p key={title}><b>{title}</b> · {list.join(", ")}</p>)}
     {s.state!=="completed"&&<p>{s.reason}<RecoveryLink report={s}/></p>}
     <details><summary>Сравнить показатели</summary>
@@ -263,13 +266,13 @@ export function Comparison({before,report}){
 export function BuyerCheck({order:o,p,busy,update,toast}){
   const report=o.buyerReport;
   if(o.state!=="received"&&!report)return null;
-  const confirm=report?.comparison==="MATCH"&&report.summary.state==="completed"&&!p.invalidSignature;
+  const confirm=bbSamePlan(p.hardwareCheck,report?.summary)&&report?.comparison==="MATCH"&&report.summary.state==="completed"&&!p.invalidSignature;
   return <section className="bb-buyer">
     <div className="bb-top"><Activity size={19}/>СВЕРКА С ПАСПОРТОМ</div>
     {report&&<Comparison before={p.hardwareCheck} report={report}/>}
-    {o.state==="received"&&<>{!report&&<p>{p.hardwareCheck?"Продавец проверил "+p.hardwareCheck.model+".":"Демонстрационный товар без исходного отпечатка. Подтвердить экземпляр нельзя."} Запустите тестер на ПК с полученной деталью. Сверка займёт {durations[p.cat]}.</p>}
+    {o.state==="received"&&<>{!report&&<p>{p.hardwareCheck?"Продавец проверил "+p.hardwareCheck.model+".":"Демонстрационный товар без исходного отпечатка. Подтвердить экземпляр нельзя."} {p.cat==="gpu"?bbOrderInfo(p.hardwareCheck):"Сверка займёт "+durations[p.cat]}.</p>}
       {confirm?<button className="primary" onClick={()=>update("check",o.id,{confirm:true,reportId:report.id})} disabled={busy}>Подтвердить соответствие</button>:
-        <LaunchButtons p={{id:o.id,created:o.created,cat:p.cat,recheck:true}} busy={busy} toast={toast}/>}
+        p.cat==="gpu"&&!bbSellerPlan(p.hardwareCheck)?null:<LaunchButtons p={{id:o.id,created:o.created,cat:p.cat,recheck:true}} busy={busy} toast={toast}/>}
       <small>{globalThis.bbPages?.pilot?"Сервер сверяет оба отчёта.":"Деморежим. Сверка и спор сохраняются только в этом браузере."} При существенном расхождении откроется спор. Автоматического возврата денег нет.</small>
     </>}
   </section>

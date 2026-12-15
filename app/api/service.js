@@ -1,3 +1,4 @@
+import {bbSamePlan} from "../order-profile.js";
 import {savePhotos,exposePhotos} from "../photos.js";
 import {archiveLot} from "./archive.js";
 import { assessCondition, gradeFor } from "../condition.js";
@@ -281,7 +282,7 @@ export async function handleRequest(req, env, user) {
           const pin=await one("SELECT * FROM order_passports WHERE orderId=?",key);
           if(pin||env.BB_PILOT){
             const latest=pin?.buyerReport&&JSON.parse(pin.buyerReport);
-            if(!latest||latest.comparison!=="MATCH"||latest.summary.state!=="completed"||latest.summary.errors!==0||
+            if(!latest||(!env.BB_PILOT&&!bbSamePlan(JSON.parse(pin.saleRef),latest.summary))||latest.comparison!=="MATCH"||latest.summary.state!=="completed"||latest.summary.errors!==0||
                 a.confirm!==true||latest.id!==a.reportId||(env.BB_PILOT&&!env.BB_PILOT.validConfirmation(order,pin,latest)))
               return fail("Для завершения нужна последняя успешная сверка с исходным паспортом.");
             protectedCheck=true;

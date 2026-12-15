@@ -1,3 +1,4 @@
+import {bbSellerPlan,bbSamePlan} from "../app/order-profile.js"
 import {calibration} from "./calibration.mjs"
 import {unpackPhotos,packPhotos} from "../app/photos.js"
 import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify} from 'node:crypto'
@@ -182,7 +183,7 @@ export function ledger(db,key,clock=Date.now){
   }
   function validConfirmation(order,pin,latest){
     const active=get('SELECT 1 FROM jobs WHERE ord=? AND received IS NULL AND expires>?',order.id,clock())
-    return !active&&validOrder(order,pin,latest)
+    return !active&&validOrder(order,pin,latest)&&bbSamePlan(read(pin.saleRef).a.summary,latest.summary)
   }
   function target(actor,ref,purpose){
     check(purpose==='sale'||purpose==='recheck')
@@ -222,8 +223,10 @@ export function ledger(db,key,clock=Date.now){
     const j=get("UPDATE jobs SET claimed=?,expires=?+CASE WHEN kind='gpu' THEN 2700000 ELSE 1800000 END,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *",
        now,now,nonce,nonce,publicKey,hash(ticket),now)
     current(j)
+    const sellerPlan=j.ord&&j.kind==="gpu"?bbSellerPlan(read(j.sale).a.summary):undefined
+    check(sellerPlan!==null,409,"В паспорте нет параметров GPU")
     cal.claim(j.id,build)
-    return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,seconds:j.seconds,live:true,challenge:nonce}
+    return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,sellerPlan,seconds:sellerPlan?.seconds??j.seconds,live:true,challenge:nonce}
   }
   function receive({payload,signature},tick){
     check(bound(payload,tick?65536:2000000)&&bound(signature,96))

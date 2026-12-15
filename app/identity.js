@@ -1,3 +1,4 @@
+import {bbSamePlan} from "./order-profile.js";
 // Inputs are private normalized summaries, never user-edited listing fields.
 // Driver versions, temperature, clocks, speed, host CPU and bus slot can change.
 const norm=v=>String(v??"").normalize("NFKC").trim().toUpperCase().replace(/\s+/g," ");
@@ -45,6 +46,7 @@ export function compare(before,after) {
   }
   if(differences.length)return out("MISMATCH","Обнаружены расхождения. Спор открыт для проверки обеих сторон.");
   if(!comparable||!hasUnit(before)||!hasUnit(after))return out("UNVERIFIABLE","Нельзя отличить два экземпляра одной модели. Нужна ручная сверка.");
+  if(before.kind==="gpu"&&after.state==="completed"&&!bbSamePlan(before,after))changes.push("Условия проверки GPU");
   if(after.state!=="completed"||after.errors!==0)missing.push("Успешная повторная проверка");
   if(missing.length||changes.length)return out("PARTIAL MATCH","Идентификатор совпал, часть параметров изменилась или недоступна.");
   return out("MATCH","Идентификатор экземпляра и стабильные признаки совпали. Оцените также состояние товара.");

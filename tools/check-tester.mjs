@@ -27,7 +27,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.8");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.9");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -116,3 +116,22 @@ for(const [cat,values] of [["cpu",{cpuIntegerErrors:1}],["cpu",{cpuIntegerChecks
   assert.equal(rows.get(task.id).state,"draft");
 }
 console.log("Passed extended profile omissions, corruption and sensor stops.");
+
+{
+  const {compare}=await import("../app/identity.js")
+  const {bbSamePlan,bbOrderSuffix}=await import("../app/order-profile.js")
+  const sale={...exampleCard(),unit:"ab".repeat(32)}
+  Object.assign(sale.facts,{"PCI ID":"VEN_10DE&DEV_1234&SUBSYS_01234567",VBIOS:"100"})
+  assert.equal(bbOrderSuffix(sale,"/"),"/1200/2/640")
+  assert.equal(compare(sale,sale).comparison,"MATCH")
+  for(const change of [{dxMode:1},{dxWidth:1280,dxHeight:720},{renderSec:599},{dxHeight:480},{dxMode:undefined}]){
+    const buyer={...sale,values:{...sale.values,...change}}
+    assert(!bbSamePlan(sale,buyer))
+    assert.equal(compare(sale,buyer).comparison,"PARTIAL MATCH")
+  }
+  assert(!bbSamePlan(sale,{...sale,seconds:1800,values:{...sale.values,renderSec:900}}))
+  assert.equal(compare(sale,{...sale,unit:"cd".repeat(32)}).comparison,"MISMATCH")
+  assert.equal(compare(sale,{...sale,state:"incomplete"}).comparison,"PARTIAL MATCH")
+  assert.throws(()=>bbOrderSuffix(null,"-"))
+  console.log("Pinned order GPU profile and independent instance comparison passed")
+}

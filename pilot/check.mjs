@@ -12,7 +12,7 @@ import {hash} from './ledger.mjs'
 import {verifyPassport} from './verify.mjs'
 const vendor='NVIDIA',model='GeForce RTX 2060'
 const facts={'PCI ID':'VEN_10DE&DEV_1F08&SUBSYS_12345678','VRAM, МиБ':'6144',VBIOS:'1.01'}
-const original={kind:'gpu',state:'completed',model,facts,errors:0,unit:hash('first')}
+const original={kind:'gpu',seconds:1200,values:{dxMode:2,dxWidth:640,dxHeight:360,renderSec:600},state:'completed',model,facts,errors:0,unit:hash('first')}
 test('Identity, stable configuration and health stay separate',()=>{
   const verdict=b=>compare(original,{...original,...b}).comparison
   assert.equal(verdict({peaks:{temp:53,mhz:1500}}),'MATCH')
@@ -122,6 +122,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     const claim=(ticket,code=200)=>req('/v1/claim',{ticket,publicKey,build:'0.9.2'},'',code)
     if(ref===first&&temp===41)await claim(expired.ticket,409)
     const a=await claim(ticket)
+    if(user===buyer&&temp===46)assert.deepEqual(a.sellerPlan,{kind:'gpu',seconds:1800,gpuMode:2,renderWidth:3840})
     await claim(ticket,409)
     await job(user,ref,p,423)
     assert.equal((await req('/jobs/active',params,user)).active,a.job)
@@ -231,7 +232,10 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert((await ops(moderator,{action:'status'})).errors.length>0)
   await ops(buyer,{action:'diagnostics',enabled:false})
   assert.equal((await ops(moderator,{action:'status'})).errors.length,0)
-  const good=await report(buyer,ord2,original.unit,46,{seconds:1200,width:1920})
+  const lighter=await report(buyer,ord2,original.unit,46,{seconds:1200,width:1920})
+  assert.equal(lighter.comparison,'PARTIAL MATCH')
+  await action(buyer,'check',ord2,{reportId:lighter.id,confirm:true},400)
+  const good=await report(buyer,ord2,original.unit,47,{seconds:1800,width:3840})
   assert.equal(good.comparison,'MATCH')
   await action(buyer,'check',ord2,{reportId:missing.id,confirm:true},400)
   const saved=store.db.prepare('select buyerReport from order_passports where orderId=?').get(ord2).buyerReport

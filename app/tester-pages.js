@@ -1,3 +1,4 @@
+import {bbOrderSuffix} from "./order-profile.js";
 import {receiveTesterResult} from "./tab-return.js";
 import {handoff} from "./handoff.js";
 import {assessCondition} from "./condition.js";
@@ -85,9 +86,10 @@ export function testerPages({one,run,persist,refresh,locked}){
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     window.dispatchEvent(new Event("bb-job"));
     receiveTesterResult(id,job);
-    handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}`,
-      new URL("ByteBridge-Setup.exe?v=0.11.8",location.href).href,
-      `ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`,onDownload)
+    const suffix=sep=>buyer&&kind==="gpu"?bbOrderSuffix(order(listing.id)?.sale,sep):"";
+    handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
+      new URL("ByteBridge-Setup.exe?v=0.11.9",location.href).href,
+      `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
     const match=/^#bb-result\/([a-f0-9]{32})\.([-_A-Za-z0-9]{40,1760})$/.exec(hash);
