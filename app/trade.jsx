@@ -49,7 +49,7 @@ export function Correspondence({ db, update, busy, open, seller }) {
 }
 export function Review({ order, update, busy }) {
   if (order.reviewed) return <small>Ваша оценка продавца · {order.reviewed} из 5</small>;
-  return <details><summary>Оценить продавца</summary><form className="stack" onSubmit={e => {
+  return <details><summary>Оставить отзыв</summary><form className="stack" onSubmit={e => {
     e.preventDefault();
     const form = e.currentTarget.elements;
     update("review", order.id, { stars: Number(form.rating.value), text: form.body.value });

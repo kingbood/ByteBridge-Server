@@ -132,8 +132,8 @@ async function start() {
     note.setAttribute("role","status");
     try{
       const id=await bridge.accept(callback);
-      history.replaceState(null,"",location.pathname+location.search+(id==="orders"?"#orders":"#product/"+id));
-      note.textContent=id==="orders"?"Сверка с паспортом сохранена в заказе.":"Результаты проверки прикреплены к объявлению № "+id.slice(0,8)+".";
+      history.replaceState(null,"",location.pathname+location.search+(id.startsWith("orders/")?"#"+id:"#product/"+id));
+      note.textContent=id.startsWith("orders/")?"Сверка с паспортом сохранена в заказе.":"Результаты проверки прикреплены к объявлению № "+id.slice(0,8)+".";
       setTimeout(()=>note.remove(),12000);
     }catch(error){
       // Never retain an unsaved ready transition, even if the quota was reached.

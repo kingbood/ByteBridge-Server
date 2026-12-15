@@ -64,7 +64,6 @@ export function Detail({
   const tester=usesTester(p.cat) && mine && p.state==="draft";
   const demo = p.seller === "demo";
   const canBuy = !(db.pilot&&demo) && p.state === "published" && !mine && !p.invalidSignature;
-  const sellerName = demo ? "Продавец ByteBridge" : mine ? me.name || "Ваш профиль" : p.sellerName || "Частный продавец";
   return (
     <>
       <div className="row flex itemhead">
@@ -120,42 +119,14 @@ export function Detail({
               </div>
               <Installments key={p.id} price={p.price}/>
             </>}
-        <section className="product-seller" aria-labelledby="product-seller-title">
-          <div className="product-seller-avatar" aria-hidden="true">{demo ? "BB" : sellerName.slice(0,1).toUpperCase()}</div>
-          <div className="product-seller-info">
-            <span className="product-label">{demo ? "Профиль продавца" : p.badge}</span>
-            <h2 id="product-seller-title">{sellerName}</h2>
-            {!demo && <small>{p.profile ? `Успешных сделок · ${p.profile.sales} из ${p.profile.orders} · Споры ${p.profile.disputePercent}% · Подтверждённые подмены ${p.profile.swaps}` : "Завершённых сделок пока нет"}</small>}
-          </div>
-          <details className="product-reviews">
-            <summary>
-              <span className="seller-stars" aria-hidden="true">
-                {[0,1,2,3,4].map(i=><span key={i} style={{"--fill":Math.min(100,Math.max(0,Math.round((demo?4.5:p.profile?.rating||0)*10)*10-i*100))+"%"}}/>)}
-              </span>
-              <span>{demo ? "4,5 · 2 отзыва · Демо" : p.profile?.rating ? `${p.profile.rating.toFixed(1).replace(".",",")} · Отзывы (${p.profile.reviews.length})` : "Пока нет отзывов"}</span>
-            </summary>
-            {demo ? (
-              <ul>
-                <li><span>5 из 5 · Демо</span><p>Быстро договорились, фото совпали с товаром.</p></li>
-                <li><span>4 из 5 · Демо</span><p>Ответил на вопросы и прислал дополнительные фото.</p></li>
-              </ul>
-            ) : p.profile?.reviews.length ? <ul>{p.profile.reviews.map((r,i) => <li key={i}><span>{r.stars} из 5</span><p>{r.body}</p></li>)}</ul> : <p>У продавца пока нет отзывов.</p>}
-          </details>
-        </section>
+        <OrderSeller p={p} me={me}/>
             {canBuy && <div className="product-contact">
               <button className="secondary" onClick={()=>setContact("Позвонить")}>Позвонить</button>
               <button className="secondary" onClick={()=>setContact("Написать")}>Написать</button>
             </div>}
           </section>
           <section className="description">
-            <h2>Описание</h2>
-            <div className="bb-condition"><span>Состояние со слов продавца</span> {p.condition || "Б/у"}</div>
-            <p>
-              {p.descr ||
-                (p.seller === "demo"
-                  ? "Продаю " + p.name + (p.spec ? " (" + p.spec + ")" : "") + ". Могу показать при встрече и ответить на вопросы по комплектации. Это пример описания для раздела «" + cats[p.cat] + "»."
-                  : "Продавец не добавил описание.")}
-            </p>
+            <ListingDescription p={p} cats={cats}/>
             {p.index!=null && slots.includes(p.cat) && <button className="link bb-build" onClick={add}><Box size={18}/>В сборку</button>}
           </section>
         </div>
@@ -271,4 +242,45 @@ function ModelReview({p,busy,update}){
     h("p",null,"Мы исправили название. Проверьте описание, фотографии и цену перед публикацией."),
     h("button",{type:"button",className:"primary",disabled:busy,
       onClick:()=>update("confirmModel",p.id,{token:review.token})},"Подтвердить модель"));
+}
+
+export function OrderSeller({p,me}){
+  const mine=me.id===p.seller, demo=p.seller==="demo";
+  const sellerName = demo ? "Продавец ByteBridge" : mine ? me.name || "Ваш профиль" : p.sellerName || "Частный продавец";
+  return (
+        <section className="product-seller" aria-labelledby="product-seller-title">
+          <div className="product-seller-avatar" aria-hidden="true">{demo ? "BB" : sellerName.slice(0,1).toUpperCase()}</div>
+          <div className="product-seller-info">
+            <span className="product-label">{demo ? "Профиль продавца" : p.badge}</span>
+            <h2 id="product-seller-title">{sellerName}</h2>
+            {!demo && <small>{p.profile ? `Успешных сделок · ${p.profile.sales} из ${p.profile.orders} · Споры ${p.profile.disputePercent}% · Подтверждённые подмены ${p.profile.swaps}` : "Завершённых сделок пока нет"}</small>}
+          </div>
+          <details className="product-reviews">
+            <summary>
+              <span className="seller-stars" aria-hidden="true">
+                {[0,1,2,3,4].map(i=><span key={i} style={{"--fill":Math.min(100,Math.max(0,Math.round((demo?4.5:p.profile?.rating||0)*10)*10-i*100))+"%"}}/>)}
+              </span>
+              <span>{demo ? "4,5 · 2 отзыва · Демо" : p.profile?.rating ? `${p.profile.rating.toFixed(1).replace(".",",")} · Отзывы (${p.profile.reviews.length})` : "Пока нет отзывов"}</span>
+            </summary>
+            {demo ? (
+              <ul>
+                <li><span>5 из 5 · Демо</span><p>Быстро договорились, фото совпали с товаром.</p></li>
+                <li><span>4 из 5 · Демо</span><p>Ответил на вопросы и прислал дополнительные фото.</p></li>
+              </ul>
+            ) : p.profile?.reviews.length ? <ul>{p.profile.reviews.map((r,i) => <li key={i}><span>{r.stars} из 5</span><p>{r.body}</p></li>)}</ul> : <p>У продавца пока нет отзывов.</p>}
+          </details>
+        </section>
+  );
+}
+export function ListingDescription({p,cats}){
+  return <>
+            <h2>Описание</h2>
+            <div className="bb-condition"><span>Состояние со слов продавца</span> {p.condition || "Б/у"}</div>
+            <p>
+              {p.descr ||
+                (p.seller === "demo"
+                  ? "Продаю " + p.name + (p.spec ? " (" + p.spec + ")" : "") + ". Могу показать при встрече и ответить на вопросы по комплектации. Это пример описания для раздела «" + cats[p.cat] + "»."
+                  : "Продавец не добавил описание.")}
+            </p>
+  </>;
 }

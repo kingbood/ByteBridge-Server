@@ -1,6 +1,6 @@
 "use client";
 import ListingCity from "./listing-city";
-import {PhotoEditor} from "./gallery";
+import {Gallery,PhotoEditor} from "./gallery";
 import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
@@ -11,7 +11,7 @@ import { badges, outcomes } from "./moderation";
 import { Support, TestProfiles, DiagnosticFilters, ListingContact, Correspondence, Review, Stats } from "./trade";
 import { matchesDiagnostics, compareListings } from "./catalog";
 import { PublicPassport, ReportFacts, TestConnection } from "./hardware";
-import { Detail, Passport, Lookup, About } from "./details";
+import { OrderSeller, ListingDescription, Detail, Passport, Lookup, About } from "./details";
 import { BrandHeader, brandOf } from "./brand";
 import Account from "./account";
 import { Promotions } from "./promotions";
@@ -794,11 +794,11 @@ export default function Shop({ initialId = "" }) {
               <button
                 className="crumb"
                 onClick={() =>
-                  screen === "lot" ? returnFromItem() : go("home")
+                  screen.startsWith("orders/") ? go("orders") : screen === "lot" ? returnFromItem() : go("home")
                 }
               >
                 <ChevronLeft size={17} />
-                {screen === "lot" ? "Назад" : "Главная"}
+                {screen.startsWith("orders/") ? "Мои заказы" : screen === "lot" ? "Назад" : "Главная"}
               </button>
               {detail && (
                 <>
@@ -1318,76 +1318,7 @@ export default function Shop({ initialId = "" }) {
                 })}
                 <small>Комиссия 0%. Выплаты пока не подключены.</small>
               </section></>}
-            {screen === "orders" && (
-              <>
-                <h1>Мои заказы</h1>
-                <Correspondence db={db} open={open} update={update} busy={busy} />
-                <br />
-                {!db.orders.filter((o) => o.buyer === db.me.id).length && (
-                  <Empty>
-                    Здесь появятся твои заказы
-                    <button className="primary" onClick={() => catalog()}>
-                      В каталог
-                    </button>
-                  </Empty>
-                )}
-                {db.orders
-                  .filter((o) => o.buyer === db.me.id)
-                  .map((o) => {
-                    let p = all.find((p) => p.id === o.lot);
-                    return (
-                      <div key={o.id} className="panel stack order">
-                        <div className="row flex">
-                          <button
-                            className="line"
-                            onClick={() => open("lot", o.lot)}
-                          >
-                            <div className="thumb">
-                              <Photo dark={dark} p={p} />
-                            </div>
-                            <b>{p.name}</b>
-                          </button>
-                          <span>{statuses[o.state]}</span>
-                        </div>
-                        <small>
-                          Тестовая сделка ·{" "}
-                          {new Date(o.created).toLocaleString("ru-RU")} ·{" "}
-                          {money(p.price)}
-                        </small>
-                        {o.state === "ordered" && (
-                          <button
-                            className="primary"
-                            onClick={() => update("receive", o.id)}
-                          >
-                            Подтвердить получение
-                          </button>
-                        )}
-                        {usesTester(p.cat)&&!p.report&&!o.invalidSignature&&!p.invalidSignature&&<BuyerCheck order={o} p={p} busy={busy} update={update} toast={toast} />}
-                        {o.invalidSignature ? <p role="alert">Подпись проверки не подтверждена</p> : o.recheck && <ReportFacts report={o.recheck} />}
-                        {o.state === "received" && p.report && <TestConnection id={o.id} purpose="recheck" db={db} update={update} busy={busy} toast={toast} />}
-                        {o.state === "received" && (
-                          <div className="line flex">
-                            {p.report || p.invalidSignature ?
-                              o.recheck?.comparison === "MATCH" && o.recheck.result === "PASS" && !p.invalidSignature &&
-                              <button className="primary" disabled={busy} onClick={()=>update("check",o.id,{confirm:true,reportId:o.recheck.id})}>Подтвердить соответствие</button>
-                              : !usesTester(p.cat)&&<button className="primary" onClick={() => open("check", o.id)}>Повторная диагностика</button>}
-                            <button
-                              className="secondary"
-                              onClick={() => open("dispute", o.id)}
-                            >
-                              Открыть спор
-                            </button>
-                          </div>
-                        )}
-                        {o.state === "done" && p.seller !== "demo" && <Review order={o} update={update} busy={busy} />}
-                        {o.note && <p>{o.note}</p>}
-                        {o.decision && <b>{outcomes[o.decision]}</b>}
-                        {o.result && <b>Решение · {o.result}</b>}
-                      </div>
-                    );
-                  })}
-              </>
-            )}
+            {(screen==="orders"||screen.startsWith("orders/"))&&<BuyerOrders {...{screen,db,all,go,open,update,busy,toast,dark,catalog}}/>}
             {screen === "admin" && db.me.admin && (
               <Admin {...{db,busy,update,open,all,cats,statuses,money,badges,tab,setTab:H}} refresh={()=>window.dispatchEvent(new Event("bb-refresh"))}>
                 {db=>(
@@ -1688,4 +1619,75 @@ export default function Shop({ initialId = "" }) {
       )}
     </div>
   );
+}
+
+function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
+  const mine=db.orders.filter(o=>o.buyer===db.me.id);
+  const items=new Map(all.map(p=>[p.id,p]));
+  const meta=(o,p)=><small>Тестовая сделка · {new Date(o.created).toLocaleString("ru-RU")} · {money(p.price)}</small>;
+  if(screen==="orders")return <>
+    <h1>Мои заказы</h1>
+    <div className="bb-order-list">
+      {!mine.length&&<Empty>Здесь появятся твои заказы<button className="primary" onClick={()=>catalog()}>В каталог</button></Empty>}
+      {mine.map(o=>{
+        const p=items.get(o.lot);
+        if(!p)return <p key={o.id}>Товар недоступен</p>;
+        return <article className="bb-order-mini" key={o.id}>
+          <div className="thumb"><Photo dark={dark} p={p}/></div>
+          <div className="bb-order-info"><b>{p.name}</b>{meta(o,p)}</div>
+          <span className="bb-order-status">{statuses[o.state]}</span>
+          <button type="button" className="secondary" aria-label={"Перейти к заказу "+p.name} onClick={()=>go("orders/"+o.id)}>Перейти <span aria-hidden="true">→</span></button>
+        </article>
+      })}
+    </div>
+    <Correspondence db={db} open={open} update={update} busy={busy}/>
+  </>;
+  const o=mine.find(row=>row.id===screen.slice(7)),p=items.get(o?.lot);
+  if(!o||!p)return <Empty>{busy?"Загружаем заказ…":"Заказ недоступен"}</Empty>;
+  return <article key={o.id} className="bb-order-page">
+    <div className="bb-order-heading"><div><h1>{p.name}</h1>{meta(o,p)}</div><span className="bb-order-status">{statuses[o.state]}</span></div>
+    <div className="bb-order-product">
+      <Gallery p={p} Photo={Photo}/>
+      <div className="bb-order-about">
+        <div className="buybox">
+          <OrderSeller p={p} me={db.me}/>
+          {p.seller!=="demo"&&(o.state==="done"?<Review order={o} update={update} busy={busy}/>:<small>Оставить отзыв можно после завершения сделки.</small>)}
+        </div>
+        <section className="description"><ListingDescription p={p} cats={cats}/></section>
+      </div>
+    </div>
+    <section className="bb-order-check" aria-label="Сверка и действия по заказу">
+      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>Когда получите товар, подтвердите получение. Затем можно будет проверить комплектующее.</p></>}
+      {o.state === "ordered" && (
+        <button
+          className="primary"
+          onClick={() => update("receive", o.id)}
+        >
+          Подтвердить получение
+        </button>
+      )}
+      {usesTester(p.cat)&&!p.report&&!o.invalidSignature&&!p.invalidSignature&&<BuyerCheck order={o} p={p} busy={busy} update={update} toast={toast} />}
+      {o.invalidSignature ? <p role="alert">Подпись проверки не подтверждена</p> : o.recheck && <ReportFacts report={o.recheck} />}
+      {o.state === "received" && p.report && <TestConnection id={o.id} purpose="recheck" db={db} update={update} busy={busy} toast={toast} />}
+      {o.state === "received" && (
+        <div className="line flex">
+          {p.report || p.invalidSignature ?
+            o.recheck?.comparison === "MATCH" && o.recheck.result === "PASS" && !p.invalidSignature &&
+            <button className="primary" disabled={busy} onClick={()=>update("check",o.id,{confirm:true,reportId:o.recheck.id})}>Подтвердить соответствие</button>
+            : !usesTester(p.cat)&&<button className="primary" onClick={() => open("check", o.id)}>Повторная диагностика</button>}
+          <button
+            className="secondary"
+            onClick={() => open("dispute", o.id)}
+          >
+            Открыть спор
+          </button>
+        </div>
+      )}
+      {o.note && <p>{o.note}</p>}
+      {o.decision && <b>{outcomes[o.decision]}</b>}
+      {o.result && <b>Решение · {o.result}</b>}
+
+      {o.state==="done"&&!o.buyerReport&&!o.recheck&&!o.invalidSignature&&<p>Сделка завершена. Отчёт о сверке недоступен.</p>}
+    </section>
+  </article>;
 }

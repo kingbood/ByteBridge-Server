@@ -132,7 +132,7 @@ export function testerPages({one,run,persist,refresh,locked}){
         run("INSERT INTO checks VALUES(?,?,?,?,?)",[result.id,"local-preview",job.id,now(),comparison.comparison]);
         persist();localStorage.removeItem(keyOf(id));
         bbSendCard(job,hash,row.sale,r,comparison).catch(()=>{});
-        return "orders";
+        return "orders/"+job.id;
       }
       ensure(!r.buyer);
       const row=read(job.id);
