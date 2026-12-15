@@ -1,3 +1,4 @@
+import {RecoveryLink} from "./recovery-link";
 import React, { useEffect, useState } from "react";
 import { PassportFace } from "./passport-face";
 import { Activity, Download, MonitorPlay } from "lucide-react";
@@ -33,7 +34,7 @@ export function LaunchButtons({p,busy,toast}){
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат проверки</div>}
-    <small>Windows 10/11 x64 · 0.10.0 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 0.10.1 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"15 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
@@ -45,10 +46,10 @@ export function TesterCard({p,toast,example=null}){
     <h2>Проверка из объявления</h2>
     <p className="bb-detail">{p.name} · {durations[p.cat]}</p>
     <a className="bb-preview bb-method" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Что проверяет тестер</a>
-    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.10.0#"+p.cat} target="_blank" rel="noopener noreferrer">
+    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.10.1#"+p.cat} target="_blank" rel="noopener noreferrer">
       <MonitorPlay size={18}/>Посмотреть 3D-демо
     </a>
-    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.10.0#intro" target="_blank" rel="noopener noreferrer">
+    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.10.1#intro" target="_blank" rel="noopener noreferrer">
       <MonitorPlay size={18}/>Интерактивная презентация
     </a>
     <ol>
@@ -151,7 +152,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
   return <>
     <b>{title}</b>
     {showStages&&<>
-      {!ok&&<p className="bb-warning">{r.reason||"Профиль не подтверждён полностью. Ниже приведены доступные замеры."}</p>}
+      {!ok&&<p className="bb-warning">{r.reason||"Профиль не подтверждён полностью. Ниже приведены доступные замеры."}<RecoveryLink report={r}/></p>}
       <Stages r={r}/>
       {r.calibration&&<div className="notice">
         <b>Сравнение с выборкой · № {r.calibration.revision}</b>
@@ -230,7 +231,7 @@ export function Comparison({before,report}){
     <strong className={comparison==="MATCH"?"bb-ok":"bb-review"}>{verdict}</strong>
     <p>{message}</p>
     {[[differences,"Не совпало"],[changes,"Изменилось"],[missing,"Нет данных"]].map(([list,title])=>list?.length>0&&<p key={title}><b>{title}</b> · {list.join(", ")}</p>)}
-    {s.state!=="completed"&&<p>{s.reason}</p>}
+    {s.state!=="completed"&&<p>{s.reason}<RecoveryLink report={s}/></p>}
     <details><summary>Сравнить показатели</summary>
       <div className="bb-diff"><b>Параметр</b><b>Продавец</b><b>Покупатель</b>
       <span>Класс и балл</span><span>{displayRating(before)}</span><span>{displayRating(s)}</span>

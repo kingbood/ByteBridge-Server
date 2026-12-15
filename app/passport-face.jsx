@@ -1,3 +1,4 @@
+import {RecoveryLink} from "./recovery-link";
 import React, { useId, useState } from "react";
 import { Star, Copy, ChevronDown } from "lucide-react";
 import { assessCondition } from "./condition.js";
@@ -78,6 +79,7 @@ function Readings({fields,r,detail,example,ok}){
       {example?"Демо · расчёт по учебным данным.":<>
         {ok?(r.kind==="mb"?"Только опрос Windows":"Ошибок не выявлено"):
           (r.state==="fault"?"Обнаружена ошибка. ":"Проверка не завершена. ")+(r.reason||"")}
+        {!ok&&<RecoveryLink report={r}/>}
         {r.signed?" · Подпись сервера":" · Без подписи сервера"}
       </>}
     </small>
