@@ -34,10 +34,10 @@ export function LaunchButtons({p,busy,toast}){
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат проверки</div>}
-    <small>Windows 10/11 x64 · 0.11.0 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 0.11.5 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
-const durations={gpu:"15 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
+const durations={gpu:"15–30 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
 export function TesterCard({p,toast,example=null}){
   const r=example||p.hardwareCheck;
   if(r)return <PassportReport key={p.id} p={p} r={r} toast={toast} example={!!example}/>;
@@ -129,7 +129,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
   const {main,checks,count,score,unit,note}=data;
   const table=list=><div className="pp-table">{list.map(([k,v],i)=><div key={i}><span>{k}</span><b>{v}</b></div>)}</div>;
   const v=r.values, cpu=r.kind==="ram", stats=r.kind==="gpu"||r.kind==="cpu";
-  const temps=Array.from({length:15},(_,i)=>v["minute"+(i+1)]);
+  const temps=Array.from({length:Math.min(30,Math.ceil(r.seconds/60))},(_,i)=>v["minute"+(i+1)]);
   const recorded=temps.filter(Number.isFinite);
   const peak=Math.max(1,...recorded,v.stopC||0);
   const shift=v.rateChangePct;
@@ -192,7 +192,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
         <span>{t==null?"–":Math.round(t)}</span>
         <i style={{height:(t==null?0:Math.min(100,t*100/peak))+"%"}}/>
       </div>)}</div>
-      <div className="bb-axis"><span>1 мин</span><span>Порог {v.stopC} °C</span><span>15 мин</span></div>
+      <div className="bb-axis"><span>1 мин</span><span>Порог {v.stopC} °C</span><span>{temps.length} мин</span></div>
     </figure>}
     {(topic==="speed"||all)&&stats&&Number.isFinite(shift)&&<p className="bb-explain"><b>Скорость вычислений {shift>0?"+":""}{shift.toLocaleString("ru-RU")} %</b>. Сравниваем медианы первой и последней минуты вычислительной нагрузки. На результат влияют охлаждение, питание и фоновые задачи.</p>}
     {modern&&stats&&["speed","heat","all"].includes(topic)&&<>

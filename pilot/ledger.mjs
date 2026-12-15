@@ -4,7 +4,7 @@ import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
 import {assessCondition} from '../app/condition.js'
-import {profiles,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+import {profiles,gpuDurations,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
 export {profiles}
 export const hash=s=>createHash('sha256').update(s).digest('hex')
 const token=(n=32)=>randomBytes(n).toString('hex')
@@ -29,7 +29,7 @@ const displayFields=['PCI ID','PCI Vendor','VRAM, МиБ','Тип видеопа
   'Производитель','Источник отпечатка','Серийный номер платы','Частота WMI, МГц','Кэш L2, КиБ','Кэш L3, КиБ','ОЗУ, МиБ','Опрошено устройств PnP',
   'Датчик температуры','Контроль троттлинга','Direct3D','Direct3D · первое расхождение','VRAM · место расхождения','Память GPU','PawnIO','Термодатчики DIMM','Установленный процессор','HealthStatus Windows',...boardFields,...boardFields.map(k=>k+' · устройств')]
 function checkSamples(samples,seconds){
-  check(Array.isArray(samples)&&samples.length<2400)
+  check(Array.isArray(samples)&&samples.length<=2404)
   let t=-1
   for(const s of samples){
     check(object(s)&&Number.isFinite(s.sec)&&s.sec>=0&&s.sec>=t&&s.sec<=seconds+5&&bound(s.phase,24))
@@ -92,8 +92,8 @@ function validate(r,j,now){
     const endClocks=stress.filter(s=>s.sec>stress.at(-1).sec-60&&s.mhz>0).map(s=>s.mhz)
     if(startClocks.length>=20&&endClocks.length>=20)near('clockChangePct',(median(endClocks)/median(startClocks)-1)*100)
     else check(p.clockChangePct==null)
-    for(let i=0;i<15;i++){
-      const rows=r.samples.slice(1).filter(s=>s.sec>=60*i&&(s.sec<60*(i+1)||i===14))
+    for(let i=0;i<j.seconds/60;i++){
+      const rows=r.samples.slice(1).filter(s=>s.sec>=60*i&&(s.sec<60*(i+1)||i===j.seconds/60-1))
       check(rows.length>0&&Math.abs(Math.max(...rows.map(s=>s.temp))-p['minute'+(i+1)])<.051)
     }
     const phases={gpu:['vram','stress','render','warmVram','bench'],cpu:['ramp','stress','bench'],ram:['fill','verify']}[k]
@@ -101,7 +101,7 @@ function validate(r,j,now){
     for(const s of r.samples.slice(1)){
       if(k==='ram')check(phases.includes(s.phase))
       else if(s.sec>0){
-        const edges=k==='gpu'?[180,450,675,765]:[30,720]
+        const edges=k==='gpu'?[180,450,675,765].map(t=>t*j.seconds/900):[30,720]
         const i=edges.filter(edge=>s.sec>=edge).length
         check(s.phase===phases[i]||edges.some((b,j)=>Math.abs(s.sec-b)<.002&&[phases[j],phases[j+1]].includes(s.phase)))
       }
@@ -210,8 +210,8 @@ export function ledger(db,key,clock=Date.now){
     check(typeof ticket==='string'&&/^[a-f0-9]{48}$/.test(ticket))
     parseKey(publicKey)
     const now=clock(),nonce=token()
-    const j=get('UPDATE jobs SET claimed=?,expires=?,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *',
-       now,now+1800000,nonce,nonce,publicKey,hash(ticket),now)
+    const j=get("UPDATE jobs SET claimed=?,expires=?+CASE WHEN kind='gpu' THEN 2700000 ELSE 1800000 END,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *",
+       now,now,nonce,nonce,publicKey,hash(ticket),now)
     current(j)
     cal.claim(j.id,build)
     return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,seconds:j.seconds,live:true,challenge:nonce}
@@ -232,7 +232,7 @@ export function ledger(db,key,clock=Date.now){
     current(j)
     if(tick){
       check(m.seq===j.seq&&m.nonce===j.nonce&&m.samples?.length>0&&m.samples.length<64,409)
-      checkSamples(m.samples,j.seconds)
+      checkSamples(m.samples,j.kind==="gpu"?Math.max(...gpuDurations):j.seconds)
       const sec=m.samples.at(-1).sec
       check(sec*1000<=now-j.claimed+1200)
       if(j.seq===0)check(m.samples.length===1&&sec<4)
@@ -246,6 +246,11 @@ export function ledger(db,key,clock=Date.now){
     }
     check(m.challenge===j.challenge,409)
     const r=m.report
+    if(j.kind==='gpu'){
+      check(gpuDurations.includes(r?.plan?.seconds)&&!r.plan.dxProbe)
+      j.seconds=r.plan.seconds
+      if(r.state==='completed')check(r.results?.dxWidth===(r.plan.renderWidth??640))
+    }
     validate(r,j,now)
     const ticks=db.prepare('SELECT seq,stamp,digest,count FROM ticks WHERE job=? ORDER BY seq').all(j.id)
     let offset=0
@@ -274,7 +279,7 @@ export function ledger(db,key,clock=Date.now){
     const text=JSON.stringify(receipt)
     const seal=sign('sha256',Buffer.from(text),{key,dsaEncoding:format}).toString('base64')
     run('INSERT INTO attestations VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,j.id,j.lot,j.ord,j.actor,now,text,seal,evidence,hash(bytes),dedupe)
-    run('UPDATE jobs SET received=? WHERE id=?',id,j.id)
+    run('UPDATE jobs SET received=?,seconds=? WHERE id=?',id,j.seconds,j.id)
     if(!j.ord){
       const target=get("SELECT data FROM lots WHERE id=? AND state='draft'",j.lot)
       check(target,409,'Черновик недоступен')

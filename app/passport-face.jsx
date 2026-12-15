@@ -15,7 +15,9 @@ function summaryRows(r,data){
   const volume=Number(r.facts["Ёмкость, байт"]);
   const num=n=>Number.isFinite(n)?n.toLocaleString("ru-RU"):"Нет данных";
   switch(r.kind){
-    case "gpu": return [...rows,["Стресс-тест",duration(r.elapsed)],
+    case "gpu": return [...rows,["Цикл GPU",duration(r.seconds||r.elapsed)],
+      ["Разрешение 3D",r.values.dxWidth&&r.values.dxHeight?r.values.dxWidth+" × "+r.values.dxHeight:"Нет данных","render"],
+      ["Время DirectX 11",r.values.renderSec?duration(r.values.renderSec):"Нет данных","render"],
       field("Видеопамять"),field("Тип памяти"),field("Пик температуры","Температура GPU"),field("Ошибки VRAM","Ошибки памяти"),
       field("Буфер VRAM"),r.version===currentTester?[...field("DirectX 11","DirectX 11 · 3D"),"render"]:field("Проходы до / после прогрева","Проходы до / после"),
       field("ByteBridge OpenCL"),field("Ошибки FP32 / целых чисел","Ошибки FP32 / целых")];

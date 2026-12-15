@@ -20,7 +20,7 @@ export function stageReadings(r){
     add("Проба OpenCL",null,[errors(v.gpuPreflightErrors)],v.gpuPreflightErrors>0);
     add("VRAM до прогрева",v.vramSec,[stat("Проходов ",v.vramInitialRounds),stat("Буфер ",v.vramBufferMiB," МиБ")]);
     add("Вычисления GPU",v.stressSec,[stat("Ошибок FP32 ",v.computeErrors),stat("Ошибок целых чисел ",v.integerErrors)],v.computeErrors>0||v.integerErrors>0);
-    if(modern)add("3D · DirectX 11",v.renderSec,[stat("Пар кадров ",v.dxFrames),errors(v.dxErrors),v.dxHresult?hresult(v.dxHresult):null,f["Direct3D · первое расхождение"]],v.dxErrors>0||v.dxHresult);
+    if(modern)add("3D · DirectX 11",v.renderSec,[stat("Средняя загрузка ",v.dxLoad," %"),v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null,stat("Пар кадров ",v.dxFrames),errors(v.dxErrors),v.dxHresult?hresult(v.dxHresult):null,f["Direct3D · первое расхождение"]],v.dxErrors>0||v.dxHresult);
     add("VRAM после прогрева",v.warmVramSec,[stat("Проходов ",v.vramWarmRounds)]);
     add("Скорость OpenCL",v.benchSec,[stat("",v.checkedGflops," GFLOP/s")]);
     add("Итог по VRAM",null,[stat("Всего проходов ",v.vramRounds),errors(v.vramErrors),stat("Сверено слов на CPU ",v.vramHostWords),f["VRAM · место расхождения"]],v.vramErrors>0);
@@ -66,9 +66,9 @@ export function evidence(r) {
   if(k!=="cpu")item("Отпечаток экземпляра",unit);
   if(k!=="mb"){
     show(stress?"Время цикла":"Длительность",duration(r.elapsed));
-    item(stress?"Полный цикл 15 минут":"Завершённый профиль",ok);
+    item(stress?"Полный цикл "+r.seconds/60+" мин":"Завершённый профиль",ok);
     sensor("temp",k==="ram"?"Температура CPU":"Основная температура");
-    if(stress)item("Динамика за 15 минут",Array.from({length:15},(_,i)=>v["minute"+(i+1)]).every(Number.isFinite));
+    if(stress)item("Динамика за "+r.seconds/60+" мин",Array.from({length:Math.min(30,r.seconds/60)},(_,i)=>v["minute"+(i+1)]).every(Number.isFinite));
     show(k==="ram"?"Пик CPU":"Пик температуры",fmt(p.temp," °C"));
     if(modern&&(k==="gpu"||k==="cpu")){
       measured("clockChangePct","Динамика частоты");
@@ -90,7 +90,7 @@ export function evidence(r) {
     item("VRAM после прогрева",v.vramWarmRounds>=(modern?12:8));
     if(modern){
       item("Выборочная сверка VRAM на CPU",v.vramHostWords>0);
-      item("Парная проверка кадров DirectX 11",v.dxFrames>=60&&v.dxPixels===v.dxFrames*640*360&&v.dxErrors===0);
+      item("Парная проверка кадров DirectX 11",v.dxFrames>=60&&v.dxPixels===v.dxFrames*v.dxWidth*v.dxHeight&&v.dxErrors===0);
       measured("dxFps","Скорость рендеринга со сверкой");
       show("DirectX 11",v.dxHresult?hresult(v.dxHresult):v.dxErrors>0?"Ошибок "+fmt(v.dxErrors):
         v.dxFrames>0?"Пар кадров "+fmt(v.dxFrames):"Нет данных");

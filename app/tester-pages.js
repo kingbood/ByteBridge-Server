@@ -4,7 +4,7 @@ import {compare} from "./identity.js";
 import {seeds} from "./parts.js";
 // Private handoff for the static GitHub Pages build. No trust is placed in
 // reports from a seller-controlled computer. No Worker API accepts these.
-import {profiles,validCycle,currentTester} from "./tester-profile.js";
+import {profiles,gpuDurations,validCycle,currentTester} from "./tester-profile.js";
 // Append only, matching the compact metric order in Core/Pages.cs.
 const metricNames="activeSec stopC tempSamples idleC meanC marginC stressLoad stressMhz stressWatts earlyRate lateRate rateChangePct clockChangePct thermalFlags throttleReads slowdownFlags powerFlags sensorLosses minTjMarginC wheaEvents displayResets diskEvents availableRamMiB availableCommitMiB gpuPreflightErrors vramBufferMiB vramSegments vramPatterns vramHostWords vramInitialRounds vramWarmRounds vramRounds vramErrors computeErrors integerErrors integerRuns checkedGflops dxWidth dxHeight dxFrames dxErrors dxPixels dxFps dxActiveSec dxHresult vramSec stressSec renderSec warmVramSec benchSec rampSec fillSec verifySec workers shaErrors sha256MiBs cpuFloatChecks cpuFloatErrors cpuIntegerChecks cpuIntegerErrors bufferMiB ramErrors ramPatterns ramVerifiedMiB smartSamples readCoveragePct sampleMiB sampleReadMiBs readErrors readMaxMs slowReads availableSpare spareThreshold unsafeShutdowns powerOnHours percentageUsed pending reallocated mediaErrors criticalWarning uncorrectable minute1 minute2 minute3 minute4 minute5 minute6 minute7 minute8 minute9 minute10 minute11 minute12 minute13 minute14 minute15".split(" ");
 function expand(r){
@@ -83,7 +83,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     window.dispatchEvent(new Event("bb-job"));
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}`,
-      new URL("ByteBridge-Setup.exe?v=0.11.0",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=0.11.5",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`,onDownload)
   };
   async function accept(hash){
@@ -151,7 +151,7 @@ function validate(r,job){
   const fields=(x,max,test)=>object(x)&&Object.keys(x).length<=max&&Object.entries(x).every(([k,v])=>k.length<=60&&test(v));
   const short=x=>typeof x==="string"&&x.length<=160;
   const count=x=>Number.isSafeInteger(x)&&x>=0;
-  ensure(object(r)&&r.kind===job.kind&&((r.v===2&&[currentTester,"0.7.0"].includes(r.version)&&r.seconds===profiles[r.kind])||(r.v===1&&r.seconds===({gpu:600,cpu:300,ram:600,ssd:60,hdd:120,mb:0})[r.kind]))&&short(r.model)&&short(r.reason));
+  ensure(object(r)&&r.kind===job.kind&&((r.v===2&&[currentTester,"0.7.0"].includes(r.version)&&(r.kind==="gpu"&&r.version===currentTester?gpuDurations.includes(r.seconds):r.seconds===profiles[r.kind]))||(r.v===1&&r.seconds===({gpu:600,cpu:300,ram:600,ssd:60,hdd:120,mb:0})[r.kind]))&&short(r.model)&&short(r.reason));
   ensure(r.unit==null||typeof r.unit==="string"&&/^[a-f0-9]{64}$/.test(r.unit));
   ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
   ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);

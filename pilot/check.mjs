@@ -112,7 +112,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   await req('/api',{type:'publish',id:first},seller,403,{origin:'https://example.invalid'})
   const expired=await job(seller,first)
   time+=901000
-  async function report(user,ref,unit,temp,{fail=false,incomplete=false,stale=false}={}){
+  async function report(user,ref,unit,temp,{fail=false,incomplete=false,stale=false,seconds=900,width=640}={}){
     const p=user===seller?'sale':'recheck'
     const params={ref,purpose:p}
     const {active}=await req('/jobs/active',params,user)
@@ -137,9 +137,9 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     const post=(body,code=201)=>req('/v1/reports',body,'',code)
     const samples=[]
     let nonce=a.challenge,seq=0,offset=0
-    for(let i=0;i<=900;i++){
+    for(let i=0;i<=seconds;i++){
       if(i)time+=1000
-      samples.push({sec:i,temp:temp+(i%7),phase:i===0?'idle':i<180?'vram':i<450?'stress':i<675?'render':i<765?'warmVram':'bench'})
+      samples.push({sec:i,temp:temp+(i%7),phase:i===0?'idle':i<seconds*.2?'vram':i<seconds*.5?'stress':i<seconds*.75?'render':i<seconds*.85?'warmVram':'bench'})
       if(!incomplete&&i%15===0){
         const body=envelope({seq,nonce,samples:samples.slice(offset)})
         const route='/v1/checkpoint'
@@ -148,10 +148,10 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
         seq++;offset=samples.length
       }
     }
-    const r={version:'0.8.0',started,finished:new Date(time).toISOString(),plan:{kind:'gpu',seconds:900,write:false},passes:457,
-      condition:{grade:'A',score:100},state:'completed',elapsed:900,reason:'Test',vendor,model,errors:0,missing:[],samples,unitHash:unit,configuration:hash('cfg'),snapshot:hash('snap'),
-      facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/900,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:138240000,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:900,
-        ...Object.fromEntries(Array.from({length:15},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
+    const r={version:'0.8.0',started,finished:new Date(time).toISOString(),plan:{kind:'gpu',seconds,renderWidth:width,write:false},passes:457,
+      condition:{grade:'A',score:100},state:'completed',elapsed:seconds,reason:'Test',vendor,model,errors:0,missing:[],samples,unitHash:unit,configuration:hash('cfg'),snapshot:hash('snap'),
+      facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,vramSec:seconds*.2,stressSec:seconds*.3,renderSec:seconds*.25,warmVramSec:seconds*.1,benchSec:seconds*.15,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
+        ...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
     const packet=report=>envelope({report,seq,last:nonce,challenge:a.challenge})
     if(fail){
       await post({...packet(r),signature:Buffer.alloc(64).toString('base64')},403)
@@ -215,7 +215,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   await action(buyer,'resolve',ord,{note:'no'},403)
   const other=await create()
   await report(seller,other,original.unit,41,{stale:true})
-  await report(seller,other,original.unit,43)
+  await report(seller,other,original.unit,43,{seconds:1800,width:3840})
   assert.equal(store.db.prepare("select count(*) n from activity where action='duplicate-unit-review' and ref=?").get(other).n,1)
   await action(seller,'publish',other)
   const ord2=await purchase(other)
@@ -229,7 +229,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert((await ops(moderator,{action:'status'})).errors.length>0)
   await ops(buyer,{action:'diagnostics',enabled:false})
   assert.equal((await ops(moderator,{action:'status'})).errors.length,0)
-  const good=await report(buyer,ord2,original.unit,46)
+  const good=await report(buyer,ord2,original.unit,46,{seconds:1200,width:1920})
   assert.equal(good.comparison,'MATCH')
   await action(buyer,'check',ord2,{reportId:missing.id,confirm:true},400)
   const saved=store.db.prepare('select buyerReport from order_passports where orderId=?').get(ord2).buyerReport

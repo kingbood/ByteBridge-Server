@@ -27,15 +27,15 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.0");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.5");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
   assert.equal(download.href,"bytebridge://pages/"+fields.slice(2).join("/"));
   return {id,short:fields[3],key:fields[4],cat};
 };
-async function fixture(task,state="completed",values={}){
-  const {cat,key,short}=task,seconds={gpu:900,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
+async function fixture(task,state="completed",values={},duration){
+  const {cat,key,short}=task,seconds={gpu:duration??900,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
   const defaultValues={stopC:cat==="hdd"?48:cat==="ssd"?60:70,activeSec:462,tempSamples:905,
     ...Object.fromEntries(Array.from({length:15},(_,i)=>["minute"+(i+1),42])),
     ...({gpu:{integerRuns:3,integerErrors:0,vramErrors:0,computeErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:138240000,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,vramBufferMiB:64,gpuPreflightErrors:0,checkedGflops:312},
@@ -67,6 +67,19 @@ for(const cat of ["ssd","hdd","mb","cpu","ram"]) {
   assert.equal(await page.accept(await fixture(x)),x.id);
   assert.equal(rows.get(x.id).state,"ready");
 }
+for(const seconds of [900,1200,1800]){
+  for(const w of [640,960,1280,1600,1920,2560,3840]){
+    const x=issue("gpu"),h=w*9/16;
+    const values={dxWidth:w,dxHeight:h,dxFrames:600,dxPixels:600*w*h,
+      vramSec:seconds*.2,stressSec:seconds*.3,renderSec:seconds*.25,warmVramSec:seconds*.1,benchSec:seconds*.15,
+      tempSamples:seconds,...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>["minute"+(i+1),42]))};
+    await page.accept(await fixture(x,"completed",values,seconds));
+    const report=JSON.parse(rows.get(x.id).data).hardwareCheck;
+    assert.equal(report.seconds,seconds);assert.equal(report.values.dxWidth,w);assert.equal(report.values.dxHeight,h);
+    assert.equal(rows.get(x.id).state,"ready");
+  }
+}
+for(const seconds of [120,600,901,2100])await assert.rejects(page.accept(await fixture(issue("gpu"),"completed",{},seconds)));
 const bad=issue("gpu");
 await page.accept(await fixture(bad,"fault"));
 assert.equal(rows.get(bad.id).state,"draft");
@@ -77,7 +90,7 @@ const expired=issue("cpu");
 const entry="bytebridge.job.v1."+expired.short;
 values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-3*3600*1000}));
 await assert.rejects(page.accept(await fixture(expired)));
-assert.equal(writes,8);
+assert.equal(writes,8+21);
 assert(!page.supported("psu"));
 console.log("Passed Pages download, deep link, six profiles, wrong draft, expiry, replay, incomplete and faulty results.");
 

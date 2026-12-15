@@ -177,3 +177,5 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
  .site[data-screen=lot] .product-detail .description h2{font-size:23px}
  .bb-check.bb-ticket{padding:15px}
 }
+
+.bb-temperatures{overflow-x:auto}.bb-bars:has(>div:nth-child(16)),.bb-bars:has(>div:nth-child(16))+.bb-axis{min-width:540px;gap:3px}

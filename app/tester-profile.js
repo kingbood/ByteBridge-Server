@@ -1,4 +1,6 @@
 // Versioned requirements for a new marketplace passport, independent of optional sensors.
+export const gpuDurations=[900,1200,1800];
+export const gpuWidths=[640,960,1280,1600,1920,2560,3840];
 export const profiles={gpu:900,cpu:900,ram:900,ssd:60,hdd:120,mb:0};
 export const memoryFields=/^(?:Модуль \d+|(?:Настроено|Паспортная скорость) \d+, MT\/s|SPD \d+ · [^, ]{1,24}, нс)$/u;
 export const boardFields=["Устройства PCI / PCIe","Контроллеры SATA","USB","Сеть","Аудио"];
@@ -19,6 +21,7 @@ function extendedCycle(r){
     return p.readErrors===0&&p.readMaxMs>=0&&integer(p.slowReads)&&p.readCoveragePct>=0&&p.readCoveragePct<=100;
   }
   const limits={gpu:{vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135},cpu:{rampSec:30,stressSec:690,benchSec:180},ram:{fillSec:900,verifySec:900}}[k];
+  if(k==="gpu")for(const key of Object.keys(limits))limits[key]*=r.seconds/900;
   if(Object.entries(limits).some(([name,max])=>!(p[name]>0&&p[name]<=max+3)))return false;
   const total=Object.keys(limits).reduce((sum,name)=>sum+p[name],0);
   if(total>r.elapsed+.1)return false;
@@ -27,12 +30,12 @@ function extendedCycle(r){
   const perRound=p.vramSegments*256;
   return p.vramPatterns===12&&p.vramInitialRounds>=12&&p.vramWarmRounds>=12&&p.vramSegments===p.vramBufferMiB/16&&
     integer(p.vramHostWords,p.vramRounds*perRound)&&p.vramHostWords%256===0&&p.vramHostWords<(p.vramRounds+2)*perRound&&
-    integer(p.dxFrames,60)&&p.dxWidth===640&&p.dxHeight===360&&p.dxPixels===p.dxFrames*640*360&&
+    integer(p.dxFrames,60)&&gpuWidths.includes(p.dxWidth)&&p.dxHeight===p.dxWidth*9/16&&p.dxPixels===p.dxFrames*p.dxWidth*p.dxHeight&&
     p.dxErrors===0&&p.dxHresult==null&&p.dxFps>0&&p.dxActiveSec>0&&p.dxActiveSec<=p.renderSec+.01;
 }
 export function validCycle(r){
   const k=r.kind,p=r.values,s=r.peaks,f=r.facts;
-  if(![currentTester,"0.7.0"].includes(r.version)||!p||!s||!f||!Object.hasOwn(profiles,k)||r.seconds!==profiles[k]||r.state!=="completed"||r.errors!==0||!r.model?.trim())return false;
+  if(![currentTester,"0.7.0"].includes(r.version)||!p||!s||!f||!Object.hasOwn(profiles,k)||(k==="gpu"&&r.version===currentTester?!gpuDurations.includes(r.seconds):r.seconds!==profiles[k])||r.state!=="completed"||r.errors!==0||!r.model?.trim())return false;
   if(r.version===currentTester&&!extendedCycle(r))return false;
   if(k==="mb")return !!f.BIOS && Number(f["Опрошено устройств PnP"])>0 && p.pnpGroupErrors===0;
   const max={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k];
@@ -42,7 +45,7 @@ export function validCycle(r){
     return k==="hdd"?p.pending===0&&p.reallocated===0&&p.sampleMiB===256&&p.sampleReadMiBs>0:
       (p.sampleMiB===128&&p.sampleReadMiBs>0||p.fileReadMiBs>0&&p.writtenMiB===64&&p.writeMiBs>0);
   }
-  if(!(r.elapsed>=900&&r.elapsed<=905&&integer(r.passes,1)&&p.activeSec>0&&p.activeSec<=r.elapsed+.05&&integer(p.tempSamples,450)))return false;
+  if(!(r.elapsed>=r.seconds&&r.elapsed<=r.seconds+5&&integer(r.passes,1)&&p.activeSec>0&&p.activeSec<=r.elapsed+.05&&integer(p.tempSamples,r.seconds/2)))return false;
   if(k==="gpu")return p.gpuPreflightErrors===0&&p.vramErrors===0&&p.computeErrors===0&&p.integerErrors===0&&
     integer(p.integerRuns,1)&&integer(p.vramInitialRounds,8)&&integer(p.vramWarmRounds,8)&&integer(p.vramRounds,p.vramInitialRounds+p.vramWarmRounds)&&
     p.vramBufferMiB>=32&&p.vramBufferMiB<=(r.version===currentTester?8192:2048)&&p.vramBufferMiB%16===0&&p.checkedGflops>0&&(p.thermalFlags==null||p.thermalFlags===0);
