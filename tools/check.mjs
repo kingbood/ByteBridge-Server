@@ -265,6 +265,8 @@ for (const outcome of ["MATCH","MISMATCH"]) {
   await probe(token,{},409);
   assert.equal(sale.result,"INCOMPLETE");
   assert.equal((await publicGet(sale.id)).status,404);
+  await req("d","publish",lot,{},400);
+  await req("d","confirmModel",lot,{token:sale.id});
   const published=await req("d","publish",lot);
   const listing=published.lots.find(p=>p.id===lot);
   assert.equal(listing.name,sample.model);

@@ -1,3 +1,4 @@
+import {bbConfirmModel} from "../model-review.js";
 import {bbSamePlan} from "../order-profile.js";
 import {savePhotos,exposePhotos} from "../photos.js";
 import {archiveLot} from "./archive.js";
@@ -153,6 +154,12 @@ export async function handleRequest(req, env, user) {
         next = uuid;
         break;
       }
+      case "confirmModel": {
+        const error=await bbConfirmModel(a,key,id,one,run,fail);
+        if(error)return error;
+        next=key;
+        break;
+      }
       case "edit": {
         const lot = await one("SELECT * FROM lots WHERE id=? AND seller=?", key, id);
         if (!lot) return fail("Нет доступа", 403);
@@ -215,14 +222,16 @@ export async function handleRequest(req, env, user) {
           (["hide", "restore"].includes(a.type) && !admin)
         )
           return fail("Недоступное действие");
+        if(to==="published"&&JSON.parse(lot.data).modelReview)return fail("Сначала подтвердите модель, которую определил тестер.");
         if (to==="published" && env.BB_PAGES && JSON.parse(lot.data).hardwareCheck?.state!=="completed")
           return fail("Нужен завершённый отчёт тестера.");
         if (to === "published" && !await validOriginal(key)) return fail("Подпись не подтверждена");
         const update = stmt(
-          "UPDATE lots SET state=? WHERE id=? AND state=?",
+          "UPDATE lots SET state=? WHERE id=? AND state=? AND data=?",
           to,
           key,
           from,
+          lot.data,
         );
         const writes = await env.DB.batch(a.type === "test"
           ? [update, stmt("INSERT INTO checks SELECT ?,?,?,?,? WHERE changes()=1",uuid,id,key,now,"DEMO")]

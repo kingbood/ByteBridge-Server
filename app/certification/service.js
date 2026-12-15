@@ -1,3 +1,4 @@
+import {bbApplyModel} from "../model-review.js";
 import { input, modelFor, assess, compareDevice } from "./engine.js";
 import { digest, seal, readSigned, configured, secretToken } from "./signing.js";
 
@@ -103,8 +104,14 @@ export async function hardware(req, env) {
     stmt("INSERT INTO activity SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM gpu_reports WHERE id=?)",
       id,actor,orderId ? "recheck" : "gpu-report",orderId||lot,now,id),
   ];
-  if (!orderId) ops.push(stmt(`UPDATE lots SET state='ready',data=json_set(data,'$.name',?,'$.spec',?,'$.reportId',?)
-    WHERE id=? AND EXISTS(SELECT 1 FROM gpu_reports WHERE id=?)`,model,(r.vramMiB/1024)+" ГБ",id,lot,id));
+  if (!orderId) {
+    const draft=await stmt("SELECT data FROM lots WHERE id=? AND state='draft'",lot).first();
+    if(!draft)return fail(409,"Черновик недоступен");
+    const fields=JSON.parse(draft.data);
+    bbApplyModel(fields,model,id);
+    ops.push(stmt(`UPDATE lots SET state='ready',data=json_set(data,'$.name',?,'$.spec',?,'$.reportId',?,'$.modelReview',json(?))
+      WHERE id=? AND EXISTS(SELECT 1 FROM gpu_reports WHERE id=?)`,model,(r.vramMiB/1024)+" ГБ",id,JSON.stringify(fields.modelReview??null),lot,id));
+  }
   if (comparison==="MISMATCH") ops.push(stmt(`UPDATE orders SET state='dispute',note='MISMATCH · Нужна проверка отчётов'
     WHERE id=? AND EXISTS(SELECT 1 FROM gpu_reports WHERE id=?)`,orderId,id));
   const changes = await env.DB.batch(ops);

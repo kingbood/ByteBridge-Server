@@ -171,3 +171,22 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(bbCardData(exampleCard(),b,{comparison:"MATCH"}).rows[12][2],"Нет данных")
   console.log("Scene FPS, pair rate, time series, and comparison details passed")
 }
+
+{
+  const {bbApplyModel}=await import("../app/model-review.js")
+  const lot={name:"RTX 2060"}
+  bbApplyModel(lot,"NVIDIA GeForce GTX 1070","check1")
+  assert.equal(lot.name,"NVIDIA GeForce GTX 1070")
+  assert.deepEqual(lot.modelReview,{declared:"RTX 2060",detected:lot.name,token:"check1"})
+  for(const name of ["rtx2060","GeForce RTX 2060"," NVIDIA® GeForce™ RTX-2060 "]){
+    const same={name}
+    bbApplyModel(same,"NVIDIA GeForce RTX 2060","check2")
+    assert.equal(same.modelReview,undefined)
+  }
+  for(const name of ["RTX 2060 SUPER","RTX 2060 Ti","RTX 2060 12GB"]){
+    const other={name}
+    bbApplyModel(other,"GeForce RTX 2060","check3")
+    assert.equal(other.modelReview.declared,name)
+  }
+  console.log("Model correction, aliases and GPU suffixes passed")
+}

@@ -60,7 +60,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   await req('/api',null,'',401)
   const action=(cookie,type,id,details={},status=200)=>req('/api',{type,id,...details},cookie,status)
   const api=async cookie=>req('/api',null,cookie)
-  const create=async()=> (await action(seller,'create','',{name:'Draft',cat:'gpu',price:9999,city:'Москва'})).next
+  const create=async(name='Draft')=> (await action(seller,'create','',{name,cat:'gpu',price:9999,city:'Москва'})).next
   const job=(user,ref,purpose='sale',code=200)=>req('/jobs',{ref,purpose},user,code)
   // Mobile clients can manage existing items and orders but cannot post.
   const mobile={'user-agent':'Mozilla/5.0 (iPhone) Mobile'}
@@ -82,7 +82,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   await configure({},3)
   assert(!(await api(seller)).showDemo)
   await ops(seller,{action:'diagnostics',enabled:true})
-  const first=await create()
+  const first=await create('GTX 1070')
   await req('/api',{type:'publish',id:first},seller,403,{'sec-ch-ua-mobile':'?1'})
   const image='data:image/jpeg;base64,'+Buffer.from([255,216,255,217]).toString('base64')
   const pic=(await action(seller,'edit',first,{photo:image})).lots.find(l=>l.id===first).photo
@@ -182,6 +182,16 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.equal((await cal(moderator,'list')).groups.length,0)
   const pub='/passport/'+receipt.id
   await req(pub,null,'',404)
+  const ready=(await api(seller)).lots.find(p=>p.id===first)
+  assert.equal(ready.modelReview.declared,'GTX 1070')
+  assert.equal(ready.modelReview.detected,model)
+  await action(seller,'publish',first,{},400)
+  await action(seller,'edit',first,{price:9999,modelReview:null})
+  await action(seller,'publish',first,{},400)
+  await action(buyer,'confirmModel',first,{token:receipt.id},403)
+  await action(seller,'confirmModel',first,{token:'expired'},409)
+  await action(seller,'confirmModel',first,{token:ready.modelReview.token})
+  assert.equal((await api(seller)).lots.find(p=>p.id===first).state,'ready')
   await action(seller,'publish',first)
   await checkPicture(buyer,200)
   const packet=await req(pub)
@@ -216,7 +226,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.equal(mismatch.comparison,'MISMATCH')
   assert.equal((await api(buyer)).orders[0].state,'dispute')
   await action(buyer,'resolve',ord,{note:'no'},403)
-  const other=await create()
+  const other=await create('rtx2060')
   await report(seller,other,original.unit,41,{stale:true})
   await report(seller,other,original.unit,43,{seconds:1800,width:3840})
   assert.equal(store.db.prepare("select count(*) n from activity where action='duplicate-unit-review' and ref=?").get(other).n,1)

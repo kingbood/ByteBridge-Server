@@ -1,3 +1,4 @@
+import {bbApplyModel} from "../app/model-review.js";
 import {bbSellerPlan,bbSamePlan,bbCardData} from "../app/order-profile.js"
 import {calibration} from "./calibration.mjs"
 import {unpackPhotos,packPhotos} from "../app/photos.js"
@@ -302,7 +303,7 @@ export function ledger(db,key,clock=Date.now){
         run('INSERT INTO issued_units VALUES(?,?,?)',index,j.lot,id)
       }
       d.hardwareCheck=s
-      if(s.state==='completed')d.name=s.model
+      if(s.state==='completed')bbApplyModel(d,s.model,id)
       run('UPDATE lots SET data=?,state=? WHERE id=?',JSON.stringify(d),s.state==='completed'?'ready':'draft',j.lot)
     }else{
       run('UPDATE order_passports SET buyerReport=? WHERE orderId=?',JSON.stringify({...verdict,id,summary:s}),j.ord)

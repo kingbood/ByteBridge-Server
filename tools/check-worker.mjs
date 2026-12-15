@@ -59,6 +59,7 @@ const test=async(actor,id,purpose,uuidHash)=>{
  return result;
 };
 const report=await test("seller",lot,"sale","c".repeat(64));
+await send("seller","confirmModel",{id:lot,token:report.id});
 const p=(await send("seller","publish",{id:lot})).lots.find(p=>p.id===lot);
 assert.equal(p.name,"NVIDIA GeForce RTX 4070");
 assert.equal(p.grade,null);

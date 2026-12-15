@@ -90,6 +90,7 @@ export function Detail({
               </button>}
             </div>
             <div className="bb-availability">{status} · {p.city}</div>
+            {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
             {mine && ["draft","ready","published","hidden"].includes(p.state) && <button className="secondary" onClick={edit}>Изменить объявление</button>}
             {mine&&db.localDemo&&p.state==="published"&&p.hardwareCheck&&<button className="secondary" disabled={busy} onClick={()=>update("buy",p.id,{previewOrder:true})}>Создать демозаказ для сверки</button>}
             {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}
@@ -106,7 +107,7 @@ export function Detail({
             {posting && p.state === "ready" && mine && !p.invalidSignature && (
               <button
                 className="primary"
-                disabled={busy}
+                disabled={busy||!!p.modelReview}
                 onClick={() => update("publish", p.id)}
               >
                 Опубликовать объявление
@@ -258,4 +259,16 @@ export function About({open:l,catalog:D,sell:s}){
  el('div',{className:'bb-meta'},'0'+(i+1)+' / 04',i?null:el('button',{className:'bb-pause'},'Ⅱ  Пауза')),
  el(i?'h2':'h1',{},i?el('img',{src:'./about/tag'+i+'.svg?v=courier2',alt:title}):title),
  el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=0.11.0#model/jet2060s'):null))))))
+}
+
+function ModelReview({p,busy,update}){
+  const h=React.createElement,review=p.modelReview;
+  if(!review)return null;
+  return h("section",{className:"bb-model-review",role:"alert"},
+    h("strong",null,"Модель не совпадает"),
+    h("div",null,"Вы указали",h("b",null,review.declared)),
+    h("div",null,"Тестер определил",h("b",null,review.detected)),
+    h("p",null,"Мы исправили название. Проверьте описание, фотографии и цену перед публикацией."),
+    h("button",{type:"button",className:"primary",disabled:busy,
+      onClick:()=>update("confirmModel",p.id,{token:review.token})},"Подтвердить модель"));
 }

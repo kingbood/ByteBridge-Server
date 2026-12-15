@@ -1,3 +1,4 @@
+import {bbApplyModel} from "./model-review.js";
 import {bbOrderSuffix,bbSendCard} from "./order-profile.js";
 import {receiveTesterResult} from "./tab-return.js";
 import {handoff} from "./handoff.js";
@@ -141,7 +142,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       // One writing transaction under the database lock. Mark a failed or
       // partial report visible on the draft but keep publication disabled.
       const state=r.state==="completed"&&r.errors===0?"ready":"draft";
-      if(state==="ready")data.name=r.model;
+      if(state==="ready")bbApplyModel(data,r.model,crypto.randomUUID());
       data.hardwareCheck=r;
       run("UPDATE lots SET data=?, state=? WHERE id=? AND seller='local-preview' AND state='draft' AND created=?",
         [JSON.stringify(data),state,row.id,row.created]);
