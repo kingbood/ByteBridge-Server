@@ -1,4 +1,4 @@
-import {bbSellerPlan,bbSamePlan} from "../app/order-profile.js"
+import {bbSellerPlan,bbSamePlan,bbCardData} from "../app/order-profile.js"
 import {calibration} from "./calibration.mjs"
 import {unpackPhotos,packPhotos} from "../app/photos.js"
 import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify} from 'node:crypto'
@@ -313,7 +313,7 @@ export function ledger(db,key,clock=Date.now){
     }
     run('INSERT INTO checks VALUES(?,?,?,?,?)',id,j.actor,j.ord||j.lot,now,verdict?.comparison||s.state)
     audit(j.actor,'tester-report',id)
-    return {id,state:s.state,comparison:verdict?.comparison}
+    return {id,state:s.state,comparison:verdict?.comparison,...(j.ord&&j.kind==="gpu"?{card:bbCardData(before.a.summary,s,verdict)}:{})}
   }
   function passport(id){
     const record=read(id),a=record?.a

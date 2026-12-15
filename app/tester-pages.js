@@ -1,4 +1,4 @@
-import {bbOrderSuffix} from "./order-profile.js";
+import {bbOrderSuffix,bbSendCard} from "./order-profile.js";
 import {receiveTesterResult} from "./tab-return.js";
 import {handoff} from "./handoff.js";
 import {assessCondition} from "./condition.js";
@@ -88,7 +88,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     receiveTesterResult(id,job);
     const suffix=sep=>buyer&&kind==="gpu"?bbOrderSuffix(order(listing.id)?.sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=0.11.9",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=0.11.10",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -130,6 +130,7 @@ export function testerPages({one,run,persist,refresh,locked}){
         if(comparison.comparison==="MISMATCH")run("UPDATE orders SET state='dispute',note=? WHERE id=? AND state='received'",["Расхождение с паспортом. "+comparison.differences.join(", "),job.id]);
         run("INSERT INTO checks VALUES(?,?,?,?,?)",[result.id,"local-preview",job.id,now(),comparison.comparison]);
         persist();localStorage.removeItem(keyOf(id));
+        bbSendCard(job,hash,row.sale,r,comparison).catch(()=>{});
         return "orders";
       }
       ensure(!r.buyer);

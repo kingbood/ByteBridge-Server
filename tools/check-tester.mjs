@@ -27,7 +27,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.9");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.10");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -134,4 +134,25 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(compare(sale,{...sale,state:"incomplete"}).comparison,"PARTIAL MATCH")
   assert.throws(()=>bbOrderSuffix(null,"-"))
   console.log("Pinned order GPU profile and independent instance comparison passed")
+}
+
+{
+  const {bbCardData}=await import("../app/order-profile.js")
+  const a=exampleCard(),b=structuredClone(a)
+  b.peaks.temp+=3
+  b.values.checkedGflops*=.9
+  b.values.dxLoad-=2
+  delete b.values.vramBufferMiB
+  a.unit=b.unit="ab".repeat(32)
+  const card=bbCardData(a,b,{comparison:"MATCH"})
+  const center=key=>card.rows.find(row=>row[0].startsWith(key))[2]
+  assert.equal(center("Пик GPU"),"+3 °C")
+  assert.equal(center("OpenCL"),"-10 %")
+  assert.equal(center("Загрузка"),"-2 п.п.")
+  assert.equal(center("Буфер"),"Нет данных")
+  assert.equal(center("Отпечаток"),"Совпадает")
+  assert(!JSON.stringify(card).includes(a.unit))
+  assert.equal(bbCardData(a,b,{comparison:"UNVERIFIABLE"}).rows[0][2],"Нет данных")
+  assert.equal(bbCardData(a,b,{comparison:"MISMATCH",differences:["Идентификатор экземпляра"]}).rows[0][2],"Разный")
+  console.log("Comparison values, missing data and private identifiers passed")
 }
