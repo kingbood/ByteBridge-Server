@@ -1,3 +1,4 @@
+import {handoff} from "./app/handoff.js"
 import React,{useState,useEffect} from "react"
 import {createRoot} from "react-dom/client"
 import Shop from "./app/shop.jsx"
@@ -37,14 +38,11 @@ window.bbPages={
   pilot:true,
   supported:k=>["gpu","cpu","ram","ssd","hdd","mb"].includes(k),
   waiting:id=>pending.has(id),
-  async start(lot,action){
+  async start(lot,action="auto",onDownload){
     const data=await request("/jobs",{ref:lot.id,purpose:lot.recheck?"recheck":"sale"})
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
-    const a=document.createElement("a")
-    if(action==="open")a.href="bytebridge://test/"+data.ticket
-    else{a.href="/ByteBridge-Setup.exe";a.download="ByteBridge-"+data.ticket+".exe"}
     track(lot.id,data.job)
-    document.body.appendChild(a);a.click();a.remove()
+    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=0.9.1","ByteBridge-"+data.ticket+".exe",onDownload)
   }
 }
 function Login(){

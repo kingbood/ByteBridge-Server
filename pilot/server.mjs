@@ -1,8 +1,9 @@
+import {unpackPhotos} from "../app/photos.js"
 import {createServer} from 'node:http'
 import {promisify} from 'node:util'
 import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual} from 'node:crypto'
 import {readFileSync,createReadStream,statSync,existsSync} from 'node:fs'
-import {join,resolve} from 'node:path'
+import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {handleRequest} from '../app/api/service.js'
 import {hash,requireThat as check} from './ledger.mjs'
@@ -80,7 +81,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Referrer-Policy','no-referrer')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'self' bytebridge:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     try{
       const path=new URL(req.url,origin).pathname,post=req.method==='POST',native=['/v1/claim','/v1/reports','/v1/checkpoint'].includes(path)
       const photoId=!post&&/^\/photos\/([a-f0-9-]{36})$/.exec(path)?.[1]
@@ -94,6 +95,14 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         if(path==='/method.html'){
           if(guideHash)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src ${guideHash}`)
           return file(req,res,guide)
+        }
+        if(path==='/tester-release.json'){
+          const manifest=join(dirname(installer||join(root,'ByteBridge-Setup.exe')),'tester-release.json')
+          check((installer||local)&&existsSync(manifest),404)
+          const version=JSON.parse(readFileSync(manifest,'utf8')).version
+          check(typeof version==='string'&&/^\d+\.\d+\.\d+$/.test(version),503)
+          res.setHeader('Cache-Control','no-store')
+          return send(200,{version})
         }
         if(path==='/ByteBridge-Setup.exe'){
           check(installer||local,503,'Сначала соберите клиент для своего домена')
@@ -149,7 +158,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         setSession(session)
         return send(200,{ok:true})
       }
-      const data=post?await body(req,path==='/api'?360000:2048):null
+      const data=post?await body(req,path==='/api'?3050000:2048):null
       const result=await tx(async()=>{
         const actor=read('SELECT a.id,a.admin,m.blocked FROM sessions s JOIN accounts a ON a.id=s.actor JOIN members m ON m.id=a.id WHERE s.id=? AND s.expires>?',hash(sid||''),clock())
         check(actor&&!actor.blocked,401,'Войдите в профиль')
@@ -160,8 +169,9 @@ export function application(store,origin,installer=process.env.BB_SETUP){
           const item=read(`SELECT l.photo FROM lots l JOIN members m ON m.id=l.seller
             WHERE l.id=? AND (l.seller=? OR ? OR (l.state='published' AND m.blocked=0)
             OR EXISTS (SELECT 1 FROM orders WHERE lot=l.id AND buyer=?))`,photoId,actor.id,actor.admin,actor.id)
-          check(item?.photo?.startsWith('data:image/jpeg;base64,')&&authority.photoUrl(photoId,item.photo)===req.url,404)
-          const data=Buffer.from(item.photo.slice(23),'base64')
+          const src=unpackPhotos(item?.photo).find(v=>authority.photoUrl(photoId,v)===req.url)
+          check(src?.startsWith('data:image/jpeg;base64,'),404)
+          const data=Buffer.from(src.slice(23),'base64')
           check(data[0]===255&&data[1]===216&&data[2]===255,404)
           return data
         }

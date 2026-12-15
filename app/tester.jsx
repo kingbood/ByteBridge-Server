@@ -10,10 +10,10 @@ import { evidence, stageReadings } from "./tester-evidence.js";
 export function usesTester(kind) {
   return typeof window!=="undefined" && !!globalThis.bbPages?.supported(kind);
 }
-export async function launchTester(lot,toast,action="download"){
+export async function launchTester(lot,toast,action="auto"){
   try{
-    await window.bbPages.start(lot,action);
-    toast(action==="open"?"Подтвердите открытие ByteBridge":"Откройте установщик из загрузок");
+    if(action!=="download")toast("Разрешите браузеру открыть ByteBridge. Если окно не появилось, проверьте загрузки.")
+    await window.bbPages.start(lot,action,()=>toast("Откройте установщик из загрузок. Не меняйте имя файла."))
   }catch(e){toast(e.message)}
 }
 export function LaunchButtons({p,busy,toast}){
@@ -27,13 +27,13 @@ export function LaunchButtons({p,busy,toast}){
   },[p.id]);
   return <section className="bb-launch">
     <button className="primary" disabled={busy} onClick={()=>launchTester(p,toast)}>
-      <Download size={18}/>{waiting?"Скачать клиент ещё раз":p.recheck?"Проверить полученный товар":"Проверить комплектующее"}
+      <MonitorPlay size={18}/>{waiting?"Открыть тестер повторно":p.recheck?"Проверить полученный товар":"Проверить комплектующее"}
     </button>
-    <button className="secondary" disabled={busy} onClick={()=>launchTester(p,toast,"open")}>
-      <MonitorPlay size={18}/>Клиент уже установлен
+    <button className="secondary" disabled={busy} onClick={()=>launchTester(p,toast,"download")}>
+      <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат проверки</div>}
-    <small>Windows 10/11 x64 · 0.9.0 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 0.9.1 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"15 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
@@ -45,15 +45,15 @@ export function TesterCard({p,toast,example=null}){
     <h2>Проверка из объявления</h2>
     <p className="bb-detail">{p.name} · {durations[p.cat]}</p>
     <a className="bb-preview bb-method" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Что проверяет тестер</a>
-    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.9.0#"+p.cat} target="_blank" rel="noopener noreferrer">
+    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.9.1#"+p.cat} target="_blank" rel="noopener noreferrer">
       <MonitorPlay size={18}/>Посмотреть 3D-демо
     </a>
-    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.9.0#intro" target="_blank" rel="noopener noreferrer">
+    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.9.1#intro" target="_blank" rel="noopener noreferrer">
       <MonitorPlay size={18}/>Интерактивная презентация
     </a>
     <ol>
       <li>Сохраните работу, верните штатные частоты и проверьте охлаждение. Подключите ноутбук к сети.</li>
-      <li>Закройте старый тестер. Запустите новый установщик, сохранив имя файла. В нём есть ключ черновика, поэтому файл нельзя пересылать.</li>
+      <li>Разрешите открытие ByteBridge. Если тестер не запустился, проверьте загрузки или нажмите «Скачать установщик». Перед установкой закройте тестер. Не переименовывайте и не пересылайте файл с ключом задания.</li>
       <li>Подтвердите запуск и возврат результатов в приложении. Категория выбрана автоматически.</li>
       <li>{globalThis.bbPages?.pilot?"Оставьте страницу открытой. Сервер примет замеры и обновит карточку. Билет на запуск действует 15 минут.":"После теста откроется объявление с отчётом. Нужен тот же профиль браузера. Ключ действует два часа."}</li>
     </ol>

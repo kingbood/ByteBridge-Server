@@ -1,3 +1,4 @@
+import {savePhotos,exposePhotos} from "../photos.js";
 import {archiveLot} from "./archive.js";
 import { assessCondition, gradeFor } from "../condition.js";
 import { mobileAgent, publishing, desktopOnly } from "../publishing.js";
@@ -60,9 +61,9 @@ export async function handleRequest(req, env, user) {
   };
   let next = null, session = null;
   if (post) {
-    if (Number(req.headers.get("content-length")) > 360000) return fail("Запрос слишком большой", 413);
+    if (Number(req.headers.get("content-length")) > 3050000) return fail("Запрос слишком большой", 413);
     const raw = await req.text();
-    if (raw.length > 360000) return fail("Запрос слишком большой", 413);
+    if (raw.length > 3050000) return fail("Запрос слишком большой", 413);
     let a;
     try { a = JSON.parse(raw); } catch { return fail("Нужен JSON"); }
     if (!a || typeof a.type !== "string") return fail("Проверь формат запроса");
@@ -140,13 +141,14 @@ export async function handleRequest(req, env, user) {
         break;
       }
       case "create": {
+        if(!savePhotos(a,photo)) return fail("Неверные фотографии");
         const fields = listingFields(a);
         if (typeof a.cat !== "string" || !Object.hasOwn(cats, a.cat) || !str(a.name) || !fields)
           return fail("Проверь данные объявления и номер для связи");
         if ((env.BB_PILOT && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb"].includes(a.cat)))
           return fail("Пока доступны видеокарты, процессоры, ОЗУ, SSD, HDD и материнские платы.");
         const data = { cat: a.cat, name: str(a.name), ...fields };
-        await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", uuid, id, JSON.stringify(data), "draft", now, photo(a.photo));
+        await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", uuid, id, JSON.stringify(data), "draft", now, a.photos ? a.photo : photo(a.photo));
         next = uuid;
         break;
       }
@@ -154,11 +156,12 @@ export async function handleRequest(req, env, user) {
         const lot = await one("SELECT * FROM lots WHERE id=? AND seller=?", key, id);
         if (!lot) return fail("Нет доступа", 403);
         const old = JSON.parse(lot.data), fields = listingFields(a, old);
+        if(!savePhotos(a,photo,lot.photo,env.BB_PILOT ? data=>env.BB_PILOT.photoUrl(key,data):null)) return fail("Неверные фотографии");
         if (env.BB_PILOT && a.photo && a.photo === env.BB_PILOT.photoUrl(key,lot.photo)) delete a.photo;
-        if (!fields || (a.photo && !photo(a.photo))) return fail("Проверь данные объявления");
+        if (!fields || (!a.photos && a.photo && !photo(a.photo))) return fail("Проверь данные объявления");
         const r = await run(`UPDATE lots SET data=?,photo=? WHERE id=? AND seller=? AND data=?
           AND state IN ('draft','ready','published','hidden')`,
-          JSON.stringify({ ...old, ...fields }), a.photo === undefined ? lot.photo : photo(a.photo), key, id, lot.data);
+          JSON.stringify({ ...old, ...fields }), a.photo === undefined ? lot.photo : a.photos ? a.photo : photo(a.photo), key, id, lot.data);
         if (!r.meta.changes) return fail("Нельзя менять товар после бронирования");
         next = key;
         break;
@@ -375,6 +378,7 @@ export async function handleRequest(req, env, user) {
     +admin,
     id,
   );
+  lots.forEach(exposePhotos);
   const reports = await all(`SELECT r.* FROM gpu_reports r JOIN lots l ON l.id=r.lot
     WHERE ? OR l.seller=? OR EXISTS(SELECT 1 FROM orders WHERE lot=l.id AND buyer=?)
     OR (r.orderId IS NULL AND l.state='published') ORDER BY r.created DESC, r.rowid DESC`,+admin,id,id);

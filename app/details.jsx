@@ -1,3 +1,4 @@
+import {Gallery} from "./gallery";
 import { exampleCard } from "./passport-example.js";
 import { usesTester, TesterCard, LaunchButtons } from "./tester";
 import { PassportLink, TestConnection, ReportFacts } from "./hardware";
@@ -46,7 +47,7 @@ export function Detail({
   status,
   busy,
 }) {
-  const [zoom, set] = useState(false);
+
   const [contact, setContact] = useState(null);
   const mine = me.id === p.seller;
   const tester=usesTester(p.cat) && mine && p.state==="draft";
@@ -64,26 +65,7 @@ export function Detail({
       </div>
       <div className="detail product-detail">
         <div className="leftcol">
-          <button
-            className="productphoto"
-            onClick={() => set(true)}
-            aria-label="Увеличить фото"
-          >
-            <Photo p={p} />
-          </button>
-          {zoom && (
-            <dialog
-              ref={(el) => {
-                if (el && !el.open) el.showModal();
-              }}
-              className="zoom"
-              onClick={() => set(false)}
-              onClose={() => set(false)}
-            >
-              <Photo p={p} />
-              <button>Закрыть</button>
-            </dialog>
-          )}
+          <Gallery key={p.id} p={p} Photo={Photo}/>
           <section className="buybox">
             <div className="row flex">
               <strong>{money(p.price)}</strong>

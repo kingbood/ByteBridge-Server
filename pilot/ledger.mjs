@@ -1,3 +1,4 @@
+import {unpackPhotos,packPhotos} from "../app/photos.js"
 import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify} from 'node:crypto'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
@@ -124,7 +125,7 @@ function summary(r,j,id,now,live){
     facts:Object.fromEntries(Object.entries(r.facts).filter(([k])=>(k!=="Серийный номер платы"&&displayFields.includes(k))||memoryFields.test(k)||(k==="Серийный номер платы"&&r.facts[k]==="Прочитан и скрыт")))}
 }
 export function ledger(db,key,clock=Date.now){
-  const photoUrl=(lot,value)=>value?'/photos/'+lot+'?v='+hash(value).slice(0,20):null
+  const photoUrl=(lot,value)=>packPhotos(unpackPhotos(value).map(src=>'/photos/'+lot+'?v='+hash(src).slice(0,20)))
   db.function('bb_photo_url',{deterministic:true},photoUrl)
   const pub=createPublicKey(key),get=(q,...p)=>db.prepare(q).get(...p),run=(q,...p)=>db.prepare(q).run(...p)
   const pepper=createHmac('sha256',key.export({type:'pkcs8',format:'der'})).update('ByteBridge/private-unit-index/v1').digest()

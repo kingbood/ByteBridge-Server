@@ -477,3 +477,24 @@ nav .sell { width: 44px; padding: 0; }
 .moderator label { min-width: 0; }
 .moderator select { max-width: 100%; }
 [data-screen="admin"] .panel .stack { min-width: 0; max-width: 100%; }
+.bb-gallery{grid-area:1/1;min-width:0;width:100%;align-self:start}
+.bb-gallery .productphoto{display:block;overflow:hidden}
+.bb-gallery .productphoto img,.bb-stage img{width:100%;height:100%;object-fit:contain}
+.bb-thumbs{display:flex;gap:12px;margin-top:12px}
+.bb-thumbs button,.bb-editphotos>div>div{border-radius:14px;overflow:hidden;position:relative;background:var(--surface);padding:0}
+.bb-thumbs button{flex:1;min-width:0;height:clamp(72px,8vw,108px);cursor:zoom-in}
+.bb-thumbs img,.bb-editphotos img{width:100%;height:100%;object-fit:cover;display:block}
+.bb-thumbs span{position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:white;font-size:22px;font-weight:700}
+.bb-thumbs button:hover,.bb-editphotos>div>div:first-child{outline:2px solid currentColor;outline-offset:2px}
+html:has(.bb-lightbox[open]){overflow:hidden}
+dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;color:white;border:0;padding:0;width:min(1200px,96vw);max-width:96vw;max-height:96dvh}
+.bb-lightbox::backdrop{background:rgb(8 10 14 / .94)}
+.bb-stage{height:calc(92dvh - 68px);touch-action:pan-y pinch-zoom}
+.bb-lightbox button,.bb-editphotos button+button{border-radius:50%;display:grid;place-items:center;background:#191c22e6;color:white;font:32px/1 Arial;width:46px;height:46px;padding:0;border:1px solid #fff4}
+.bb-lightbox button:disabled{opacity:.35}
+.bb-lightbox button:hover:enabled{background:#236fca}
+.bb-close,.bb-editphotos button+button{position:absolute;right:5px;top:5px}
+.bb-nav{display:flex;justify-content:center;align-items:center;gap:16px;margin-top:10px;font-variant-numeric:tabular-nums}
+.bb-editphotos>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:10px;margin-top:10px}
+.bb-editphotos button:first-child{display:block;width:100%;padding:0;aspect-ratio:1}
+.bb-editphotos button+button{width:28px;height:28px;font-size:21px}

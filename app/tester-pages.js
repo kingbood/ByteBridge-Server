@@ -1,3 +1,4 @@
+import {handoff} from "./handoff.js";
 import {assessCondition} from "./condition.js";
 import {compare} from "./identity.js";
 import {seeds} from "./parts.js";
@@ -59,7 +60,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=row.saleRef?JSON.parse(row.saleRef):null;
     return {...row,sale,kind:sale?.kind||seeds.find(p=>p.id===row.lot)?.cat};
   }
-  const start=(listing,action="download")=>{
+  const start=(listing,action="auto",onDownload)=>{
     const buyer=listing.recheck===true,mode=buyer?"order":"pages";
     const id=listing.id.replaceAll("-",""),kind=listing.cat;
     ensure(/^[a-f0-9]{32}$/.test(id)&&supported(kind),"Для этой категории нет проверки в клиенте.");
@@ -81,14 +82,9 @@ export function testerPages({one,run,persist,refresh,locked}){
       }
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     window.dispatchEvent(new Event("bb-job"));
-    const a=document.createElement("a");
-    if(action==="open"){
-      a.href=`bytebridge://${mode}/${kind}/${id}/${job.key}`;
-    }else{
-      a.href=new URL("ByteBridge-Setup.exe?v=0.9.0",location.href).href;
-      a.download=`ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`;
-    }
-    a.rel="noreferrer";document.body.appendChild(a);a.click();a.remove();
+    handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}`,
+      new URL("ByteBridge-Setup.exe?v=0.9.1",location.href).href,
+      `ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`,onDownload)
   };
   async function accept(hash){
     const match=/^#bb-result\/([a-f0-9]{32})\.([-_A-Za-z0-9]{40,1760})$/.exec(hash);

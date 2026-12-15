@@ -1,4 +1,5 @@
 "use client";
+import {PhotoEditor} from "./gallery";
 import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
@@ -824,8 +825,8 @@ export default function Shop({ initialId = "" }) {
                   p={current}
                   db={db}
                   edit={() => {
-                    const {id, cat, name, city, price, descr, phone, condition, photo} = current;
-                    W({id, cat, name, city, price, descr, phone, condition, photo});
+                    const {id, cat, name, city, price, descr, phone, condition, photo, photos} = current;
+                    W({id, cat, name, city, price, descr, phone, condition, photo, photos});
                     go("sell");
                   }}
                   Photo={(props) => <Photo {...props} dark={dark} />}
@@ -1176,14 +1177,16 @@ export default function Shop({ initialId = "" }) {
                     className="stack panel"
                     onSubmit={async (e) => {
                       e.preventDefault();
+                      if(e.currentTarget.querySelector(".bb-editphotos[aria-busy=true]")) return toast("Дождитесь обработки фото");
                       const action=e.nativeEvent.submitter?.value;
                       const saved=await update(draft.id ? "edit" : "create", draft.id || "", {
                         ...draft,
+                        photo: draft.photos ? undefined : draft.photo,
                         price: Number(draft.price),
                       });
-                      if(saved&&["test-hardware","open-client"].includes(action)){
+                      if(saved&&["test-hardware","download-client"].includes(action)){
                         const listing=saved.lots.find(p=>p.id===saved.next);
-                        if(listing)launchTester(listing,toast,action==="open-client"?"open":"download");
+                        if(listing)launchTester(listing,toast,action==="download-client"?"download":"auto");
                       }
                     }}
                   >
@@ -1264,45 +1267,11 @@ export default function Shop({ initialId = "" }) {
                         onChange={(e) => W({ ...draft, descr: e.target.value })}
                       />
                     </label>
-                    <label>
-                      Фотография
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={async (e) => {
-                          try {
-                            let file = e.target.files[0];
-                            if (!file) return;
-                            const bitmap = await createImageBitmap(file),
-                              canvas = document.createElement("canvas"),
-                              s = Math.min(
-                                1,
-                                600 / Math.max(bitmap.width, bitmap.height),
-                              );
-                            canvas.width = bitmap.width * s;
-                            canvas.height = bitmap.height * s;
-                            canvas
-                              .getContext("2d")
-                              .drawImage(
-                                bitmap,
-                                0,
-                                0,
-                                canvas.width,
-                                canvas.height,
-                              );
-                            let photo = canvas.toDataURL("image/jpeg", 0.72);
-                            if (photo.length >= 300000) throw Error();
-                            W((x) => ({ ...x, photo }));
-                          } catch {
-                            toast("Выбери другое изображение");
-                          }
-                        }}
-                      />
-                    </label>
+                    <PhotoEditor draft={draft} change={W} toast={toast}/>
                     {!draft.id&&usesTester(draft.cat)?<>
                       <button value="test-hardware" className="primary" disabled={busy}>Проверить комплектующее</button>
-                      <small>Проверка доступна для GPU, CPU, ОЗУ, SSD, HDD и материнских плат. Черновик сохранится, затем скачается установщик ByteBridge для Windows x64. После проверки результат появится в объявлении.</small>
-                      <button value="open-client" className="secondary" disabled={busy}>Клиент уже установлен</button>
+                      <small>Проверка доступна для GPU, CPU, ОЗУ, SSD, HDD и материнских плат. Сохраним черновик и попробуем открыть ByteBridge. Если приложение не откроется, начнётся загрузка установщика Windows x64. После проверки результат появится в объявлении.</small>
+                      <button value="download-client" className="secondary" disabled={busy}>Скачать установщик</button>
                       <button value="save" className="link" disabled={busy}>Сохранить черновик</button>
                     </>:<button className="primary" disabled={busy}>
                       {draft.id ? "Сохранить изменения" : "Перейти к диагностике"}
