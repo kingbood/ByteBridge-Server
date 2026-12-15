@@ -46,6 +46,9 @@ function bbExtraMeasurements(r){
   const has=(...keys)=>keys.some(key=>Object.hasOwn(p,key));
   const uint=(n,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
   const range=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+  if(has("hotspotStopC","vramStopC")&&
+      (k!=="gpu"||!uint(p.hotspotStopC,20,92)||!uint(p.vramStopC,20,88)||
+       r.peaks?.hotspot>=p.hotspotStopC||r.peaks?.memoryC>=p.vramStopC))return false;
   if(has("cpuFp64Checks","cpuFp64Errors")&&
       (k!=="cpu"||!uint(p.cpuFp64Checks,576,r.passes*144)||p.cpuFp64Checks%576!==0||p.cpuFp64Errors!==0))return false;
   // The optional batch exposes a zero count for each skipped instruction set.

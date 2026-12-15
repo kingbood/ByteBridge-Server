@@ -29,7 +29,7 @@ function parseKey(s){
 const fields=['temp','hotspot','memoryC','load','mhz','memoryMhz','watts','rpm','rate']
 const displayFields=['PCI ID','PCI Vendor','VRAM, МиБ','Тип видеопамяти','VBIOS','OpenCL · драйвер','Глобальная память OpenCL, МиБ','Ядра','Потоки','Сокет','Модулей','Настроено 1, MT/s','Ёмкость, байт','Интерфейс','Прошивка','SMART','Ревизия','BIOS','Слоты RAM по SMBIOS','Установлено модулей','Шина памяти, бит','Порог драйвера NVML, °C','Предел NVIDIA, °C','Память по справочнику NVIDIA (не замер)',
   'Производитель','Источник отпечатка','Серийный номер платы','Частота WMI, МГц','Кэш L2, КиБ','Кэш L3, КиБ','ОЗУ, МиБ','Опрошено устройств PnP',
-  'Датчик температуры','Контроль троттлинга','Direct3D','Direct3D · первое расхождение','VRAM · место расхождения','Память GPU','PawnIO','Термодатчики DIMM','Установленный процессор','HealthStatus Windows',...boardFields,...boardFields.map(k=>k+' · устройств')]
+  'Датчик температуры','Термозащита GPU','Контроль троттлинга','Direct3D','Direct3D · первое расхождение','VRAM · место расхождения','Память GPU','PawnIO','Термодатчики DIMM','Установленный процессор','HealthStatus Windows',...boardFields,...boardFields.map(k=>k+' · устройств')]
 function checkSamples(samples,seconds){
   check(Array.isArray(samples)&&samples.length<=2404)
   let t=-1
@@ -60,10 +60,13 @@ function validate(r,j,now){
   check(validCycle({...r,values:p,kind:k,seconds:j.seconds,peaks}))
   if(k==='mb'){check(r.facts.BIOS&&r.samples.length===0);return}
   const limit={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k]
+  if(Object.hasOwn(p,'hotspotStopC')||Object.hasOwn(p,'vramStopC'))
+    check(k==='gpu'&&Number.isInteger(p.hotspotStopC)&&p.hotspotStopC>=20&&p.hotspotStopC<=92&&
+          Number.isInteger(p.vramStopC)&&p.vramStopC>=20&&p.vramStopC<=88)
   check(p.stopC>5&&p.stopC<=limit&&r.samples.length>=2)
   let prev=-1
   for(const s of r.samples){
-    check(s.temp>=5&&s.temp<p.stopC&&(s.hotspot==null||s.hotspot<92)&&(s.memoryC==null||s.memoryC<(k==='ram'?65:88)))
+    check(s.temp>=5&&s.temp<p.stopC&&(s.hotspot==null||s.hotspot<(p.hotspotStopC??92))&&(s.memoryC==null||s.memoryC<(k==='ram'?65:(p.vramStopC??88))))
     if(['gpu','cpu','ram'].includes(k))check(s.sec-prev<3.25)
     prev=s.sec
   }

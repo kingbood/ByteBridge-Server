@@ -37,6 +37,14 @@ for(const [r,n] of [[gpu,94],[cpu,100],[ram,100],[ssd,100],[hdd,100],[mb,85]]){
 for(const patch of [{vramWarmRounds:7},{vramErrors:1},{computeErrors:1},{thermalFlags:1},{integerErrors:1},{rateChangePct:11},{marginC:50}])
   score(alter(gpu,patch),null);
 score({...gpu,peaks:{...gpu.peaks,hotspot:91}},70);
+const protectedGpu=alter(gpu,{hotspotStopC:86,vramStopC:82});
+score({...protectedGpu,peaks:{...gpu.peaks,hotspot:85}},70);
+score({...protectedGpu,peaks:{...gpu.peaks,memoryC:81}},70);
+score({...protectedGpu,peaks:{...gpu.peaks,hotspot:86}},null);
+score({...protectedGpu,peaks:{...gpu.peaks,memoryC:82}},null);
+score(alter(gpu,{hotspotStopC:86}),null);
+score(alter(protectedGpu,{hotspotStopC:95}),null);
+score(alter(protectedGpu,{vramStopC:89}),null);
 score({...gpu,peaks:{...gpu.peaks,memoryC:88}},null);
 const configured=(n)=>alter(gpu,{vramBufferMiB:n,vramSegments:n/16,vramHostWords:gpu.values.vramRounds*(n/16)*256});
 score(configured(32),79);

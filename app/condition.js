@@ -62,8 +62,8 @@ export function assessCondition(r){
         deduct("VRAM до и после прогрева, FP32 и целые числа без ошибок");
         if(r.version===currentTester)deduct("Direct3D 11 · "+fmt(v.dxFrames)+" пар кадров без ошибок");
         area("VRAM",v.vramBufferMiB,capacity);
-        if(p.hotspot!=null)margin=Math.min(margin,92-p.hotspot);
-        if(p.memoryC!=null)margin=Math.min(margin,88-p.memoryC);
+        if(p.hotspot!=null)margin=Math.min(margin,(v.hotspotStopC??92)-p.hotspot);
+        if(p.memoryC!=null)margin=Math.min(margin,(v.vramStopC??88)-p.memoryC);
       }else deduct(r.version===currentTester?"SHA-256, FP32 и целые числа без ошибок":"SHA-256 и FP32 без ошибок");
       heat(k==="gpu"?"Минимальный запас GPU":"Запас CPU",margin);
       const change=v.rateChangePct;

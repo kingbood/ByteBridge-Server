@@ -6,6 +6,7 @@ const result={
   cpuAvxChecks:"AVX · сверено значений",cpuAvx2Checks:"AVX2 · сверено значений",
   cpuAvx512Checks:"AVX-512F · сверено значений",cpuFpuChecks:"FPU (FP64) · сверено значений",
   cpuVectorErrors:"Ошибки в дополнительных вычислениях CPU",
+  hotspotStopC:"Остановка по Hotspot, °C",vramStopC:"Остановка по VRAM, °C",
   gpuPciePeakGen:"PCIe · наибольшее поколение при тесте",gpuPciePeakWidth:"PCIe · максимум активных линий при тесте",
   gpuMemoryBusBits:"Ширина шины видеопамяти, бит",gpuVramPeakUsedMiB:"Пик занятой выделенной видеопамяти, МиБ",
   vramAddressRounds:"VRAM · проходы с кодом Грея и его инверсией",vramWalkingRounds:"VRAM · проходы с бегущим битом",
