@@ -16,6 +16,11 @@ export function Promotions({ catalog, sell }) {
   const [details, setDetails] = useState(false);
   const start = useRef(null);
   const show = (index) => { setActive((index + offers.length) % offers.length); setDetails(false); };
+  React.useEffect(() => {
+    if (details) return;
+    const timer = setTimeout(() => setActive(index => (index + 1) % offers.length), 7000);
+    return () => clearTimeout(timer);
+  }, [active, details]);
   const offer = offers[active];
   return (
     <section className="promo-carousel" aria-label="Новогодние предложения" aria-roledescription="карусель"
