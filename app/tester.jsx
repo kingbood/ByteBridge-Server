@@ -35,7 +35,7 @@ export function LaunchButtons({p,busy,toast}){
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge.</div>}
-    <small>Windows 10/11 x64 · 0.11.11 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 1.0.0 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"20–30 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
@@ -53,10 +53,10 @@ export function TesterCard({p,toast,example=null}){
       <a className="bb-preview bb-method" href="./method.html?v=guide3" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.11.11#"+p.cat} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview" href={"./ByteBridge-3D.html?v=1.0.0#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>
-      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.11.11#intro" target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=1.0.0#intro" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
       </a>
     </div>
@@ -228,7 +228,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>}
       {r.state==="completed"&&score==null&&<p className="bb-warning">Нет подтверждения всех этапов профиля. Балл полноты не присвоен.</p>}
       {r.truncated&&<p className="bb-warning">Сводка сокращена для передачи в браузер. Полный отчёт можно сохранить в тестере.</p>}
-      <a className="bb-preview" href="./method.html?v=0.11.11" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
+      <a className="bb-preview" href="./method.html?v=1.0.0" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
     </>}
   </>;
 }
