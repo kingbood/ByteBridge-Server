@@ -117,7 +117,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     delete r.id;
     if((r.v===1||r.version!==currentTester)&&r.state==="completed"){
       r.state="incomplete";
-      r.reason="Проверка из предыдущей версии. Скачайте тестер 0.8.0 и пройдите проверку заново.";
+      r.reason="Проверка из предыдущей версии. Скачайте актуальную версию тестера и пройдите проверку заново.";
     }
     return locked(()=>{
       refresh();
