@@ -1,6 +1,7 @@
 // Execute with node tools/check-tester.mjs. Only in-memory drafts and test keys.
 import {gzipSync} from "node:zlib";
-import {evidence} from "../app/tester-evidence.js";
+import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
+import {evidence,stageReadings} from "../app/tester-evidence.js";
 import {exampleCard} from "../app/passport-example.js";
 import assert from "node:assert/strict";
 import { testerPages } from "../app/tester-pages.js";
@@ -27,7 +28,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.0.1");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.1.1");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -91,6 +92,35 @@ const entry="bytebridge.job.v1."+expired.short;
 values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-3*3600*1000}));
 await assert.rejects(page.accept(await fixture(expired)));
 assert.equal(writes,8+42);
+// New counters are conditional. Earlier clients have no extension fields.
+for(const [cat,values,stage,corrupt] of [
+  ["cpu",{cpuFp64Checks:1728,cpuFp64Errors:0},"Ошибок FP64",
+    [{cpuFp64Checks:0},{cpuFp64Checks:1800},{cpuFp64Checks:2880},{cpuFp64Errors:1},{ramInversions:0}]],
+  ["ram",{ramInversions:16,ramRestoredMiB:512},"Повторно сверено",
+    [{ramInversions:14},{ramRestoredMiB:511}]],
+  ["gpu",{vramRetentionRounds:2,vramHostCoverageKiB:96,gpuComputeUnits:8,gpuMemoryBusyPeakPct:100,
+    gpuCorePeakMv:825,gpuPcieMaxGen:3,gpuPcieMaxWidth:16},"Уникальная выборка",
+    [{vramRetentionRounds:3},{vramHostCoverageKiB:97},{gpuComputeUnits:0},{gpuMemoryBusyPeakPct:101},
+      {gpuPcieMaxGen:9},{gpuPcieMaxWidth:-1},{gpuCorePeakMv:3000}]],
+  ["ssd",{readOps:128,readIOPS:612,readMeanMs:1.63,readP50Ms:1.1,readP95Ms:2.55,readP99Ms:5.27,
+    nvmeWarningMinutes:60,nvmeCriticalMinutes:1},"95 % чтений",
+    [{readOps:127},{readIOPS:0},{readMeanMs:43},{readP50Ms:3},{readP99Ms:45},{nvmeCriticalMinutes:-1}]],
+  ["hdd",{readOps:256,readIOPS:120,readMeanMs:8.33,readP50Ms:8,readP95Ms:14,readP99Ms:20,sataCrcRaw:6},
+    "95 % чтений",[{sataCrcRaw:-1},{readP95Ms:21}]]
+]){
+  const x=issue(cat);
+  assert.equal(await page.accept(await fixture(x,"completed",values)),x.id);
+  const r=JSON.parse(rows.get(x.id).data).hardwareCheck;
+  assert.equal(rows.get(x.id).state,"ready");
+  const labels=measurementRows(r).map(([label])=>label);
+  for(const [key,value] of Object.entries(values)){
+    assert.equal(r.values[key],value);
+    assert(labels.includes(bbValueLabels[key]),key);
+  }
+  assert(stageReadings(r).some(row=>!row.error&&row.text.includes(stage)),stage);
+  for(const patch of corrupt)await assert.rejects(page.accept(await fixture(issue(cat),"completed",{...values,...patch})));
+}
+assert.equal(writes,8+42+5);
 assert(!page.supported("psu"));
 console.log("Passed Pages download, deep link, six profiles, wrong draft, expiry, replay, incomplete and faulty results.");
 
@@ -142,10 +172,26 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   b.peaks.temp+=3
   b.values.checkedGflops*=.9
   b.values.dxLoad-=2
+  b.values.gpuCorePeakMv=945
+  b.values.gpuMemoryBusyPeakPct=95
+  b.values.gpuComputeUnits=24
+  b.values.vramHostCoverageKiB=5376
+  b.values.vramRetentionRounds=3
+  b.values.gpuPcieMaxWidth=16
+  b.values.gpuPcieMaxGen=4
   delete b.values.vramBufferMiB
   a.unit=b.unit="ab".repeat(32)
   const card=bbCardData(a,b,{comparison:"MATCH"})
+  assert.equal(card.rows.length,20)
+  assert(card.groups.flatMap(([,rows])=>rows).length>32)
+  assert(Buffer.byteLength(JSON.stringify(card))<=44900)
   const center=key=>card.rows.find(row=>row[0].startsWith(key))[2]
+  for(const [group,key] of [["Видеопамять","gpuMemoryBusyPeakPct"],["Видеопамять","vramHostCoverageKiB"],
+        ["Пиковые показания датчиков","gpuCorePeakMv"],["Графика и FPS","gpuPcieMaxWidth"]]){
+    const detail=card.groups.find(([name])=>name===group)[1].find(([name])=>name===bbValueLabels[key])
+    assert.equal(detail[2],"Нет данных")
+    assert.equal(detail[3],b.values[key].toLocaleString("ru-RU"))
+  }
   assert.equal(center("Пик GPU"),"+3 °C")
   assert.equal(center("OpenCL"),"-10 %")
   assert.equal(center("Загрузка"),"-2 п.п.")

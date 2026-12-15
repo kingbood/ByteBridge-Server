@@ -39,10 +39,39 @@ function extendedCycle(r){
     (!(p.dxMode>1)||Number.isFinite(p.dxLoad))&&(p.dxMode!==3||r.peaks.hotspot>=5&&r.peaks.memoryC>=5)&&
     p.dxErrors===0&&p.dxHresult==null&&p.dxFps>0&&p.dxActiveSec>0&&p.dxActiveSec<=p.renderSec+.01;
 }
+// Optional extensions travel by literal name. Keep the 0.8 packed dictionary,
+// minimum cycle and scoring unchanged for earlier reports.
+function bbExtraMeasurements(r){
+  const k=r.kind,p=r.values;
+  const has=(...keys)=>keys.some(key=>Object.hasOwn(p,key));
+  const uint=(n,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  const range=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+  if(has("cpuFp64Checks","cpuFp64Errors")&&
+      (k!=="cpu"||!uint(p.cpuFp64Checks,576,r.passes*144)||p.cpuFp64Checks%576!==0||p.cpuFp64Errors!==0))return false;
+  if(has("ramInversions","ramRestoredMiB")&&
+      (k!=="ram"||p.ramInversions!==r.passes||r.passes%2!==0||p.ramRestoredMiB!==r.passes/2*p.bufferMiB))return false;
+  if(has("vramRetentionRounds","vramHostCoverageKiB")&&
+      (k!=="gpu"||!uint(p.vramRetentionRounds,0,Math.floor(p.vramRounds/12))||
+       !uint(p.vramHostCoverageKiB,1,Math.min(p.vramHostWords/256,p.vramBufferMiB*1024))))return false;
+  for(const [key,max] of [["gpuComputeUnits",65536],["gpuPcieMaxGen",8],["gpuPcieMaxWidth",32]])
+    if(has(key)&&(k!=="gpu"||!uint(p[key],1,max)))return false;
+  if(has("gpuMemoryBusyPeakPct")&&(k!=="gpu"||!range(p.gpuMemoryBusyPeakPct,0,100)))return false;
+  if(has("gpuCorePeakMv")&&(k!=="gpu"||!range(p.gpuCorePeakMv,1,2500)))return false;
+  const disk=k==="ssd"||k==="hdd";
+  for(const key of ["sataCrcRaw","nvmeWarningMinutes","nvmeCriticalMinutes"])
+    if(has(key)&&(!disk||!uint(p[key])))return false;
+  if(has("readOps","readMeanMs","readIOPS","readP50Ms","readP95Ms","readP99Ms")){
+    if(!disk||!uint(p.readOps,1)||p.readOps!==p.sampleMiB||!Number.isFinite(p.readIOPS)||
+       p.readIOPS<=0||!range(p.readMeanMs,0,p.readMaxMs))return false;
+    if(has("readP50Ms","readP95Ms","readP99Ms")&&(p.readOps<100||
+       !range(p.readP50Ms,0,p.readP95Ms)||!range(p.readP95Ms,0,p.readP99Ms)||!range(p.readP99Ms,0,p.readMaxMs)))return false;
+  }
+  return true;
+}
 export function validCycle(r){
   const k=r.kind,p=r.values,s=r.peaks,f=r.facts;
   if(![currentTester,"0.7.0"].includes(r.version)||!p||!s||!f||!Object.hasOwn(profiles,k)||(k==="gpu"&&r.version===currentTester?!gpuDurations.includes(r.seconds):r.seconds!==profiles[k])||r.state!=="completed"||r.errors!==0||!r.model?.trim())return false;
-  if(r.version===currentTester&&!extendedCycle(r))return false;
+  if(!bbExtraMeasurements(r)||(r.version===currentTester&&!extendedCycle(r)))return false;
   if(k==="mb")return !!f.BIOS && Number(f["Опрошено устройств PnP"])>0 && p.pnpGroupErrors===0;
   const max={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k];
   if(!(p.stopC>5&&p.stopC<=max&&s.temp>=5&&s.temp<p.stopC)||s.hotspot>=92||s.memoryC>=(k==="ram"?65:88))return false;

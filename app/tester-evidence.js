@@ -23,21 +23,25 @@ export function stageReadings(r){
     if(modern)add("3D · DirectX 11",v.renderSec,[["","Щадящий · цель 40–60%","Стандартный · цель 70–85%","Интенсивный · цель 90–95%"][v.dxMode],v.dxCoolingSamples>0?"Срабатывало снижение нагрузки":null,v.dxLoad<[0,40,70,90][v.dxMode]?"Средняя загрузка ниже цели":null,stat("Средняя загрузка ",v.dxLoad," %"),v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null,stat("Пар кадров ",v.dxFrames),errors(v.dxErrors),v.dxHresult?hresult(v.dxHresult):null,f["Direct3D · первое расхождение"]],v.dxErrors>0||v.dxHresult);
     add("VRAM после прогрева",v.warmVramSec,[stat("Проходов ",v.vramWarmRounds)]);
     add("Скорость OpenCL",v.benchSec,[stat("",v.checkedGflops," GFLOP/s")]);
-    add("Итог по VRAM",null,[stat("Всего проходов ",v.vramRounds),errors(v.vramErrors),stat("Сверено слов на CPU ",v.vramHostWords),f["VRAM · место расхождения"]],v.vramErrors>0);
+    add("Итог по VRAM",null,[stat("Всего проходов ",v.vramRounds),errors(v.vramErrors),stat("Сверено слов на CPU ",v.vramHostWords),
+      stat("Уникальная выборка на CPU ",v.vramHostCoverageKiB," КиБ"),stat("Проходов с удержанием ",v.vramRetentionRounds),f["VRAM · место расхождения"]],v.vramErrors>0);
   }else if(kind==="cpu"){
     add("Плавный старт",v.rampSec,[stat("Потоков теста ",v.workers)]);
     add("Вычисления CPU",v.stressSec,[stat("Ошибок SHA-256 ",v.shaErrors),stat("Ошибок FP32 ",v.cpuFloatErrors),
-      modern&&stat("Ошибок целых чисел ",v.cpuIntegerErrors)],v.shaErrors>0||v.cpuFloatErrors>0||v.cpuIntegerErrors>0);
+      modern&&stat("Ошибок целых чисел ",v.cpuIntegerErrors),stat("Элементов FP64 ",v.cpuFp64Checks),
+      stat("Ошибок FP64 ",v.cpuFp64Errors)],v.shaErrors>0||v.cpuFloatErrors>0||v.cpuIntegerErrors>0||v.cpuFp64Errors>0);
     add("Скорость SHA-256",v.benchSec,[stat("",v.sha256MiBs," МиБ/с")]);
   }else if(kind==="ram"){
     add("Запись в память",v.fillSec,[stat("Буфер ",v.bufferMiB," МиБ"),stat("Шаблонов ",v.ramPatterns)]);
-    add("Сверка данных",v.verifySec,[stat("Полных проходов ",r.passes),errors(v.ramErrors),stat("Суммарно ",v.ramVerifiedMiB," МиБ")],v.ramErrors>0);
+    add("Сверка данных",v.verifySec,[stat("Полных проходов ",r.passes),errors(v.ramErrors),
+      stat("Проходов с инверсией ",v.ramInversions),stat("Повторно сверено ",v.ramRestoredMiB," МиБ"),stat("Суммарно ",v.ramVerifiedMiB," МиБ")],v.ramErrors>0);
   }else if(kind==="ssd"||kind==="hdd"){
     add("SMART",null,[f.SMART,stat("Замеров ",v.smartSamples),stat("Наработка ",v.powerOnHours," ч")],
       (f.SMART&&f.SMART!=="Good")||v.mediaErrors>0||v.criticalWarning>0||v.pending>0||v.reallocated>0||v.uncorrectable>0||v.percentageUsed>=100);
     if(kind==="ssd")add("Сверка файла · по выбору",null,[stat("Запись ",v.writtenMiB," МиБ"),stat("Чтение ",v.fileReadMiBs," МиБ/с"),
       v.writtenMiB>0&&errors(r.errors)],r.errors>0&&v.writtenMiB>0);
     add("Выборочное чтение",null,[stat("",v.sampleMiB," МиБ"),stat("",v.sampleReadMiBs," МиБ/с"),errors(v.readErrors),
+      stat("Чтение до 1 МиБ, QD1 · ",v.readIOPS," оп/с"),stat("95 % чтений до ",v.readP95Ms," мс"),
       stat("Сбой на смещении ",v.readFailureOffset," байт")],v.readErrors>0||v.readFailureOffset!=null);
   }else if(kind==="mb"){
     add("BIOS",null,[f.BIOS]);

@@ -127,13 +127,15 @@ function validate(r,j,now){
     if(r.plan.write)check(p.writtenMiB===64&&p.writeMiBs>0)
   }
 }
+const localDiagnostics=new Set(['readWorstOffset','ramFaultOffset','ramFaultBits','ramFaultPattern','cpuFaultWorker','cpuFaultElement'])
 function summary(r,j,id,now,live){
+  const values=Object.fromEntries(Object.entries(r.results).filter(([key])=>!localDiagnostics.has(key)))
   const peaks={}
   for(const s of r.samples)for(const k of fields)if(!(s.phase==="render"&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
   const incomplete=!live&&r.state==='completed'
   return {id,signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,elapsed:r.elapsed,
     state:incomplete?'incomplete':r.state,reason:incomplete?'Не получены все контрольные замеры. Нужна ручная проверка.':r.reason,
-    finished:now,passes:r.passes,errors:r.errors,values:r.results,peaks,absent:r.missing,missingCount:r.missing.length,
+    finished:now,passes:r.passes,errors:r.errors,values,peaks,absent:r.missing,missingCount:r.missing.length,
     facts:Object.fromEntries(Object.entries(r.facts).filter(([k])=>(k!=="Серийный номер платы"&&displayFields.includes(k))||memoryFields.test(k)||(k==="Серийный номер платы"&&r.facts[k]==="Прочитан и скрыт")))}
 }
 export function ledger(db,key,clock=Date.now){

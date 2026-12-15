@@ -151,13 +151,13 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     }
     const r={version:'0.8.0',started,finished:new Date(time).toISOString(),plan:{kind:'gpu',seconds,gpuMode:2,renderWidth:width,write:false},passes:457,
       condition:{grade:'A',score:100},state:'completed',elapsed:seconds,reason:'Test',vendor,model,errors:0,missing:[],samples,unitHash:unit,configuration:hash('cfg'),snapshot:hash('snap'),
-      facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:76,vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
+      facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,vramRetentionRounds:2,vramHostCoverageKiB:96,gpuMemoryBusyPeakPct:85,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:76,vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
         ...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
     const packet=report=>envelope({report,seq,last:nonce,challenge:a.challenge})
     if(fail){
       await post({...packet(r),signature:Buffer.alloc(64).toString('base64')},403)
       await post(packet({...r,errors:1}),400)
-      for(const field of [{dxMode:1},{dxMode:0},{dxLoad:91},{renderSec:599},{vramPatterns:11},{vramHostWords:512},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:601},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{idleC:3},{meanC:1},{marginC:19},{rateChangePct:10},{vramWarmRounds:7},{integerErrors:1},{minute8:1},{tempSamples:700},{vramErrors:1}])await post(packet({...r,results:{...r.results,...field}}),400)
+      for(const field of [{dxMode:1},{dxMode:0},{dxLoad:91},{renderSec:599},{vramPatterns:11},{vramHostWords:512},{vramRetentionRounds:3},{gpuMemoryBusyPeakPct:101},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:601},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{idleC:3},{meanC:1},{marginC:19},{rateChangePct:10},{vramWarmRounds:7},{integerErrors:1},{minute8:1},{tempSamples:700},{vramErrors:1}])await post(packet({...r,results:{...r.results,...field}}),400)
       await post(packet({...r,version:'0.7.0'}),400)
       await post(packet({...r,plan:{...r.plan,extended:true}}),400)
       await post(packet({...r,samples:samples.map(s=>s.phase==='render'?{...s,phase:'stress'}:s)}),400)
@@ -224,6 +224,9 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   const ord=await purchase(first)
   const mismatch=await report(buyer,ord,hash('second'),42)
   assert.equal(mismatch.comparison,'MISMATCH')
+  assert.equal(mismatch.card.rows.length,20)
+  assert(mismatch.card.groups.flatMap(([,rows])=>rows).some(([label])=>label.includes('Уникальная выборка VRAM')))
+  assert(Buffer.byteLength(JSON.stringify(mismatch))<65536)
   assert.equal((await api(buyer)).orders[0].state,'dispute')
   await action(buyer,'resolve',ord,{note:'no'},403)
   const other=await create('rtx2060')

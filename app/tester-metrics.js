@@ -3,6 +3,16 @@ const peaks={
   watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
 };
 const result={
+  gpuComputeUnits:"Вычислительные блоки OpenCL",gpuPcieMaxGen:"PCIe · максимальное поколение по NVML",
+  gpuPcieMaxWidth:"PCIe · максимум линий по NVML",gpuMemoryBusyPeakPct:"Пиковая занятость контроллера памяти, %",
+  gpuCorePeakMv:"Пиковое напряжение ядра GPU, мВ",
+  vramRetentionRounds:"VRAM · проходы с удержанием данных",vramHostCoverageKiB:"Уникальная выборка VRAM на CPU, КиБ",
+  cpuFp64Checks:"Матрицы FP64 · сверено элементов",cpuFp64Errors:"Ошибки матриц FP64",
+  ramInversions:"ОЗУ · проходы с инверсией",ramRestoredMiB:"ОЗУ · повторная сверка после восстановления, МиБ",
+  readOps:"Операции чтения",readIOPS:"Чтение до 1 МиБ при глубине очереди 1, оп/с",readMeanMs:"Средняя задержка чтения, мс",
+  readP50Ms:"Медиана задержки чтения, мс",readP95Ms:"Задержка чтения · 95-й процентиль, мс",readP99Ms:"Задержка чтения · 99-й процентиль, мс",
+  sataCrcRaw:"Ошибки передачи SATA CRC за всё время",nvmeWarningMinutes:"NVMe · выше порога предупреждения за всё время, мин",
+  nvmeCriticalMinutes:"NVMe · критический нагрев за всё время, мин",
   sceneFrames:"Отрисовано кадров",sceneFps:"Последнее окно, FPS",sceneAvg:"Средняя скорость, FPS",sceneMin:"Минимум, FPS",sceneMax:"Максимум, FPS",sceneMs:"Время кадра в последнем окне, мс",sceneElapsed:"Время серии 3D, с",gpuUsedMiB:"Занято VRAM, МиБ",gpuTotalMiB:"Объём VRAM, МиБ",gpuLimitW:"Лимит мощности, Вт",fan0Pct:"Вентилятор 0, %",fan1Pct:"Вентилятор 1, %",fan0Rpm:"Вентилятор 0, об/мин",fan1Rpm:"Вентилятор 1, об/мин",
   vramSec:"Первая проверка VRAM, с",stressSec:"Вычислительная нагрузка, с",renderSec:"Графический этап, с",
   warmVramSec:"Повторная проверка VRAM, с",benchSec:"Измерение скорости, с",rampSec:"Плавный старт, с",
