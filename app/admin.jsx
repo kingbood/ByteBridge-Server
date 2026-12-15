@@ -1,4 +1,5 @@
 import React from "react"
+import Calibration from "./calibration/Panel"
 
 const pages={
  overview:["Обзор","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
@@ -9,6 +10,7 @@ const pages={
  disputes:["Споры","M3 18V4h18v13H9l-6 4zM12 7v4m0 3h.1"],
  users:["Пользователи","M15 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21v-2a8 6 0 0 1 16 0v2M19 4q6 4 0 7"],
  tests:["Проверки","M2 12h5l3-9 4 18 3-9h5"],
+ calibration:["Калибровка","M3 19V5M3 19h18M6 14l5-6 4 4 6-8"],
  profiles:["Профили GPU","M3 6h18M3 17h18M8 3v6m8 5v6"],
  support:["Поддержка","M3 16v-5a9 9 0 0 1 18 0v6q0 4-9 4M3 11h4v6H3zM21 11h-4v6h4z"],
  analytics:["Аналитика","M4 20V9m8 11V3m8 17V6"],
@@ -71,6 +73,7 @@ export default function Admin({db,busy,update,open,all,cats,statuses,money,badge
   </nav>
   <div className="ad-main">
    <div className="ad-row"><div><small>{db.localDemo?'Демо · Данные этого браузера':'Управление площадкой'}</small><h1>{pages[tab][0]}</h1></div><button className="ad-btn" disabled={busy} onClick={refresh}>↻ Обновить</button></div>
+   {tab==='calibration'&&<Calibration pilot={!!db.pilot} refreshKey={db}/>}
    {tab==='overview'&&<>
     <div className="ad-metrics">{summary.map(([k,title,n,st])=><button key={k} onClick={()=>switchTo(k,'',st)}><span><Icon id={k}/>{title}</span><b>{n}</b></button>)}</div>
     <div className="ad-split"><section><h2>Заказы за 7 дней</h2><Trend orders={db.orders}/></section>

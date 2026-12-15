@@ -175,6 +175,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
           check(data[0]===255&&data[1]===216&&data[2]===255,404)
           return data
         }
+        if(post&&path==='/calibration')return authority.cal.api(actor,data)
         if(post&&path==='/jobs/active'){
           check(typeof data.ref==='string'&&data.ref.length===36)
           const query=data.purpose==='recheck'?'ord=?':'lot=? AND ord IS NULL'

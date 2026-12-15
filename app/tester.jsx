@@ -33,7 +33,7 @@ export function LaunchButtons({p,busy,toast}){
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат проверки</div>}
-    <small>Windows 10/11 x64 · 0.9.1 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 0.9.2 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"15 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
@@ -45,10 +45,10 @@ export function TesterCard({p,toast,example=null}){
     <h2>Проверка из объявления</h2>
     <p className="bb-detail">{p.name} · {durations[p.cat]}</p>
     <a className="bb-preview bb-method" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Что проверяет тестер</a>
-    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.9.1#"+p.cat} target="_blank" rel="noopener noreferrer">
+    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.9.2#"+p.cat} target="_blank" rel="noopener noreferrer">
       <MonitorPlay size={18}/>Посмотреть 3D-демо
     </a>
-    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.9.1#intro" target="_blank" rel="noopener noreferrer">
+    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.9.2#intro" target="_blank" rel="noopener noreferrer">
       <MonitorPlay size={18}/>Интерактивная презентация
     </a>
     <ol>
@@ -153,6 +153,11 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {showStages&&<>
       {!ok&&<p className="bb-warning">{r.reason||"Профиль не подтверждён полностью. Ниже приведены доступные замеры."}</p>}
       <Stages r={r}/>
+      {r.calibration&&<div className="notice">
+        <b>Сравнение с выборкой · № {r.calibration.revision}</b>
+        <p>{r.calibration.n} экз. · Скорость {r.calibration.percent}% от медианы · Пиковая температура {r.calibration.delta>0?"+":""}{r.calibration.delta} °C к медиане.</p>
+        <p>{r.calibration.low?"Скорость ниже порога. ":""}{r.calibration.hot?"Температура выше порога. ":""}Сравнение не меняет класс BB-1.</p>
+      </div>}
       {stats&&<p>Число ошибок вычислений указано за весь тест.</p>}
       {modern&&(cpu||stats)&&<p>Время этапов включает паузы для охлаждения. На опрос датчиков уходит часть времени цикла.</p>}
     </>}

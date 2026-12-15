@@ -1,3 +1,4 @@
+import {calibration} from "./calibration.mjs"
 import {unpackPhotos,packPhotos} from "../app/photos.js"
 import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify} from 'node:crypto'
 import {isDeepStrictEqual as equal} from 'node:util'
@@ -152,6 +153,7 @@ export function ledger(db,key,clock=Date.now){
       return {a,unit:raw.report.unitHash,payload:row.payload,signature:row.signature}
     }catch{return}
   }
+  const cal=calibration(db,{clock,read,audit,pepper,check})
   function validListing(lot,d){
     const s=d.hardwareCheck,record=s&&read(s.id)
     return !!record&&record.a.lot===lot&&!record.a.order&&equal(s,record.a.summary)&&d.cat===s.kind&&
@@ -200,16 +202,18 @@ export function ledger(db,key,clock=Date.now){
     run('UPDATE jobs SET ticket=NULL,expires=0 WHERE actor=? AND lot=? AND ord IS ? AND received IS NULL',actor,lot,ord)
     run('INSERT INTO jobs(id,actor,lot,ord,sale,kind,seconds,ticket,issued,expires) VALUES(?,?,?,?,?,?,?,?,?,?)',
       job,actor,lot,ord,sale,kind,profiles[kind],hash(ticket),now,now+900000)
+    cal.issue(actor,job,ord)
     audit(actor,'tester-'+purpose,ref)
     return {ticket,job,kind,expires:now+900000}
   }
-  function claim({ticket,publicKey}){
+  function claim({ticket,publicKey,build}){
     check(typeof ticket==='string'&&/^[a-f0-9]{48}$/.test(ticket))
     parseKey(publicKey)
     const now=clock(),nonce=token()
     const j=get('UPDATE jobs SET claimed=?,expires=?,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *',
        now,now+1800000,nonce,nonce,publicKey,hash(ticket),now)
     current(j)
+    cal.claim(j.id,build)
     return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,seconds:j.seconds,live:true,challenge:nonce}
   }
   function receive({payload,signature},tick){
@@ -254,6 +258,7 @@ export function ledger(db,key,clock=Date.now){
       r.elapsed-j.lastSec<20&&now-ticks[0].stamp>=r.elapsed*1000-10000&&now-j.lastAt<=120000)
     const id=randomUUID(),s=summary(r,j,id,now,live)
     s.condition=assessCondition(s)
+    cal.attach(j.id,s,r.plan.write)
     if(s.state==='completed')check(s.condition.score!==null,400,'Некорректные данные для оценки состояния')
     // Stable ordering makes deduplication independent of JSON key order and null omission.
     const samplesHash=hash(JSON.stringify(r.samples.map(s=>[s.sec,s.phase,...fields.map(k=>s[k]??null)])))
@@ -299,5 +304,5 @@ export function ledger(db,key,clock=Date.now){
       AND l.state IN ('published','reserved','sold') AND json_extract(l.data,'$.hardwareCheck.id')=?`,a.lot,id),404)
     return {payload:record.payload,signature:record.signature,publicKey:pub.export({type:'spki',format:'der'}).toString('base64')}
   }
-  return {issue,claim,receive,passport,photoUrl,validListing,validSale,validOrder,validConfirmation,read,supports:k=>Object.hasOwn(profiles,k)}
+  return {cal,issue,claim,receive,passport,photoUrl,validListing,validSale,validOrder,validConfirmation,read,supports:k=>Object.hasOwn(profiles,k)}
 }

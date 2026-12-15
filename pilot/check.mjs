@@ -45,12 +45,18 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     return res.headers.get('set-cookie')?.split(';')[0]||d
   }
   const register=async login=>{
-    const data={login,invite:store.invite(),password:randomBytes(14).toString('hex')}
+    const data={login,invite:store.invite(login==='moderator'),password:randomBytes(14).toString('hex')}
     const cookie=await req('/auth/register',data)
     await req('/auth/register',{...data,login:login+'2'},'',403)
     return cookie
   }
   const seller=await register('seller'),buyer=await register('buyer')
+  const moderator=await register('moderator')
+  const cal=(user,action,more={},status=200)=>req('/calibration',{action,...more},user,status)
+  await cal(seller,'list',{},403)
+  await cal(buyer,'approve',{},403)
+  assert.equal((await cal(seller,'status')).enabled,false)
+  assert.equal((await cal(seller,'consent',{enabled:true})).enabled,true)
   await req('/api',null,'',401)
   const action=(cookie,type,id,details={},status=200)=>req('/api',{type,id,...details},cookie,status)
   const api=async cookie=>req('/api',null,cookie)
@@ -97,7 +103,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     const {ticket}=active?await req('/jobs',{...params,replace:active},user):await job(user,ref,p)
     const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
     const publicKey=pair.publicKey.export({format:'der',type:'spki'}).toString('base64')
-    const claim=(ticket,code=200)=>req('/v1/claim',{ticket,publicKey},'',code)
+    const claim=(ticket,code=200)=>req('/v1/claim',{ticket,publicKey,build:'0.9.2'},'',code)
     if(ref===first&&temp===41)await claim(expired.ticket,409)
     const a=await claim(ticket)
     await claim(ticket,409)
@@ -150,6 +156,13 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   }
   await action(seller,'create','',{name:'Case',cat:'case',price:9999,city:'Москва'},400)
   const receipt=await report(seller,first,original.unit,41,{fail:true})
+  const view=await cal(moderator,'list')
+  assert.equal(view.groups.length,1)
+  assert.equal(view.groups[0].build,'0.9.2')
+  assert(!JSON.stringify(view).includes(original.unit))
+  await cal(moderator,'approve',{key:view.groups[0].key,revision:0,note:'too little data'},409)
+  await cal(seller,'consent',{enabled:false})
+  assert.equal((await cal(moderator,'list')).groups.length,0)
   const pub='/passport/'+receipt.id
   await req(pub,null,'',404)
   await action(seller,'publish',first)
