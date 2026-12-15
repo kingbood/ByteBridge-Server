@@ -53,6 +53,7 @@ else
  for f in app drizzle public pilot licenses package.json ByteBridge-Setup.exe tester-release.json ByteBridge-3D.html method.html;do
   cp -R "$f" "$target/"
  done
+ if [[ -d updates ]]; then cp -R updates "$target/"; fi
  test ! -d "$target/pilot/private"
  chmod -R a+rX "$target"
 fi

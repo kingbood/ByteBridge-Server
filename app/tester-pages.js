@@ -83,7 +83,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     window.dispatchEvent(new Event("bb-job"));
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}`,
-      new URL("ByteBridge-Setup.exe?v=0.10.1",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=0.11.0",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`,onDownload)
   };
   async function accept(hash){

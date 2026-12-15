@@ -21,7 +21,7 @@ async function body(req,n){
     return b
   }catch{check(false)}
 }
-const types={webp:'image/webp',svg:'image/svg+xml',mp4:'video/mp4',ttf:'font/ttf',json:'application/json',txt:'text/plain',exe:'application/octet-stream',html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css'}
+const types={bin:'application/octet-stream',webp:'image/webp',svg:'image/svg+xml',mp4:'video/mp4',ttf:'font/ttf',json:'application/json',txt:'text/plain',exe:'application/octet-stream',html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css'}
 function file(req,res,path){
   const stat=existsSync(path)&&statSync(path)
   check(stat&&stat.isFile(),404)
@@ -99,6 +99,11 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         if(path==='/method.html'){
           if(guideHash)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src ${guideHash}`)
           return file(req,res,guide)
+        }
+        if(/^\/updates\/(?:(?:stable|dev)\.json|objects\/[a-f0-9]{64}\.bin)$/.test(path)){
+          check(installer||local,404)
+          res.setHeader('Cache-Control',path.endsWith('.json')?'no-store':'public, max-age=31536000, immutable')
+          return file(req,res,join(dirname(installer||join(root,'ByteBridge-Setup.exe')),path.slice(1)))
         }
         if(path==='/tester-release.json'){
           const manifest=join(dirname(installer||join(root,'ByteBridge-Setup.exe')),'tester-release.json')

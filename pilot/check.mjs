@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
@@ -251,4 +251,20 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   store.db.prepare("UPDATE attestations SET evidence='changed' WHERE id=?").run(receipt.id)
   await req(pub,null,'',404)
   assert.equal((await api(buyer)).lots.find(l=>l.id===first).invalidSignature,true)
+})
+
+test('Only public update channels and content-addressed objects are served',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'bb-update-')),store=open(dir)
+  const origin='http://127.0.0.1:39148'
+  const server=application(store,origin,join(dir,'ByteBridge-Setup.exe'))
+  server.listen(39148,'127.0.0.1');await once(server,'listening')
+  t.after(()=>{server.close();store.db.close()})
+  mkdirSync(join(dir,'updates','objects'),{recursive:true})
+  const obj='objects/'+'a'.repeat(64)+'.bin'
+  for(const name of ['stable.json','dev.json',obj,'private.pem','objects/bad.bin']){
+    writeFileSync(join(dir,'updates',name),'test')
+    const r=await fetch(origin+'/updates/'+name)
+    if(name==='private.pem'||name==='objects/bad.bin')assert.notEqual(r.status,200)
+    else {assert.equal(r.status,200);assert.equal(await r.text(),'test')}
+  }
 })

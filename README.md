@@ -1,6 +1,6 @@
 # ByteBridge Server
 
-[Установка и обновление пилота 0.10.0](pilot/README.md)
+[Установка и обновление пилота 0.11.0](pilot/README.md)
 
 [Калибровка и правила участия](docs/calibration.md)
 
