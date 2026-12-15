@@ -4,7 +4,7 @@ import { Star, Copy, ChevronDown } from "lucide-react";
 import { assessCondition } from "./condition.js";
 import { metrics, checkedTime, passportId } from "./passport";
 import { duration } from "./tester-metrics";
-import { currentTester } from "./tester-profile.js";
+import { currentTester, bbLoadRows } from "./tester-profile.js";
 
 function summaryRows(r,data){
   const values=Object.fromEntries(data.main);
@@ -19,6 +19,7 @@ function summaryRows(r,data){
       ...(r.values.dxMode?[["Режим 3D",["","Щадящий","Стандартный","Интенсивный"][r.values.dxMode],"render"],["Загрузка 3D · средняя",Number.isFinite(r.values.dxLoad)?r.values.dxLoad.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %":"Нет данных","render"]]:[]),
       ["Разрешение 3D",r.values.dxWidth&&r.values.dxHeight?r.values.dxWidth+" × "+r.values.dxHeight:"Нет данных","render"],
       ["Время DirectX 11",r.values.renderSec?duration(r.values.renderSec):"Нет данных","render"],
+      ...bbLoadRows(r),
       field("Видеопамять"),field("Тип памяти"),field("Пик температуры","Температура GPU"),field("Ошибки VRAM","Ошибки памяти"),
       field("Буфер VRAM"),r.version===currentTester?[...field("DirectX 11","DirectX 11 · 3D"),"render"]:field("Проходы до / после прогрева","Проходы до / после"),
       field("ByteBridge OpenCL"),field("Ошибки FP32 / целых чисел","Ошибки FP32 / целых")];
@@ -75,7 +76,7 @@ function Readings({fields,r,detail,example,ok}){
         <button type="button" className="pp-field" style={{order:2*i}} {...control(i)} aria-label={name+" · "+value}>
           <span>{name}</span><b>{value}</b><ChevronDown aria-hidden="true" size={14}/>
         </button>
-        {panel(i,topic||topics[r.kind][r.kind==="gpu"&&i>1?i-(r.values.dxMode?4:2):i],name)}
+        {panel(i,topic||topics[r.kind][r.kind==="gpu"&&i>1?i-(fields.length-topics.gpu.length):i],name)}
       </React.Fragment>)}
     </div>
     <small className="passport-disclosure" role="status">

@@ -41,7 +41,43 @@ function extendedCycle(r){
 }
 // Optional extensions travel by literal name. Keep the 0.8 packed dictionary,
 // minimum cycle and scoring unchanged for earlier reports.
+// Missing duration fields in older reports never imply zero time under load.
+const loadCounters=["dxObservedSec","dxHighSec","dxLongestHighSec","dxTargetSec"];
+function bbValidLoadTimes(r){
+  const v=r.values, has=k=>Object.hasOwn(v,k);
+  if(!loadCounters.some(has)&&!has("dxCoolingSec"))return true;
+  if(r.kind!=="gpu"||![1200,1800].includes(r.seconds)||![1,2,3].includes(v.dxMode))return false;
+  const time=n=>Number.isFinite(n)&&n>=0&&n<=v.renderSec+.01&&Math.abs(n*100-Math.round(n*100))<1e-6;
+  if(has("dxCoolingSec")&&!time(v.dxCoolingSec))return false;
+  if(!loadCounters.some(has))return true;
+  return loadCounters.every(k=>time(v[k]))&&Number.isFinite(v.dxLoad)&&v.dxLongestHighSec<=v.dxHighSec&&
+    v.dxHighSec<=v.dxObservedSec&&v.dxTargetSec<=v.dxObservedSec&&
+    (v.dxMode===3?v.dxTargetSec<=v.dxHighSec:v.dxTargetSec+v.dxHighSec<=v.dxObservedSec+.001);
+}
+export function bbLoadSummary(r){
+  const v=r?.values;
+  if(!v||r.kind!=="gpu"||!v.dxMode||![1200,1800].includes(r.seconds))return null;
+  const plan=r.seconds/2;
+  const measured=Number.isFinite(v.dxObservedSec)&&v.dxObservedSec>0&&bbValidLoadTimes(r);
+  const complete=r.state==="completed"&&r.errors===0;
+  const status=!complete?"Тест не завершён":!measured?"Нет данных":
+    v.dxObservedSec<plan*.9?"Мало замеров":
+    v.dxObservedSec>plan?"Не подтверждена":
+    v.dxHighSec>=plan*.8&&v.dxLongestHighSec>=60&&validCycle(r)?"Подтверждена":"Не подтверждена";
+  const clock=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+  const high=measured?clock(v.dxHighSec)+" из "+clock(plan):"Нет данных";
+  const details=measured?"Датчик передавал данные "+clock(v.dxObservedSec)+". Загрузка от 90 % держалась "+high+
+    " по плану DirectX. Самый длинный отрезок без перерыва — "+clock(v.dxLongestHighSec)+
+    ". В целевом диапазоне режима — "+clock(v.dxTargetSec)+".":"По средней загрузке нельзя определить, сколько времени карта работала при 90 % или выше.";
+  return {status,high,details:details+(v.dxCoolingSec>0?" Для охлаждения тестер снижал нагрузку на протяжении "+clock(v.dxCoolingSec)+".":"")};
+}
+export function bbLoadRows(r){
+  const load=bbLoadSummary(r);
+  return load&&(Number.isFinite(r.values.dxObservedSec)||Number.isFinite(r.values.dxCoolingSec))?[["GPU ≥ 90 % · мин:с",load.high,"render"],["Длительная нагрузка",load.status,"render"]]:[];
+}
+export const bbLoadRule="Для подтверждения нужны замеры за 90 % этапа DirectX и загрузка от 90 % не менее минуты подряд и 80 % этапа суммарно. Обе доли считаем от планового времени. Пропуски дольше двух секунд не учитываем. В щадящем и стандартном режимах цель ниже. Отметка не влияет на балл.";
 function bbExtraMeasurements(r){
+  if(!bbValidLoadTimes(r))return false;
   const k=r.kind,p=r.values;
   const has=(...keys)=>keys.some(key=>Object.hasOwn(p,key));
   const uint=(n,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;

@@ -1,3 +1,4 @@
+import {bbLoadSummary} from "./tester-profile.js"
 import {assessCondition} from "./condition.js"
 import {bbPeakLabels,bbValueLabels} from "./tester-metrics.js"
 export function bbSellerPlan(r){
@@ -64,6 +65,11 @@ export function bbCardData(a,b,v){
  row("Ошибки DirectX",num(x.dxErrors),num(y.dxErrors))
  row("Ошибки FP32",num(x.computeErrors),num(y.computeErrors))
  row("Ошибки целых чисел",num(x.integerErrors),num(y.integerErrors))
+ if(Number.isFinite(x.dxObservedSec)||Number.isFinite(y.dxObservedSec)){
+   metric("GPU ≥ 90 %",x.dxHighSec,y.dxHighSec," с")
+   const loadStatus=r=>Number.isFinite(r?.values?.dxObservedSec)?bbLoadSummary(r)?.status:null
+   row("Длительная нагрузка",loadStatus(a),loadStatus(b),"По замерам")
+ }
  const groups=[]
  const detail=(name)=>{const entries=[];groups.push([name,entries]);return entries}
  const add=(list,label,left,right,exact=false)=>{
@@ -110,7 +116,7 @@ export function bbPassportView(h,data){
  if(!data)return null
  const el=(c,...children)=>h("div",{className:"bc-"+c},...children)
  const head=()=>el("head",el("label","Параметр"),el("left","Продавец"),el("mid","Сверка"),el("right","Покупатель"))
- const primary=["Отпечаток","Модель","Видеопамять · МиБ","Режим","Разрешение","Длительность","Ошибки VRAM","Пик GPU","Загрузка 3D","Средний FPS · сцена DirectX 11"]
+ const primary=["Отпечаток","Модель","Видеопамять · МиБ","Режим","Разрешение","Длительность","Ошибки VRAM","Пик GPU","Загрузка 3D","GPU ≥ 90 %","Средний FPS · сцена DirectX 11"]
  const short={"Видеопамять · МиБ":"VRAM, МиБ","Средний FPS · сцена DirectX 11":"Средний FPS"}
  const pair=([label,left,mid,right],i)=>{
    const errors=/ошиб/i.test(label)&&[left,right].some(n=>/^[1-9]/.test(n))

@@ -1,6 +1,8 @@
 // Execute with node tools/check-tester.mjs. Only in-memory drafts and test keys.
 import {gzipSync} from "node:zlib";
 import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
+import {bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
+import {assessCondition} from "../app/condition.js";
 import {evidence,stageReadings} from "../app/tester-evidence.js";
 import {exampleCard} from "../app/passport-example.js";
 import assert from "node:assert/strict";
@@ -28,7 +30,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.2.1");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.3.0");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -72,11 +74,15 @@ for(const dxMode of [1,2,3])for(const seconds of [1200,1800]){
   for(const w of [640,960,1280,1600,1920,2560,3840]){
     const x=issue("gpu"),h=w*9/16;
     const values={dxMode,dxLoad:[0,50,78,93][dxMode],dxWidth:w,dxHeight:h,dxFrames:600,dxPixels:600*w*h,
+      dxObservedSec:seconds*.45,dxHighSec:dxMode===3?seconds*.4:0,dxLongestHighSec:dxMode===3?60:0,
+      dxTargetSec:seconds*.4,dxCoolingSec:27.58,
       vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,
       tempSamples:seconds,...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>["minute"+(i+1),42]))};
     await page.accept(await fixture(x,"completed",values,seconds));
     const report=JSON.parse(rows.get(x.id).data).hardwareCheck;
     assert.equal(report.seconds,seconds);assert.equal(report.values.dxWidth,w);assert.equal(report.values.dxHeight,h);assert.equal(report.values.dxMode,dxMode);
+    assert.equal(bbLoadSummary(report).status,dxMode===3?"Подтверждена":"Не подтверждена");
+    assert.equal(bbLoadRows(report)[0][1],(dxMode===3?(seconds===1200?"8":"12"):"0")+":00 из "+(seconds===1200?"10":"15")+":00");
     assert.equal(rows.get(x.id).state,"ready");
   }
 }
@@ -140,6 +146,38 @@ for(const invalid of [{dxMode:4},{dxMode:2},{dxMode:3,dxLoad:92},{dxLoad:101},{r
   assert.equal(rows.get(task.id).state,"draft");
 }
 const sample=exampleCard(),summary=evidence(sample);
+{
+  const {bbCardData}=await import("../app/order-profile.js");
+  assert.equal(bbLoadSummary(sample).status,"Нет данных");
+  assert.deepEqual(bbLoadRows(sample),[]);
+  const v={...sample.values,dxMode:3,dxLoad:93,dxObservedSec:540,dxHighSec:480,dxTargetSec:410,dxLongestHighSec:60,dxCoolingSec:5.25};
+  const report=(patch={})=>({...sample,peaks:{...sample.peaks,hotspot:73,memoryC:70},values:{...v,...patch}});
+  const full=report();
+  assert.equal(bbLoadSummary(full).status,"Подтверждена");
+  for(const partial of [{dxObservedSec:539.99},{dxHighSec:479.99},{dxLongestHighSec:59.99}]){
+    assert.equal(validCycle(report(partial)),true);
+    assert.notEqual(bbLoadSummary(report(partial)).status,"Подтверждена");
+    assert.equal(assessCondition(full).score,assessCondition(report(partial)).score);
+  }
+  assert.equal(bbLoadSummary({...full,state:"incomplete"}).status,"Тест не завершён");
+  for(const patch of [{dxObservedSec:undefined},{dxHighSec:-1},{dxHighSec:541},{dxTargetSec:481},{dxObservedSec:603},
+    {dxLongestHighSec:481},{dxCoolingSec:601},{dxHighSec:490.001},{dxLoad:undefined},{dxMode:2,dxTargetSec:100}]){
+    assert(!validCycle(report(patch)),JSON.stringify(patch));
+    await assert.rejects(page.accept(await fixture(issue("gpu"),"completed",{dxMode:3,dxLoad:93,
+      dxObservedSec:540,dxHighSec:480,dxTargetSec:410,dxLongestHighSec:60,dxCoolingSec:5.25,...patch})));
+  }
+  const noLoad=report({dxMode:1,dxLoad:undefined,dxObservedSec:undefined,dxHighSec:undefined,dxTargetSec:undefined,dxLongestHighSec:undefined});
+  const missing=JSON.parse(JSON.stringify(noLoad));
+  assert(validCycle(missing));
+  assert.equal(bbLoadSummary(missing).status,"Нет данных");
+  const compare=bbCardData(sample,full,{comparison:"MATCH"});
+  assert.equal(compare.rows.length,22);
+  assert.deepEqual(compare.rows.find(row=>row[0]==="GPU ≥ 90 %").slice(1),["—","Нет данных","480 с"]);
+  const labels=compare.groups.flatMap(([,rows])=>rows.map(([key])=>key));
+  for(const k of ["dxObservedSec","dxHighSec","dxTargetSec","dxLongestHighSec","dxCoolingSec"])assert(labels.includes(bbValueLabels[k]));
+  assert.equal(bbCardData(full,report({dxHighSec:475}),{comparison:"MATCH"}).rows.find(r=>r[0]==="GPU ≥ 90 %")[2],"-5 с");
+  console.log("DirectX load duration, missing samples, neutral scores and old/new comparisons passed.");
+}
 assert(summary.score>0&&summary.score<100);
 assert.equal(summary.score,Math.round(100*summary.count/summary.checks.length));
 assert.equal(evidence({...sample,elapsed:600}).score,null);

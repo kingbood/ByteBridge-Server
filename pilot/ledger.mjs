@@ -40,7 +40,33 @@ function checkSamples(samples,seconds){
     t=s.sec
   }
 }
+// Recompute duration evidence from the original sample stream, independently
+// of the reported totals. Cooling is timed inside the tester, not in samples.
+export function measuredLoadTimes(samples,mode){
+  const [min,max]=[[0,0],[40,60],[70,85],[90,95]][mode];
+  let prev=null,observed=0,high=0,streak=0,longest=0,target=0;
+  for(const sample of samples){
+    const time=Math.round(sample.sec*1000),load=sample.load;
+    if(sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
+      prev=null;streak=0;continue;
+    }
+    const dt=prev?time-prev.time:0;
+    if(dt>0&&dt<=2000){
+      observed+=dt;
+      if(load>=90&&prev.load>=90){
+        high+=dt;streak+=dt;longest=Math.max(longest,streak);
+      }else streak=0;
+      if(load>=min&&load<=max&&prev.load>=min&&prev.load<=max)target+=dt;
+    }else streak=0;
+    prev={time,load};
+  }
+  const seconds=ms=>Math.floor(ms/10)/100;
+  return {dxObservedSec:seconds(observed),dxHighSec:seconds(high),
+    dxLongestHighSec:seconds(longest),dxTargetSec:seconds(target)};
+}
 function validate(r,j,now){
+  check([false,undefined].includes(r?.plan?.scenario)&&[false,undefined].includes(r?.plan?.localSensors)&&
+    r?.plan?.cpuProfile==null&&[0,undefined].includes(r?.plan?.cpuThreads))
   check(r?.version==='0.8.0'&&[false,undefined].includes(r.plan?.extended)&&[false,undefined].includes(r.plan?.combined)&&r.plan?.kind===j.kind&&r.plan.seconds===j.seconds&&typeof r.plan.write==='boolean'&&(!r.plan.write||j.kind==='ssd'))
   check(['completed','incomplete','fault'].includes(r.state)&&bound(r.model,512)&&bound(r.vendor,128)&&bound(r.reason,2048))
   check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=j.seconds+5)
@@ -88,6 +114,11 @@ function validate(r,j,now){
       check(loads.every(n=>n>=0&&n<=100)&&(p.dxMode===1||loads.length===render.length))
       if(loads.length)near('dxLoad',loads.reduce((a,b)=>a+b,0)/loads.length)
       else check(p.dxLoad==null)
+      // validCycle requires the whole duration set if any of it is present.
+      if("dxObservedSec" in p){
+        const durations=measuredLoadTimes(r.samples,p.dxMode)
+        check(durations.dxObservedSec>0&&Object.entries(durations).every(([key,value])=>p[key]===value))
+      }
     }
     const stress=active.filter(s=>s.phase==='stress')
     for(const [key,field] of [['stressLoad','load'],['stressMhz','mhz'],['stressWatts','watts']]){

@@ -89,7 +89,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     receiveTesterResult(id,job);
     const suffix=sep=>buyer&&kind==="gpu"?bbOrderSuffix(order(listing.id)?.sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.2.1",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.3.0",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){

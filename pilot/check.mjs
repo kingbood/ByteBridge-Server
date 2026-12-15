@@ -8,11 +8,18 @@ import {generateKeyPairSync,sign,verify,createPublicKey,randomBytes} from 'node:
 import {open,saveCopy} from './store.mjs'
 import {application} from './server.mjs'
 import {compare} from '../app/identity.js'
-import {hash} from './ledger.mjs'
+import {hash,measuredLoadTimes} from './ledger.mjs'
 import {verifyPassport} from './verify.mjs'
 const vendor='NVIDIA',model='GeForce RTX 2060'
 const facts={'PCI ID':'VEN_10DE&DEV_1F08&SUBSYS_12345678','VRAM, МиБ':'6144',VBIOS:'1.01'}
 const original={kind:'gpu',seconds:1200,values:{dxMode:2,dxWidth:640,dxHeight:360,renderSec:600},state:'completed',model,facts,errors:0,unit:hash('first')}
+test('Load coverage counts adjacent render samples and never bridges missing readings',()=>{
+  const samples=[[0,90],[1,95],[3,98],[5.001,91],[6.006,93],[7,null],[8,90],[9.004,95],[10,90,'bench'],[11,94],[12,89]]
+    .map(([sec,load,phase='render'])=>({sec,load,phase}))
+  assert.deepEqual(measuredLoadTimes(samples,3),{dxObservedSec:6,dxHighSec:5,dxLongestHighSec:3,dxTargetSec:3})
+  assert.deepEqual(measuredLoadTimes([{sec:0,phase:'render',load:40},{sec:2,phase:'render',load:60}],1),
+    {dxObservedSec:2,dxHighSec:0,dxLongestHighSec:0,dxTargetSec:2})
+})
 test('Identity, stable configuration and health stay separate',()=>{
   const verdict=b=>compare(original,{...original,...b}).comparison
   assert.equal(verdict({peaks:{temp:53,mhz:1500}}),'MATCH')
@@ -153,6 +160,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
       condition:{grade:'A',score:100},state:'completed',elapsed:seconds,reason:'Test',vendor,model,errors:0,missing:[],samples,unitHash:unit,configuration:hash('cfg'),snapshot:hash('snap'),
       facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,vramRetentionRounds:2,vramHostCoverageKiB:96,gpuMemoryBusyPeakPct:85,vramAddressRounds:4,vramWalkingRounds:4,gpuPciePeakGen:3,gpuPciePeakWidth:16,gpuMemoryBusBits:192,gpuVramPeakUsedMiB:3572.41,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:76,vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
         ...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
+    if(temp!==43)Object.assign(r.results,{dxObservedSec:seconds/2-1,dxTargetSec:seconds/2-1,dxHighSec:0,dxLongestHighSec:0,dxCoolingSec:0})
     const packet=report=>envelope({report,seq,last:nonce,challenge:a.challenge})
     if(fail){
       await post({...packet(r),signature:Buffer.alloc(64).toString('base64')},403)
@@ -161,6 +169,12 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
       await post(packet({...r,version:'0.7.0'}),400)
       await post(packet({...r,plan:{...r.plan,extended:true}}),400)
       await post(packet({...r,plan:{...r.plan,combined:true}}),400)
+      for(const local of [{scenario:true},{localSensors:true},{cpuProfile:'auto'},{cpuThreads:1}]){
+        await post(packet({...r,plan:{...r.plan,...local}}),400)
+      }
+      // Internally consistent claims still have to match the checkpointed readings.
+      await post(packet({...r,results:{...r.results,dxHighSec:500,dxLongestHighSec:500,dxTargetSec:20}}),400)
+      await post(packet({...r,results:{...r.results,dxTargetSec:345}}),400)
       await post(packet({...r,samples:samples.map(s=>s.phase==='render'?{...s,phase:'stress'}:s)}),400)
       await post(packet({...r,elapsed:600}),400)
       await post(packet({...r,samples:samples.map((s,i)=>i===1?{...s,temp}:s)}),409)
@@ -225,7 +239,8 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   const ord=await purchase(first)
   const mismatch=await report(buyer,ord,hash('second'),42)
   assert.equal(mismatch.comparison,'MISMATCH')
-  assert.equal(mismatch.card.rows.length,20)
+  assert.equal(mismatch.card.rows.length,22)
+  assert.equal(mismatch.card.rows.find(r=>r[0]==="GPU ≥ 90 %")[1],"0 с")
   assert(mismatch.card.groups.flatMap(([,rows])=>rows).some(([label])=>label.includes('Уникальная выборка VRAM')))
   assert(Buffer.byteLength(JSON.stringify(mismatch))<65536)
   assert.equal((await api(buyer)).orders[0].state,'dispute')
