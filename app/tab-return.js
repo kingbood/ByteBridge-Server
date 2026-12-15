@@ -52,6 +52,9 @@ export function receiveTesterResult(id,job){
       const aes=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
       await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12),additionalData:encode((job.buyer?'bb-order1/':'bb1/')+id+'/'+job.kind)},aes,raw.slice(12))
       if(!valid())return
+      if(job.buyer&&res.headers.get("X-ByteBridge-Card")==="2"){
+        try{sessionStorage.setItem("bb.card.v2",hash.slice(-24))}catch{}
+      }
       stop();sessionStorage.removeItem(slot)
       location.replace(hash)
     }catch{ /* Tester may still be running, or permission was declined. */ }

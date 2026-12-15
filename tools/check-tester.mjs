@@ -27,7 +27,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.10");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.11");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -155,4 +155,19 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(bbCardData(a,b,{comparison:"UNVERIFIABLE"}).rows[0][2],"Нет данных")
   assert.equal(bbCardData(a,b,{comparison:"MISMATCH",differences:["Идентификатор экземпляра"]}).rows[0][2],"Разный")
   console.log("Comparison values, missing data and private identifiers passed")
+}
+{
+  const {bbCardData}=await import("../app/order-profile.js")
+  const a=exampleCard(),b=structuredClone(a)
+  Object.assign(a.values,{sceneAvg:40,sceneMin:21,sceneMax:54})
+  Object.assign(b.values,{sceneAvg:42,sceneMin:19,sceneMax:58})
+  const card=bbCardData(a,b,{comparison:"MATCH"})
+  assert.equal(card.rows.length,20)
+  assert.deepEqual(card.rows.find(row=>row[0].startsWith("Средний FPS")).slice(1),["40","+5 %","42"])
+  const all=card.groups.flatMap(g=>g[1])
+  assert(all.some(r=>r[0].includes("Минута 20")))
+  assert(all.some(r=>r[0].includes("Пар кадров в секунду")))
+  assert(all.some(r=>r[0].includes("Сбросы видеодрайвера")))
+  assert.equal(bbCardData(exampleCard(),b,{comparison:"MATCH"}).rows[12][2],"Нет данных")
+  console.log("Scene FPS, pair rate, time series, and comparison details passed")
 }

@@ -1,3 +1,5 @@
+import {assessCondition} from "./condition.js"
+import {bbPeakLabels,bbValueLabels} from "./tester-metrics.js"
 export function bbSellerPlan(r){
   const v=r?.values
   if(r?.kind!=="gpu"||r.state!=="completed"||r.errors!==0||![1200,1800].includes(r.seconds)||
@@ -53,19 +55,73 @@ export function bbCardData(a,b,v){
  metric("Загрузка 3D",a?.values?.dxLoad,b.values?.dxLoad," %"," п.п.")
  metric("Буфер VRAM",a?.values?.vramBufferMiB,b.values?.vramBufferMiB," МиБ")
  metric("OpenCL · GFLOP/s",a?.values?.checkedGflops,b.values?.checkedGflops,""," %",true)
- return {status,health,rows}
+ const x=a?.values||{},y=b.values||{}
+ metric("Средний FPS · сцена DirectX 11",x.sceneAvg,y.sceneAvg,""," %",true)
+ metric("Минимальный FPS · сцена",x.sceneMin,y.sceneMin,""," %",true)
+ metric("Максимальный FPS · сцена",x.sceneMax,y.sceneMax,""," %",true)
+ metric("Частота GPU · пик",a?.peaks?.mhz,b.peaks?.mhz," МГц")
+ metric("Мощность GPU · пик",a?.peaks?.watts,b.peaks?.watts," Вт")
+ row("Ошибки DirectX",num(x.dxErrors),num(y.dxErrors))
+ row("Ошибки FP32",num(x.computeErrors),num(y.computeErrors))
+ row("Ошибки целых чисел",num(x.integerErrors),num(y.integerErrors))
+ const groups=[]
+ const detail=(name)=>{const entries=[];groups.push([name,entries]);return entries}
+ const add=(list,label,left,right,exact=false)=>{
+   const numbers=Number.isFinite(left)&&Number.isFinite(right)
+   const show=n=>typeof n==="number"?num(n):n==null||n===""?null:String(n)
+   const l=show(left),r=show(right)
+   list.push([label,l??"—",l==null||r==null?"Нет данных":numbers&&!exact?delta(left,right):l===r?"Совпадает":"Отличается",r??"—"])
+ }
+ const total=detail("Итоги проверки")
+ const rate=r=>r?assessCondition(r):{}
+ const ra=rate(a),rb=rate(b)
+ add(total,"Модель",a?.model,b.model)
+ add(total,"Класс состояния",ra.grade,rb.grade)
+ add(total,"Балл из 100",ra.score,rb.score)
+ add(total,"Длительность, с",a?.elapsed,b.elapsed)
+ add(total,"Пакеты FP32",a?.passes,b.passes)
+ add(total,"Ошибки проверки",a?.errors,b.errors,true)
+ const facts=detail("Характеристики и драйверы")
+ const keys=(u,w)=>[...new Set([...Object.keys(u||{}),...Object.keys(w||{})])].sort((a,b)=>a.localeCompare(b,"ru",{numeric:true}))
+ for(const key of keys(a?.facts,b.facts)){
+   if(/серийн|serial|uuid|unitHash/i.test(key))continue
+   add(facts,key,a?.facts?.[key],b.facts?.[key],true)
+ }
+ const sensors=detail("Пиковые показания датчиков")
+ for(const key of keys(a?.peaks,b.peaks)){
+   add(sensors,key==="rate"?"OpenCL, GFLOP/s":bbPeakLabels[key]||key,a?.peaks?.[key],b.peaks?.[key])
+ }
+ const graphics=detail("Графика и FPS"),memory=detail("Видеопамять"),calc=detail("Вычисления и стабильность"),temps=detail("Температура по минутам")
+ for(const k of keys(x,y)){
+   const minute=/^minute(\d+)$/.exec(k)
+   const group=minute?temps:/^(dx|scene)/.test(k)?graphics:/^vram/.test(k)?memory:calc
+   const label=minute?"Минута "+minute[1]+" · пик, °C":k==="earlyRate"?"Первая минута нагрузки, GFLOP/s":k==="lateRate"?"Последняя минута нагрузки, GFLOP/s":bbValueLabels[k]||k
+   const display=n=>n==null?null:k==="dxMode"?["","Щадящий","Стандартный","Интенсивный"][n]:k==="dxHresult"?"0x"+(n>>>0).toString(16).padStart(8,"0"):k==="vramLimit"?["—","Свободная ОЗУ","Лимит Windows","Видеопамять","Общая память или неизвестный бюджет","Лимит тестера","Лимит OpenCL"][n]??n:n
+   add(group,label,display(x[k]),display(y[k]),/errors|flags|resets|events|dxCooling$/i.test(k))
+ }
+ const missed=detail("Ограничения проверки")
+ add(missed,"Всего недоступных проверок",a?.missingCount,b.missingCount)
+ for(const label of new Set([...(a?.absent||[]),...(b.absent||[])])){
+   add(missed,label,a?.absent?.includes(label)?"Не проверено":null,b.absent?.includes(label)?"Не проверено":null)
+ }
+ return {status,health,rows,groups:groups.filter(g=>g[1].length)}
 }
 export function bbPassportView(h,data){
  if(!data)return null
  const el=(c,...children)=>h("div",{className:"bc-"+c},...children)
+ const head=()=>el("head",el("left","Продавец"),el("mid","Сверка"),el("right","Покупатель"))
+ const pair=([label,left,mid,right],i)=>h("div",{className:"bc-pair",key:i},
+   el("label",label),el("row",el("left",left),el("mid",mid),el("right",right)))
  return el("card",
    el("brand","BYTEBRIDGE / СВЕРКА GPU"),
    el("logo",h("span",null,"HARDWARE"),h("span",null,"Passport")),
    el("status",data.status,el("health",data.health)),
-   el("head",el("left","Продавец"),el("mid","Сверка"),el("right","Покупатель")),
-   ...data.rows.map(([label,left,mid,right])=>h("div",{className:"bc-pair",key:label},
-     el("label",label),el("row",el("left",left),el("mid",mid),el("right",right)))),
-   el("note","В центре показана разница относительно продавца. Температура, загрузка, размер буфера и скорость зависят от компьютера и охлаждения. Эти отличия сами по себе не означают подмену."))
+   head(),...data.rows.map(pair),
+   el("note","FPS измерен в тестовой сцене DirectX 11 со сверкой кадров. В играх частота кадров будет другой. В центре показана разница относительно продавца. Температура, загрузка, размер буфера и скорость зависят от компьютера и охлаждения. Эти отличия сами по себе не означают подмену."),
+   ...(data.groups?.length?[h("details",{className:"bc-full"},
+     h("summary",null,"Полное сравнение · "+data.groups.reduce((n,g)=>n+g[1].length,0)+" показателей"),
+     el("note","Прочерк означает, что измерения нет. Если данные есть только в одном отчёте, сверить их нельзя."),
+     ...data.groups.map(([name,rows])=>h("div",{className:"bc-group",key:name},el("title",name),head(),...rows.map(pair))))]:[]))
 }
 export function bbOrderTable(h,a,b,v){
  return bbPassportView(h,bbCardData(a,b,v))
@@ -77,7 +133,14 @@ export async function bbSendCard(job,fragment,a,b,v){
  const text=new TextEncoder()
  const key=await crypto.subtle.importKey("raw",Uint8Array.from(job.key.match(/../g),n=>parseInt(n,16)),"AES-GCM",false,["encrypt"])
  const iv=crypto.getRandomValues(new Uint8Array(12))
- const bytes=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:text.encode("bb-compare-v1/"+fragment)},key,text.encode(JSON.stringify(data)))
+ let full=false
+ try{
+   full=sessionStorage.getItem("bb.card.v2")===fragment.slice(-24)
+   if(full)sessionStorage.removeItem("bb.card.v2")
+ }catch{}
+ let payload=text.encode(JSON.stringify(data))
+ if(!full||payload.length>44900)payload=text.encode(JSON.stringify({status:data.status,health:data.health,rows:data.rows}))
+ const bytes=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:text.encode("bb-compare-v1/"+fragment)},key,payload)
  const token=btoa(String.fromCharCode(...iv,...new Uint8Array(bytes)))
  const port=40000+parseInt(id.slice(0,4),16)%8000
  const response=await fetch("http://127.0.0.1:"+port+"/bytebridge/comparison",{keepalive:true,headers:{"X-ByteBridge-Job":token},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)})

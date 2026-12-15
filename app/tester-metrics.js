@@ -90,3 +90,5 @@ export function duration(sec){
   return n>=60?Math.floor(n/60)+" мин"+(n%60?" "+(n%60)+" с":""):sec.toLocaleString("ru-RU",{maximumFractionDigits:1})+" с";
 }
 export const missingText=name=>result[name]||name;
+
+export {peaks as bbPeakLabels,result as bbValueLabels};
