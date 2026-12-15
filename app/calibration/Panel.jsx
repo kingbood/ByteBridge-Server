@@ -60,11 +60,11 @@ function Analysis({groups,history,save,busy,demo}){
  <select aria-label="Модель и версия тестера" value={g.key} onChange={e=>select(e.target.value)}>{groups.map((c,i)=><option value={c.key} key={c.key}>{i+1}. {c.model} · {c.build} · {c.profile}</option>)}</select>
  <p>{g.profile} · {g.level}</p>
  <div className="cal-grid">{[['Прогонов',g.runs],['Разных экземпляров',g.distinct],['В расчёте',g.n],['Выбросов',g.outliers.length]].map(([k,v])=><article key={k}><small>{k}</small><h2>{v}</h2></article>)}</div>
- <div className="cal-pair"><Chart title={g.kind==='mb'?'Инвентаризация':'Скорость'} data={g.speed} unit={units[g.kind]} color="var(--ad)"/><Chart title="Пиковая температура" data={g.temp} unit="°C" color="var(--ad-orange)"/></div>
+ <div className="cal-pair"><Chart title={g.kind==='mb'?'Инвентаризация':'Скорость'} data={g.speed} unit={units[g.kind]} color="var(--ad)"/><Chart title="Пиковая температура" data={g.temp} unit="°C" color="var(--ad-blue)"/></div>
  <small>В расчёте одна медиана на экземпляр. Между P10 и P90 лежат центральные 80% значений. Участников в выборке · {g.sources}.</small>
  {g.exploratory&&<details><summary>Прогоны без уникального номера · {g.exploratory.count}</summary>
  <p>Один экземпляр мог участвовать несколько раз. Показаны отдельные прогоны, они не участвуют в утверждении порогов.</p>
- <div className="cal-pair"><Chart title="Прогоны" unit={units[g.kind]} data={g.exploratory.speed} color="var(--ad)"/><Chart title="Температура" unit="°C" data={g.exploratory.temp} color="var(--ad-orange)"/></div></details>}
+ <div className="cal-pair"><Chart title="Прогоны" unit={units[g.kind]} data={g.exploratory.speed} color="var(--ad)"/><Chart title="Температура" unit="°C" data={g.exploratory.temp} color="var(--ad-blue)"/></div></details>}
  <details><summary>Аномалии и исключения · {g.outliers.length+Object.values(g.ignored).reduce((a,b)=>a+b,0)}</summary>
  {Object.entries(g.ignored).map(([k,v])=><p key={k}>{k} · {v}</p>)}
  {g.outliers.map((x,i)=><p key={i}>Выброс {i+1} · {fmt(x.speed)} {units[g.kind]} · {fmt(x.temp)} °C</p>)}
