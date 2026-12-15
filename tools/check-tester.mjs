@@ -28,7 +28,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.1.1");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.2.0");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -94,14 +94,19 @@ await assert.rejects(page.accept(await fixture(expired)));
 assert.equal(writes,8+42);
 // New counters are conditional. Earlier clients have no extension fields.
 for(const [cat,values,stage,corrupt] of [
-  ["cpu",{cpuFp64Checks:1728,cpuFp64Errors:0},"Ошибок FP64",
-    [{cpuFp64Checks:0},{cpuFp64Checks:1800},{cpuFp64Checks:2880},{cpuFp64Errors:1},{ramInversions:0}]],
+  ["cpu",{cpuFp64Checks:1728,cpuFp64Errors:0,workers:1,cpuAvxChecks:256,cpuAvx2Checks:256,cpuAvx512Checks:0,
+    cpuFpuChecks:256,cpuVectorErrors:0},"AVX2 · сверено",
+    [{cpuFp64Checks:0},{cpuFp64Checks:1800},{cpuFp64Checks:2880},{cpuFp64Errors:1},{ramInversions:0},
+     {cpuVectorErrors:1},{cpuFpuChecks:511},{cpuAvxChecks:-256},{cpuAvx2Checks:0.5},{cpuAvx512Checks:512},
+     {workers:2},{workers:0},{cpuFpuChecks:undefined}]],
   ["ram",{ramInversions:16,ramRestoredMiB:512},"Повторно сверено",
     [{ramInversions:14},{ramRestoredMiB:511}]],
   ["gpu",{vramRetentionRounds:2,vramHostCoverageKiB:96,gpuComputeUnits:8,gpuMemoryBusyPeakPct:100,
-    gpuCorePeakMv:825,gpuPcieMaxGen:3,gpuPcieMaxWidth:16},"Уникальная выборка",
+    gpuCorePeakMv:825,gpuPcieMaxGen:3,gpuPcieMaxWidth:16,gpuPciePeakGen:3,gpuPciePeakWidth:8,
+    gpuMemoryBusBits:192,gpuVramPeakUsedMiB:2876.15,vramAddressRounds:4,vramWalkingRounds:4},"Проходов с кодом Грея",
     [{vramRetentionRounds:3},{vramHostCoverageKiB:97},{gpuComputeUnits:0},{gpuMemoryBusyPeakPct:101},
-      {gpuPcieMaxGen:9},{gpuPcieMaxWidth:-1},{gpuCorePeakMv:3000}]],
+      {gpuPcieMaxGen:9},{gpuPcieMaxWidth:-1},{gpuCorePeakMv:3000},{gpuPciePeakGen:9},{gpuPciePeakWidth:33},
+      {gpuPciePeakWidth:7},{gpuPciePeakWidth:32},{gpuPciePeakGen:4},{gpuMemoryBusBits:7},{gpuMemoryBusBits:0},{gpuVramPeakUsedMiB:-1},{vramAddressRounds:9},{vramWalkingRounds:-1},{vramWalkingRounds:undefined}]],
   ["ssd",{readOps:128,readIOPS:612,readMeanMs:1.63,readP50Ms:1.1,readP95Ms:2.55,readP99Ms:5.27,
     nvmeWarningMinutes:60,nvmeCriticalMinutes:1},"95 % чтений",
     [{readOps:127},{readIOPS:0},{readMeanMs:43},{readP50Ms:3},{readP99Ms:45},{nvmeCriticalMinutes:-1}]],
@@ -118,6 +123,11 @@ for(const [cat,values,stage,corrupt] of [
     assert(labels.includes(bbValueLabels[key]),key);
   }
   assert(stageReadings(r).some(row=>!row.error&&row.text.includes(stage)),stage);
+  if(cat==="cpu"){
+    assert.equal(measurementRows(r).find(([label])=>label===bbValueLabels.cpuAvx512Checks)[1],"Пропущено");
+    const failed={...r,values:{...r.values,cpuVectorErrors:1}};
+    assert(stageReadings(failed).some(row=>row.error&&row.name==="Дополнительные вычисления CPU"));
+  }
   for(const patch of corrupt)await assert.rejects(page.accept(await fixture(issue(cat),"completed",{...values,...patch})));
 }
 assert.equal(writes,8+42+5);
@@ -179,6 +189,8 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   b.values.vramRetentionRounds=3
   b.values.gpuPcieMaxWidth=16
   b.values.gpuPcieMaxGen=4
+  Object.assign(b.values,{gpuPciePeakGen:4,gpuPciePeakWidth:8,gpuMemoryBusBits:192,gpuVramPeakUsedMiB:4372.1,
+    vramAddressRounds:5,vramWalkingRounds:4})
   delete b.values.vramBufferMiB
   a.unit=b.unit="ab".repeat(32)
   const card=bbCardData(a,b,{comparison:"MATCH"})
@@ -187,6 +199,8 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert(Buffer.byteLength(JSON.stringify(card))<=44900)
   const center=key=>card.rows.find(row=>row[0].startsWith(key))[2]
   for(const [group,key] of [["Видеопамять","gpuMemoryBusyPeakPct"],["Видеопамять","vramHostCoverageKiB"],
+        ["Видеопамять","vramAddressRounds"],["Видеопамять","vramWalkingRounds"],["Видеопамять","gpuMemoryBusBits"],
+        ["Видеопамять","gpuVramPeakUsedMiB"],["Графика и FPS","gpuPciePeakWidth"],["Графика и FPS","gpuPciePeakGen"],
         ["Пиковые показания датчиков","gpuCorePeakMv"],["Графика и FPS","gpuPcieMaxWidth"]]){
     const detail=card.groups.find(([name])=>name===group)[1].find(([name])=>name===bbValueLabels[key])
     assert.equal(detail[2],"Нет данных")

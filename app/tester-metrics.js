@@ -3,6 +3,12 @@ const peaks={
   watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
 };
 const result={
+  cpuAvxChecks:"AVX · сверено значений",cpuAvx2Checks:"AVX2 · сверено значений",
+  cpuAvx512Checks:"AVX-512F · сверено значений",cpuFpuChecks:"FPU (FP64) · сверено значений",
+  cpuVectorErrors:"Ошибки в дополнительных вычислениях CPU",
+  gpuPciePeakGen:"PCIe · наибольшее поколение при тесте",gpuPciePeakWidth:"PCIe · максимум активных линий при тесте",
+  gpuMemoryBusBits:"Ширина шины видеопамяти, бит",gpuVramPeakUsedMiB:"Пик занятой выделенной видеопамяти, МиБ",
+  vramAddressRounds:"VRAM · проходы с кодом Грея и его инверсией",vramWalkingRounds:"VRAM · проходы с бегущим битом",
   gpuComputeUnits:"Вычислительные блоки OpenCL",gpuPcieMaxGen:"PCIe · максимальное поколение по NVML",
   gpuPcieMaxWidth:"PCIe · максимум линий по NVML",gpuMemoryBusyPeakPct:"Пиковая занятость контроллера памяти, %",
   gpuCorePeakMv:"Пиковое напряжение ядра GPU, мВ",
@@ -83,6 +89,7 @@ export function measurementRows(r,include=()=>true){
     if(k.endsWith(" · ошибки PnP"))label=k;
     if(!label||!include(k))continue;
     const value=k==="dxHresult"?hresult(v):k==="extendedComplete"?(v===1?"Да":"Нет"):
+      v===0&&/^cpu(?:Avx|Avx2|Avx512|Fpu)Checks$/.test(k)?"Пропущено":
       k==="readCoveragePct"&&v>0&&v<.01?"< 0,01":number(v);
     rows.push([label,value]);
   }

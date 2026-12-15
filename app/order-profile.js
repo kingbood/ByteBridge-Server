@@ -94,10 +94,10 @@ export function bbCardData(a,b,v){
  const graphics=detail("Графика и FPS"),memory=detail("Видеопамять"),calc=detail("Вычисления и стабильность"),temps=detail("Температура по минутам")
  for(const k of keys(x,y)){
    const minute=/^minute(\d+)$/.exec(k)
-   const group=minute?temps:/^(dx|scene|gpuPcie|gpuComputeUnits)/.test(k)?graphics:/^(vram|gpuMemoryBusyPeakPct)/.test(k)?memory:k==="gpuCorePeakMv"?sensors:calc
+   const group=minute?temps:/^(dx|scene|gpuPcie|gpuComputeUnits)/.test(k)?graphics:/^(vram|gpuMemoryBusyPeakPct|gpuVramPeakUsedMiB|gpuMemoryBusBits)/.test(k)?memory:k==="gpuCorePeakMv"?sensors:calc
    const label=minute?"Минута "+minute[1]+" · пик, °C":k==="earlyRate"?"Первая минута нагрузки, GFLOP/s":k==="lateRate"?"Последняя минута нагрузки, GFLOP/s":bbValueLabels[k]||k
    const display=n=>n==null?null:k==="dxMode"?["","Щадящий","Стандартный","Интенсивный"][n]:k==="dxHresult"?"0x"+(n>>>0).toString(16).padStart(8,"0"):k==="vramLimit"?["—","Свободная ОЗУ","Лимит Windows","Видеопамять","Общая память или неизвестный бюджет","Лимит тестера","Лимит OpenCL"][n]??n:n
-   add(group,label,display(x[k]),display(y[k]),/errors|flags|resets|events|dxCooling$|gpuPcie|gpuComputeUnits/i.test(k))
+   add(group,label,display(x[k]),display(y[k]),/errors|flags|resets|events|dxCooling$|gpuPcie|gpuComputeUnits|gpuMemoryBusBits/i.test(k))
  }
  const missed=detail("Ограничения проверки")
  add(missed,"Всего недоступных проверок",a?.missingCount,b.missingCount)

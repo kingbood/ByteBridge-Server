@@ -41,7 +41,7 @@ function checkSamples(samples,seconds){
   }
 }
 function validate(r,j,now){
-  check(r?.version==='0.8.0'&&[false,undefined].includes(r.plan?.extended)&&r.plan?.kind===j.kind&&r.plan.seconds===j.seconds&&typeof r.plan.write==='boolean'&&(!r.plan.write||j.kind==='ssd'))
+  check(r?.version==='0.8.0'&&[false,undefined].includes(r.plan?.extended)&&[false,undefined].includes(r.plan?.combined)&&r.plan?.kind===j.kind&&r.plan.seconds===j.seconds&&typeof r.plan.write==='boolean'&&(!r.plan.write||j.kind==='ssd'))
   check(['completed','incomplete','fault'].includes(r.state)&&bound(r.model,512)&&bound(r.vendor,128)&&bound(r.reason,2048))
   check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=j.seconds+5)
   check(object(r.facts)&&Object.entries(r.facts).every(([k,v])=>k.length<=128&&bound(v,512)))

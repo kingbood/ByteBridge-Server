@@ -48,13 +48,28 @@ function bbExtraMeasurements(r){
   const range=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
   if(has("cpuFp64Checks","cpuFp64Errors")&&
       (k!=="cpu"||!uint(p.cpuFp64Checks,576,r.passes*144)||p.cpuFp64Checks%576!==0||p.cpuFp64Errors!==0))return false;
+  // The optional batch exposes a zero count for each skipped instruction set.
+  const cpuCounts=["cpuAvxChecks","cpuAvx2Checks","cpuAvx512Checks","cpuFpuChecks"];
+  if(has(...cpuCounts,"cpuVectorErrors")){
+    if(k!=="cpu"||!uint(p.workers,1,32)||p.cpuVectorErrors!==0||
+        cpuCounts.some(key=>!uint(p[key])||p[key]%(256*p.workers)!==0)||
+        cpuCounts.reduce((sum,key)=>sum+p[key],0)>r.passes*64)return false;
+  }
   if(has("ramInversions","ramRestoredMiB")&&
       (k!=="ram"||p.ramInversions!==r.passes||r.passes%2!==0||p.ramRestoredMiB!==r.passes/2*p.bufferMiB))return false;
   if(has("vramRetentionRounds","vramHostCoverageKiB")&&
       (k!=="gpu"||!uint(p.vramRetentionRounds,0,Math.floor(p.vramRounds/12))||
        !uint(p.vramHostCoverageKiB,1,Math.min(p.vramHostWords/256,p.vramBufferMiB*1024))))return false;
-  for(const [key,max] of [["gpuComputeUnits",65536],["gpuPcieMaxGen",8],["gpuPcieMaxWidth",32]])
+  if(has("vramAddressRounds","vramWalkingRounds")&&
+      (k!=="gpu"||!uint(p.vramAddressRounds)||!uint(p.vramWalkingRounds)||
+       p.vramAddressRounds+p.vramWalkingRounds>Math.floor(p.vramRounds/2)))return false;
+  if(has("gpuVramPeakUsedMiB")&&(k!=="gpu"||!range(p.gpuVramPeakUsedMiB,0,1048576)))return false;
+  for(const [key,max] of [["gpuComputeUnits",65536],["gpuPcieMaxGen",8],["gpuPcieMaxWidth",32],
+                          ["gpuPciePeakGen",8],["gpuPciePeakWidth",32],["gpuMemoryBusBits",16384]])
     if(has(key)&&(k!=="gpu"||!uint(p[key],1,max)))return false;
+  if(has("gpuMemoryBusBits")&&p.gpuMemoryBusBits%8!==0)return false;
+  if(has("gpuPciePeakWidth")&&(![1,2,4,8,12,16,32].includes(p.gpuPciePeakWidth)||p.gpuPciePeakWidth>p.gpuPcieMaxWidth))return false;
+  if(has("gpuPciePeakGen")&&p.gpuPciePeakGen>p.gpuPcieMaxGen)return false;
   if(has("gpuMemoryBusyPeakPct")&&(k!=="gpu"||!range(p.gpuMemoryBusyPeakPct,0,100)))return false;
   if(has("gpuCorePeakMv")&&(k!=="gpu"||!range(p.gpuCorePeakMv,1,2500)))return false;
   const disk=k==="ssd"||k==="hdd";

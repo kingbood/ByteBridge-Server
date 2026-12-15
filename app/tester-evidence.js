@@ -24,12 +24,18 @@ export function stageReadings(r){
     add("VRAM после прогрева",v.warmVramSec,[stat("Проходов ",v.vramWarmRounds)]);
     add("Скорость OpenCL",v.benchSec,[stat("",v.checkedGflops," GFLOP/s")]);
     add("Итог по VRAM",null,[stat("Всего проходов ",v.vramRounds),errors(v.vramErrors),stat("Сверено слов на CPU ",v.vramHostWords),
-      stat("Уникальная выборка на CPU ",v.vramHostCoverageKiB," КиБ"),stat("Проходов с удержанием ",v.vramRetentionRounds),f["VRAM · место расхождения"]],v.vramErrors>0);
+      stat("Уникальная выборка на CPU ",v.vramHostCoverageKiB," КиБ"),stat("Проходов с удержанием ",v.vramRetentionRounds),
+      stat("Проходов с кодом Грея и инверсией ",v.vramAddressRounds),stat("Проходов с бегущим битом ",v.vramWalkingRounds),f["VRAM · место расхождения"]],v.vramErrors>0);
   }else if(kind==="cpu"){
     add("Плавный старт",v.rampSec,[stat("Потоков теста ",v.workers)]);
     add("Вычисления CPU",v.stressSec,[stat("Ошибок SHA-256 ",v.shaErrors),stat("Ошибок FP32 ",v.cpuFloatErrors),
       modern&&stat("Ошибок целых чисел ",v.cpuIntegerErrors),stat("Элементов FP64 ",v.cpuFp64Checks),
       stat("Ошибок FP64 ",v.cpuFp64Errors)],v.shaErrors>0||v.cpuFloatErrors>0||v.cpuIntegerErrors>0||v.cpuFp64Errors>0);
+    if(Number.isFinite(v.cpuVectorErrors)){
+      const checked=(name,n)=>n===0?name+" · пропущено":stat(name+" · сверено ",n);
+      add("Дополнительные вычисления CPU",null,[checked("AVX",v.cpuAvxChecks),checked("AVX2",v.cpuAvx2Checks),
+        checked("AVX-512F",v.cpuAvx512Checks),checked("FPU (FP64)",v.cpuFpuChecks),stat("Ошибок ",v.cpuVectorErrors)],v.cpuVectorErrors>0);
+    }
     add("Скорость SHA-256",v.benchSec,[stat("",v.sha256MiBs," МиБ/с")]);
   }else if(kind==="ram"){
     add("Запись в память",v.fillSec,[stat("Буфер ",v.bufferMiB," МиБ"),stat("Шаблонов ",v.ramPatterns)]);
