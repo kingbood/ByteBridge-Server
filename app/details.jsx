@@ -142,9 +142,8 @@ export function Detail({
             </div>}
           </section>
           <section className="description">
-            <h2 className="compact-product">Описание</h2>
-            <h2 className="desktop-product">Описание продавца</h2>
-            <small>Состояние со слов продавца · {p.condition || "Б/у"}</small>
+            <h2>Описание</h2>
+            <div className="bb-condition"><span>Состояние со слов продавца</span> {p.condition || "Б/у"}</div>
             <p>
               {p.descr ||
                 (p.seller === "demo"

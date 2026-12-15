@@ -41,25 +41,35 @@ const durations={gpu:"15 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 м�
 export function TesterCard({p,toast,example=null}){
   const r=example||p.hardwareCheck;
   if(r)return <PassportReport key={p.id} p={p} r={r} toast={toast} example={!!example}/>;
-  return <section className="panel bb-check">
-    <div className="bb-top"><Activity size={21}/><span>HARDWARE TESTER</span><strong>{p.cat.toUpperCase()}</strong></div>
-    <h2>Проверка из объявления</h2>
-    <p className="bb-detail">{p.name} · {durations[p.cat]}</p>
-    <a className="bb-preview bb-method" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Что проверяет тестер</a>
-    <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.11.0#"+p.cat} target="_blank" rel="noopener noreferrer">
-      <MonitorPlay size={18}/>Посмотреть 3D-демо
-    </a>
-    <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.11.0#intro" target="_blank" rel="noopener noreferrer">
-      <MonitorPlay size={18}/>Интерактивная презентация
-    </a>
+  return <section className="bb-check bb-ticket" aria-label="Hardware Tester">
+    <div className="bb-ticket-meta">ByteBridge / Диагностика <strong>{p.cat.toUpperCase()}</strong></div>
+    <h2 className="bb-ticket-title"><span className="passport-hardware">Hardware</span>{" "}<span className="passport-digital">Tester</span></h2>
+    <div className="bb-ticket-device">
+      <div><small>Проверка из объявления</small><b>{p.name}</b></div>
+      <div><small>Время</small><b>{durations[p.cat]}</b></div>
+    </div>
+    <div role="group" className="bb-ticket-links" aria-label="О тестере">
+      <a className="bb-preview bb-method" href="./method.html?v=guide3" target="_blank" rel="noopener noreferrer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
+      </a>
+      <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.11.0#"+p.cat} target="_blank" rel="noopener noreferrer">
+        <MonitorPlay size={18}/>Посмотреть демо
+      </a>
+      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.11.0#intro" target="_blank" rel="noopener noreferrer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
+      </a>
+    </div>
     <ol>
       <li>Сохраните работу, верните штатные частоты и проверьте охлаждение. Подключите ноутбук к сети.</li>
-      <li>Разрешите открытие ByteBridge. Если тестер не запустился, проверьте загрузки или нажмите «Скачать установщик». Перед установкой закройте тестер. Не переименовывайте и не пересылайте файл с ключом задания.</li>
-      <li>Подтвердите запуск и возврат результатов в приложении. Категория выбрана автоматически.</li>
-      <li>{globalThis.bbPages?.pilot?"Оставьте страницу открытой. Сервер примет замеры и обновит карточку. Билет на запуск действует 15 минут.":"После теста откроется объявление с отчётом. Нужен тот же профиль браузера. Ключ действует два часа."}</li>
+      <li>Запустите проверку на сайте и разрешите открыть ByteBridge.</li>
+      <li>В тестере подтвердите запуск и передачу результатов.</li>
+      <li>{globalThis.bbPages?.pilot?"Оставьте страницу открытой. Результаты появятся здесь. Запустите тест в течение 15 минут.":"После теста откройте отчёт в том же профиле браузера. Ключ действует два часа."}</li>
     </ol>
-    {p.cat==="gpu"&&<small>Нужны OpenCL, DirectX 11 и доступ к температуре выбранной карты. При сбое или артефактах остановите нагрузку и сохраните отчёт.</small>}
-    {!globalThis.bbPages?.pilot&&<small>Если Windows откроет другой браузер, скопируйте ссылку в окне отчёта и откройте её здесь.</small>}
+    <details className="bb-ticket-help"><summary>Помощь с запуском и отчётом</summary>
+      <p>Проверьте загрузки или нажмите «Скачать установщик». Перед установкой закройте тестер. Не переименовывайте и не пересылайте файл с ключом задания.</p>
+      {!globalThis.bbPages?.pilot&&<p>Если Windows откроет другой браузер, скопируйте ссылку в окне отчёта и откройте её здесь.</p>}
+    </details>
+    {p.cat==="gpu"&&<p className="bb-ticket-safety">Нужны OpenCL, DirectX 11 и доступ к температуре карты. При сбое или артефактах остановите нагрузку и сохраните отчёт.</p>}
   </section>;
 }
 
