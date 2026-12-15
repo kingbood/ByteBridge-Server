@@ -11,7 +11,6 @@ import {
   Search,
   ShoppingCart,
   ChevronRight,
-  MapPin,
 } from "lucide-react";
 import { passportId } from "./passport";
 import { PassportFace } from "./passport-face";
@@ -28,6 +27,18 @@ async function copy(s, toast) {
   } catch {
     toast(s);
   }
+}
+function Installments({price}){
+  const [term,choose]=useState(2)
+  if(!Number.isFinite(price)||price<=0)return null
+  return <section className="bb-installments" aria-label="Расчёт платежа">
+    <div>Купить частями <small>Демо</small></div>
+    <div role="group" aria-label="Срок в месяцах">
+      {[2,4,6,12].map(n=><button key={n} aria-pressed={term===n} onClick={()=>choose(n)}>{n} мес.</button>)}
+    </div>
+    <output aria-live="polite">{price%term?"≈ ":""}{money(Math.round(price/term))} в месяц</output>
+    <p>Пример без комиссий. Оплата частями пока недоступна.</p>
+  </section>
 }
 export function Detail({
   posting,
@@ -58,6 +69,11 @@ export function Detail({
     <>
       <div className="row flex itemhead">
         <h1>{p.name}</h1>
+        {(p.hardwareCheck||p.state!=="draft")&&<button className="link bb-pass-jump" onClick={e=>{
+          const target=e.currentTarget.closest(".itemhead").nextElementSibling.querySelector(".rightcol")
+          target.focus({preventScroll:true})
+          target.scrollIntoView({block:"start"})
+        }}>К паспорту ↓</button>}
         <button className="link" onClick={() => copy(location.href, toast)}>
           <Link2 size={18} />
           Скопировать ссылку
@@ -67,14 +83,13 @@ export function Detail({
         <div className="leftcol">
           <Gallery key={p.id} p={p} Photo={Photo}/>
           <section className="buybox">
-            <div className="row flex">
+            <div className="bb-price">
               <strong>{money(p.price)}</strong>
-              <span>{status}</span>
+              {p.state === "published" && <button className="bb-heart" aria-pressed={liked} aria-label={liked?"Убрать из избранного":"В избранное"} onClick={love}>
+                <Heart size={25} fill={liked?"currentColor":"none"}/>
+              </button>}
             </div>
-            <div className="line">
-              <MapPin size={17} />
-              {p.city}
-            </div>
+            <div className="bb-availability">{status} · {p.city}</div>
             {mine && ["draft","ready","published","hidden"].includes(p.state) && <button className="secondary" onClick={edit}>Изменить объявление</button>}
             {mine&&db.localDemo&&p.state==="published"&&p.hardwareCheck&&<button className="secondary" disabled={busy} onClick={()=>update("buy",p.id,{previewOrder:true})}>Создать демозаказ для сверки</button>}
             {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}
@@ -97,50 +112,34 @@ export function Detail({
                 Опубликовать объявление
               </button>
             )}
-            {canBuy && (
-              <div className="product-contact desktop-product">
-                <button className="secondary" onClick={() => setContact("Позвонить")}>Позвонить</button>
-                <button className="secondary" onClick={() => setContact("Написать")}>Написать</button>
+            {canBuy && <>
+              <div className="bb-purchase">
+                <button className="primary" onClick={checkout}>Купить с доставкой</button>
+                <button className="secondary" onClick={addToCart}><ShoppingCart size={17}/>{inCart?"В корзине":"В корзину"}</button>
               </div>
-            )}
-            {canBuy && (
-              <button className="primary" onClick={checkout}>
-                <span className="desktop-product">Купить с доставкой</span>
-                <span className="compact-product">Оформить заказ</span>
-              </button>
-            )}
-            <div className="line flex buy-actions">
-              {canBuy && (
-                <button className="secondary grow" onClick={addToCart}>
-                  <ShoppingCart size={18} /> {inCart ? "Перейти в корзину" : "В корзину"}
-                </button>
-              )}
-              {p.index != null && slots.includes(p.cat) && (
-                <button className="secondary grow" onClick={add}>
-                  <Box size={18} />В сборку
-                </button>
-              )}
-              {p.state === "published" && (
-                <button className="secondary grow" onClick={love}>
-                  <Heart size={18} fill={liked ? "currentColor" : "none"} />
-                  {liked ? "В избранном" : "В избранное"}
-                </button>
-              )}
-            </div>
-            {canBuy && Number.isFinite(p.price) && p.price > 0 && (
-              <details className="product-splits desktop-product" open>
-                <summary>Купить частями <span>Демо</span></summary>
-                <dl>
-                  {[2, 4, 6, 12].map((months) => (
-                    <div key={months}>
-                      <dt>{months} мес.</dt>
-                      <dd>{months === 2 ? "" : "≈ "}{money(months === 2 ? p.price / 2 : Math.round(p.price / months))}/мес.</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p>2 месяца без переплаты в примере. Для 4, 6 и 12 месяцев показано деление цены без учёта комиссии: тарифы не подключены.</p>
-              </details>
-            )}
+              <Installments key={p.id} price={p.price}/>
+            </>}
+        <section className="product-seller" aria-labelledby="product-seller-title">
+          <div className="product-seller-avatar" aria-hidden="true">{demo ? "BB" : sellerName.slice(0,1).toUpperCase()}</div>
+          <div className="product-seller-info">
+            <span className="product-label">{demo ? "Профиль продавца" : p.badge}</span>
+            <h2 id="product-seller-title">{sellerName}</h2>
+            {!demo && <small>{p.profile ? `Успешных сделок · ${p.profile.sales} из ${p.profile.orders} · Споры ${p.profile.disputePercent}% · Подтверждённые подмены ${p.profile.swaps}` : "Завершённых сделок пока нет"}</small>}
+          </div>
+          <details className="product-reviews">
+            <summary>{demo ? "★ 4,5 · 2 отзыва · Демо" : p.profile?.rating ? `★ ${p.profile.rating.toFixed(1).replace(".",",")} · Отзывы (${p.profile.reviews.length})` : "Пока нет отзывов"}</summary>
+            {demo ? (
+              <ul>
+                <li><span>5 из 5 · Демо</span><p>Быстро договорились, фото совпали с товаром.</p></li>
+                <li><span>4 из 5 · Демо</span><p>Ответил на вопросы и прислал дополнительные фото.</p></li>
+              </ul>
+            ) : p.profile?.reviews.length ? <ul>{p.profile.reviews.map((r,i) => <li key={i}><span>{r.stars} из 5</span><p>{r.body}</p></li>)}</ul> : <p>У продавца пока нет отзывов.</p>}
+          </details>
+        </section>
+            {canBuy && <div className="product-contact">
+              <button className="secondary" onClick={()=>setContact("Позвонить")}>Позвонить</button>
+              <button className="secondary" onClick={()=>setContact("Написать")}>Написать</button>
+            </div>}
           </section>
           <section className="description">
             <h2 className="compact-product">Описание</h2>
@@ -152,9 +151,10 @@ export function Detail({
                   ? "Продаю " + p.name + (p.spec ? " (" + p.spec + ")" : "") + ". Могу показать при встрече и ответить на вопросы по комплектации. Это пример описания для раздела «" + cats[p.cat] + "»."
                   : "Продавец не добавил описание.")}
             </p>
+            {p.index!=null && slots.includes(p.cat) && <button className="link bb-build" onClick={add}><Box size={18}/>В сборку</button>}
           </section>
         </div>
-        <div className="rightcol">
+        <div className="rightcol" tabIndex={-1}>
           {p.invalidSignature ? <div role="alert" className="notice warn">Подпись отчёта не подтверждена. Сделка недоступна.</div> :
            !posting && mine && p.state === "draft" && !p.hardwareCheck ? null : tester || p.hardwareCheck ? <TesterCard p={p} toast={toast}/> : p.state === "draft" ? (
             <section className="panel stack">
@@ -170,24 +170,7 @@ export function Detail({
             </>
           )}
         </div>
-        <section className="product-seller desktop-product" aria-labelledby="product-seller-title">
-          <div className="product-seller-avatar" aria-hidden="true">{demo ? "BB" : "П"}</div>
-          <div className="product-seller-info">
-            <span className="product-label">{demo ? "Профиль продавца" : p.badge}</span>
-            <h2 id="product-seller-title">{sellerName}</h2>
-            <p><MapPin size={16} aria-hidden="true" /> {p.city || "Город не указан"}{demo && <span className="product-demo-tag">Демо</span>}</p>
-            {!demo && <small>{p.profile ? `Успешных сделок · ${p.profile.sales} из ${p.profile.orders} · Споры ${p.profile.disputePercent}% · Подтверждённые подмены ${p.profile.swaps}` : "Завершённых сделок пока нет"}</small>}
-          </div>
-          <details className="product-reviews">
-            <summary>{demo ? "Отзывы · 2 примера" : p.profile?.rating ? `★ ${p.profile.rating.toFixed(1)} · Отзывы (${p.profile.reviews.length})` : "Отзывы"}</summary>
-            {demo ? (
-              <ul>
-                <li><span>5 из 5 · Демо</span><p>Быстро договорились, фото совпали с товаром.</p></li>
-                <li><span>4 из 5 · Демо</span><p>Ответил на вопросы и прислал дополнительные фото.</p></li>
-              </ul>
-            ) : p.profile?.reviews.length ? <ul>{p.profile.reviews.map((r,i) => <li key={i}><span>{r.stars} из 5</span><p>{r.body}</p></li>)}</ul> : <p>У продавца пока нет отзывов.</p>}
-          </details>
-        </section>
+
       </div>
       {contact && (
         <dialog

@@ -352,67 +352,9 @@ nav .sell { width: 44px; padding: 0; }
     grid-area: 1 / 3;
     margin: 0;
     gap: 10px;
-    padding: 16px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 20px;
     min-width: 0;
   }
-  .product-detail .buybox .row { flex-wrap: wrap; gap: 5px 8px; }
-  .product-detail .buybox .row span { font-size: 11px; }
-  .product-detail .product-contact, .product-detail .buy-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px;
-  }
-  .product-detail .buy-actions button { min-width: 0; line-height: 1.15; }
-  .product-detail .buy-actions button:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .product-detail .buy-actions svg { flex: 0 0 auto; }
-  .product-splits {
-    border-top: 1px solid var(--line);
-    padding-top: 9px;
-  }
-  .product-splits summary, .product-reviews summary { cursor: pointer; font-weight: 750; }
-  .product-splits summary span, .product-demo-tag {
-    margin-inline-start: 5px;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 650;
-  }
-  .product-splits dl { margin: 6px 0; font-size: 12px; }
-  .product-splits dl > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    padding-block: 4px;
-  }
-  .product-splits dl dd { margin: 0; font-weight: 750; text-align: right; }
-  .product-splits p, .product-reviews li span { color: var(--muted); font-size: 11px; line-height: 1.35; }
-  .product-detail .product-seller {
-    grid-area: 2 / 1 / 3 / -1;
-    display: grid;
-    grid-template-columns: auto minmax(140px, 1fr) minmax(200px, 1fr);
-    gap: 16px;
-    align-items: start;
-  }
-  .product-seller, .product-detail .description {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    padding: 20px;
-  }
-  .product-detail .description { grid-area: 3 / 1 / 4 / -1; }
   .product-detail .description p { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .product-seller-avatar {
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 15px;
-    background: var(--pale);
-    color: var(--ink);
-    font-weight: 800;
-  }
   .product-seller-info h2 { font-size: 18px; margin: 2px 0; }
   .product-seller-info p { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
   .product-label, .product-seller-info p, .product-reviews { font-size: 13px; }
@@ -443,15 +385,6 @@ nav .sell { width: 44px; padding: 0; }
 .product-seller-info small { display: block; margin-top: 6px; }
 .product-detail .description small { display: block; margin-top: 10px; }
 .product-contact-dialog form + form { margin-top: 10px; }
-@media (max-width:999px) {
-  .product-detail .product-contact { display: flex; gap: 8px; }
-  .product-contact > button { flex: 1; }
-  .product-detail .product-seller { grid-column: 1/-1; display: block; background: var(--surface); border-radius: 16px; padding: 17px; margin: 12px 0; }
-  .product-seller-avatar { display: none; }
-  .product-reviews, .product-seller-info p { margin-top: 10px; font-size: 14px; }
-  .product-reviews ul { padding-left: 18px; }
-}
-
 .public-passport { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 42px; align-items: start; max-width: 920px; margin: 30px auto; }
 .public-passport .stack { align-items: start; }
 .passport-link { display: flex; justify-content: space-between; align-items: flex-start; margin: 19px auto 0; gap: 6px; max-width: 360px; font-size: 13px; flex-wrap: wrap; }
@@ -498,3 +431,31 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .bb-editphotos>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:10px;margin-top:10px}
 .bb-editphotos button:first-child{display:block;width:100%;padding:0;aspect-ratio:1}
 .bb-editphotos button+button{width:28px;height:28px;font-size:21px}
+.site[data-screen=lot] .product-detail :is(.buybox,.description,.product-seller){padding:0;border:none;background:none;box-shadow:none;border-radius:0;min-width:0;overflow-wrap:anywhere}
+.site[data-screen=lot] .product-detail .buybox{grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+.bb-price,.bb-installments>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bb-price strong{line-height:1.15}
+.bb-heart{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--surface);color:var(--ink)}
+.bb-heart[aria-pressed=true]{color:#e54860}
+.bb-availability{margin-top:-10px;color:var(--muted);font-size:13px}
+.bb-purchase,.product-detail .buybox .product-contact{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bb-purchase{grid-template-columns:1.55fr 1fr}
+.site[data-screen=lot] .product-detail :is(.bb-purchase,.product-contact) button{font-size:13px;line-height:1.2;padding:8px 5px;min-height:44px;min-width:0;gap:5px}
+.bb-installments{padding:14px;background:var(--surface);border-radius:16px;display:grid;gap:9px;font-size:15px;font-weight:750}
+.bb-installments small,.bb-installments p{font-size:12px;color:var(--muted);font-weight:550;line-height:1.4;margin:0}
+.bb-installments [role=group]{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.bb-installments button{padding:0;min-height:34px;background:var(--card);border-radius:10px;font-size:12px;font-weight:700;color:var(--ink)}
+.bb-installments button[aria-pressed=true]{background:var(--accent);color:var(--card)}
+.product-detail .buybox .product-seller{display:grid;grid-template-columns:46px minmax(0,1fr);align-items:center;gap:5px 12px;margin:6px 0 0;grid-area:auto}
+.buybox .product-seller-avatar{display:grid;place-items:center;border-radius:50%;width:46px;height:46px;background:var(--pale);font-weight:800;color:var(--accent)}
+.buybox .product-label,.buybox .product-seller-info small{color:var(--muted);font-size:12px}
+.buybox .product-seller-info h2{font-size:17px;margin:1px 0}
+.buybox .product-reviews{grid-column:1/-1;margin:0;padding:0;font-size:14px}
+.product-reviews summary{cursor:pointer;padding:6px 0;color:var(--accent);font-weight:700}
+.buybox .product-reviews ul{padding:0;list-style:none}
+.bb-build{margin-top:16px}
+@media(min-width:1000px){.site[data-screen=lot] .product-detail .description{grid-area:2/1/3/3}}
+@media(max-width:1090px){.bb-purchase svg{display:none}}
+.itemhead .bb-pass-jump{display:none}
+.product-detail .rightcol{scroll-margin-top:155px}
+@media(max-width:760px){.site[data-screen=lot] .itemhead .bb-pass-jump{display:inline-flex;font-weight:750;min-height:38px}.site[data-screen=lot] .itemhead{flex-flow:row wrap;align-items:center}.itemhead h1{width:100%}}

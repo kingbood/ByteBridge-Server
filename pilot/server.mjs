@@ -175,6 +175,12 @@ export function application(store,origin,installer=process.env.BB_SETUP){
           check(data[0]===255&&data[1]===216&&data[2]===255,404)
           return data
         }
+        if(post&&path==='/jobs/active'){
+          check(typeof data.ref==='string'&&data.ref.length===36)
+          const query=data.purpose==='recheck'?'ord=?':'lot=? AND ord IS NULL'
+          const row=read('SELECT id FROM jobs WHERE actor=? AND '+query+' AND received IS NULL AND claimed IS NOT NULL AND expires>?',actor.id,data.ref,clock())
+          return {active:row?.id||null}
+        }
         if(post&&path==='/jobs'){
           check(local||installer&&existsSync(installer),503,'Сборка тестера для этого домена не подключена.')
           return authority.issue(actor.id,data)

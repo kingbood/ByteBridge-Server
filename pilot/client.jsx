@@ -13,7 +13,7 @@ window.byteBridgeFetch=async(path,init)=>{
 async function request(path,data){
   const res=await fetch(path,data?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data)}:{cache:"no-store"})
   const out=await res.json()
-  if(!res.ok)throw Error(out.error||"Не удалось выполнить запрос")
+  if(!res.ok)throw Object.assign(Error(out.error||"Не удалось выполнить запрос"),{status:res.status})
   return out
 }
 const pending=new Map()
@@ -39,7 +39,15 @@ window.bbPages={
   supported:k=>["gpu","cpu","ram","ssd","hdd","mb"].includes(k),
   waiting:id=>pending.has(id),
   async start(lot,action="auto",onDownload){
-    const data=await request("/jobs",{ref:lot.id,purpose:lot.recheck?"recheck":"sale"})
+    const params={ref:lot.id,purpose:lot.recheck?"recheck":"sale"}
+    let data
+    try{data=await request("/jobs",params)}
+    catch(e){
+      if(e.status!==423)throw e
+      const {active}=await request("/jobs/active",params)
+      if(!active||!window.confirm(e.message+" Сначала остановите тест в приложении. Создать новое задание?"))return
+      data=await request("/jobs",{...params,replace:active})
+    }
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
     track(lot.id,data.job)
     handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=0.9.1","ByteBridge-"+data.ticket+".exe",onDownload)

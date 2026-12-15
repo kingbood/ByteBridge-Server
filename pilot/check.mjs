@@ -92,13 +92,19 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   time+=901000
   async function report(user,ref,unit,temp,{fail=false,incomplete=false,stale=false}={}){
     const p=user===seller?'sale':'recheck'
-    const {ticket}=await job(user,ref,p)
+    const params={ref,purpose:p}
+    const {active}=await req('/jobs/active',params,user)
+    const {ticket}=active?await req('/jobs',{...params,replace:active},user):await job(user,ref,p)
     const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
     const publicKey=pair.publicKey.export({format:'der',type:'spki'}).toString('base64')
     const claim=(ticket,code=200)=>req('/v1/claim',{ticket,publicKey},'',code)
     if(ref===first&&temp===41)await claim(expired.ticket,409)
     const a=await claim(ticket)
     await claim(ticket,409)
+    await job(user,ref,p,423)
+    assert.equal((await req('/jobs/active',params,user)).active,a.job)
+    assert.equal((await req('/jobs/active',params,user===buyer?seller:buyer)).active,null)
+    await req('/jobs',{...params,replace:'outdated'},user,423)
     const started=new Date(time).toISOString()
     assert.equal(a.purpose,p)
     const envelope=m=>{

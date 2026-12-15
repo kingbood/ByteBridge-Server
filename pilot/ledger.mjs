@@ -190,11 +190,13 @@ export function ledger(db,key,clock=Date.now){
     const t=target(j.actor,j.ord||j.lot,j.ord?'recheck':'sale')
     check(t.lot===j.lot&&t.sale===j.sale&&t.kind===j.kind,409)
   }
-  function issue(actor,{ref,purpose}){
+  function issue(actor,{ref,purpose,replace}){
     check(typeof ref==='string'&&ref.length===36)
     const {lot,ord,sale,kind}=target(actor,ref,purpose)
     const now=clock(),ticket=token(24),job=randomUUID()
     check(get('SELECT count(*) n FROM jobs WHERE actor=? AND issued>?',actor,now-60000).n<8,429)
+    const active=get('SELECT id FROM jobs WHERE actor=? AND lot=? AND ord IS ? AND received IS NULL AND claimed IS NOT NULL AND expires>?',actor,lot,ord,now)
+    check(!active||replace===active.id,423,'Тестер уже получил задание. При повторном запуске результат текущей проверки не сохранится.')
     run('UPDATE jobs SET ticket=NULL,expires=0 WHERE actor=? AND lot=? AND ord IS ? AND received IS NULL',actor,lot,ord)
     run('INSERT INTO jobs(id,actor,lot,ord,sale,kind,seconds,ticket,issued,expires) VALUES(?,?,?,?,?,?,?,?,?,?)',
       job,actor,lot,ord,sale,kind,profiles[kind],hash(ticket),now,now+900000)
