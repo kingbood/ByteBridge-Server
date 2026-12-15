@@ -33,8 +33,8 @@ export function LaunchButtons({p,busy,toast}){
     <button className="secondary" disabled={busy} onClick={()=>launchTester(p,toast,"download")}>
       <Download size={18}/>Скачать установщик
     </button>
-    {waiting && <div role="status" className="bb-waiting">Ожидаем результат проверки</div>}
-    <small>Windows 10/11 x64 · 0.11.7 · Тестовая сборка без цифровой подписи</small>
+    {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge.</div>}
+    <small>Windows 10/11 x64 · 0.11.8 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"20–30 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
@@ -52,10 +52,10 @@ export function TesterCard({p,toast,example=null}){
       <a className="bb-preview bb-method" href="./method.html?v=guide3" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.11.7#"+p.cat} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview" href={"./ByteBridge-3D.html?v=0.11.8#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>
-      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.11.7#intro" target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=0.11.8#intro" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
       </a>
     </div>
@@ -66,7 +66,7 @@ export function TesterCard({p,toast,example=null}){
     </ol>
     <details className="bb-ticket-help"><summary>Подготовка и помощь</summary>
       <p>Перед проверкой сохраните работу, отключите разгон и проверьте охлаждение. Подключите ноутбук к розетке.</p>
-      <p>Если тестер не открылся, проверьте загрузки или нажмите «Скачать установщик». Если в тестере ещё есть выбор канала обновлений, закройте его и один раз установите новую версию поверх старой. Не переименовывайте и не пересылайте установщик из объявления.</p>
+      <p>Если тестер не открылся, проверьте загрузки или нажмите «Скачать установщик». Оставьте эту вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge. Если отчёт не появился, нажмите «Скопировать ссылку» в тестере и вставьте её в адресную строку этой вкладки. Если в тестере есть выбор канала, установите новую версию поверх старой. Не переименовывайте и не пересылайте установщик из объявления.</p>
       {globalThis.bbPages?.pilot?<p>Запустите проверку в течение 15 минут. Оставьте страницу открытой, пока программа отправляет результаты.</p>:<p>Откройте отчёт в том же браузере и профиле, где создали объявление. Если открылся другой браузер, скопируйте ссылку из программы и вставьте её в нужное окно. Ссылка действует два часа с момента запуска проверки на сайте.</p>}
       {p.cat==="gpu"&&<p>Для проверки видеокарты нужны OpenCL, DirectX 11 и доступ к датчику температуры.</p>}
     </details>
@@ -212,6 +212,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {showStages&&rows.length>0&&<b>Измерения</b>}
     {table(rows)}
     {!rows.length&&!showStages&&topic!=="identity"&&<p>Нет измерений по этому параметру.</p>}
+    {topic==="buffer"&&r.kind==="gpu"&&r.values.vramLimit&&<p>Размер буфера ограничивает {["","свободная ОЗУ","запас выделения Windows","доступная видеопамять","общая память или неизвестный бюджет","предел тестера","половина памяти OpenCL"][r.values.vramLimit]}. Повторные проходы проверяют тот же буфер.</p>}
     {["type","vram","buffer","passes","vramErrors","ramErrors","modules","ports","read","smart","wear","compute"].includes(topic)&&<p>{note}</p>}
     {topic==="heat"&&<p>Запас показывает разницу между порогом остановки тестера и пиком температуры основного датчика.</p>}
     {all&&<>
@@ -226,7 +227,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>}
       {r.state==="completed"&&score==null&&<p className="bb-warning">Нет подтверждения всех этапов профиля. Балл полноты не присвоен.</p>}
       {r.truncated&&<p className="bb-warning">Сводка сокращена для передачи в браузер. Полный отчёт можно сохранить в тестере.</p>}
-      <a className="bb-preview" href="./method.html?v=0.11.7" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
+      <a className="bb-preview" href="./method.html?v=0.11.8" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
     </>}
   </>;
 }

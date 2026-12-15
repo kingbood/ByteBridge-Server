@@ -1,3 +1,4 @@
+import {receiveTesterResult} from "./tab-return.js";
 import {handoff} from "./handoff.js";
 import {assessCondition} from "./condition.js";
 import {compare} from "./identity.js";
@@ -53,6 +54,7 @@ function ensure(condition,reason) {
   if(!condition)throw Error(reason || "Сводка проверки повреждена или не совпадает с заданием.");
 }
 export function testerPages({one,run,persist,refresh,locked}){
+  receiveTesterResult();
   const read=id=>one("SELECT id,seller,created,state,data FROM lots WHERE id=? AND seller='local-preview' AND state='draft'",[id]);
   function order(id){
     const row=one("SELECT o.id,o.created,o.lot,p.saleRef FROM orders o LEFT JOIN order_passports p ON p.orderId=o.id WHERE o.id=? AND o.buyer='local-preview' AND o.state='received'",[id]);
@@ -82,8 +84,9 @@ export function testerPages({one,run,persist,refresh,locked}){
       }
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     window.dispatchEvent(new Event("bb-job"));
+    receiveTesterResult(id,job);
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}`,
-      new URL("ByteBridge-Setup.exe?v=0.11.7",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=0.11.8",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`,onDownload)
   };
   async function accept(hash){

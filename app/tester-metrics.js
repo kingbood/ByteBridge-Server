@@ -44,7 +44,7 @@ const result={
   "pnpGroupErrors": "Ошибки PnP в проверенных группах",
   "readFailureOffset": "Смещение ошибки чтения, байт",
   gpuPreflightErrors:"Несовпадения в пробе OpenCL",availableRamMiB:"Свободная ОЗУ до теста, МиБ",availableCommitMiB:"Запас выделения Windows, МиБ",
-  vramBufferMiB:"Буфер VRAM, МиБ",vramRounds:"Сверок VRAM",activeSec:"Время выполнения задач, с",checkedGflops:"Расчёты, GFLOP/s",
+  ramAfterDxMiB:"Доступная ОЗУ после запуска DirectX, МиБ",commitAfterDxMiB:"Запас выделения Windows после запуска DirectX, МиБ",videoBudgetMiB:"Доступный бюджет VRAM, МиБ",vramLimit:"Код ограничения буфера VRAM",vramBufferMiB:"Буфер VRAM, МиБ",vramRounds:"Сверок VRAM",activeSec:"Время выполнения задач, с",checkedGflops:"Расчёты, GFLOP/s",
   stopC:"Порог остановки, °C",sha256MiBs:"SHA-256, МиБ/с",workers:"Потоки теста",bufferMiB:"Область ОЗУ, МиБ",
   powerOnHours:"Наработка, ч",powerCycles:"Включений",hostWritesGiB:"Записано, ГиБ",percentageUsed:"Использовано ресурса по SMART, %",mediaErrors:"Ошибки носителя",
   criticalWarning:"Critical Warning",reallocated:"Переназначенные секторы",pending:"Нестабильные секторы",uncorrectable:"Неисправимые секторы",
