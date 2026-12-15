@@ -36,7 +36,7 @@ function parseAccount(raw) {
     return saved ? { ...initial, ...saved, contacts: { ...initial.contacts, ...saved.contacts }, notifications: { ...initial.notifications, ...saved.notifications } } : initial;
   } catch { return initial; }
 }
-function useAccount(userId) {
+export function useAccount(userId) {
   const key = "bytebridge.account." + userId;
   const raw = useSyncExternalStore(subscribe, () => readAccount(key), () => null);
   const setData = (update) => {
@@ -62,6 +62,33 @@ const sections = {
   received: "Рейтинг и доверие", reviews: "Мои отзывы", awaiting: "Ожидают отзыва", contacts: "Контакты и адреса",
   pro: "ByteBridge Pro", help: "Центр поддержки", identity: "Паспорт профиля",
 };
+function ProfilePhoto({name,avatar,save,toast}){
+  const [loading,setLoading]=React.useState(false);
+  async function pick(event){
+    const file=event.target.files?.[0];
+    event.target.value="";
+    if(!file)return;
+    if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>12*1024*1024)return toast("Выберите JPG, PNG или WebP до 12 МБ");
+    setLoading(true);
+    let image;
+    try{
+      image=await createImageBitmap(file);
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=256;
+      const side=Math.min(image.width,image.height);
+      canvas.getContext("2d").drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,256,256);
+      const photo=canvas.toDataURL("image/webp",0.86);
+      save({avatar:photo});
+    }catch{toast("Не удалось открыть фото. Попробуйте другое изображение.")}
+    finally{image?.close();setLoading(false)}
+  }
+  return <label className="account-avatar" title="Добавить или заменить фото">
+    {avatar?<img alt="" src={avatar}/>:name.slice(0,2).toUpperCase()}
+    <span aria-hidden="true">{loading?"…":"+"}</span>
+    <input type="file" aria-label="Добавить или заменить фото профиля" disabled={loading} accept="image/jpeg,image/png,image/webp" onChange={pick}/>
+  </label>
+}
+
 export default function Account({ db, update, products, go, open, save, busy, prefs, toast }) {
   const [view, setView] = useState("");
   const [data, setData, ready] = useAccount(db.me.id);
@@ -111,7 +138,7 @@ export default function Account({ db, update, products, go, open, save, busy, pr
             if (!Number.isInteger(sum) || sum < 100 || sum > 100000 || data.balance + sum > 1000000) return toast("Укажите сумму от 100 до 100 000 ₽. Лимит демобаланса — 1 000 000 ₽.");
             setData((previous) => ({ ...previous, balance: previous.balance + sum, transactions: [{ id: crypto.randomUUID(), amount: sum, date: Date.now() }, ...previous.transactions].slice(0, 50) }));
             toast("Демо-баланс пополнен");
-          }}><label>Сумма, ₽<input type="number" min="100" max="100000" step="1" required value={amount} onChange={(e) => setAmount(e.target.value)} /></label><button className="primary">Пополнить в деморежиме</button></form>
+          }}><label>Сумма, ₽<input type="number" min="100" max="100000" step="1" required value={amount} onChange={(e) => setAmount(e.target.value)} /></label><button className="primary bb-fund">Пополнить в деморежиме</button></form>
           <h2>Как будет работать эскроу</h2><ol className="account-steps"><li>Покупатель оплачивает заказ, сумма удерживается до завершения сделки.</li><li>Продавец отправляет товар, покупатель сверяет его с паспортом.</li><li>После подтверждения деньги перечисляются продавцу. При споре средства остаются в удержании до решения.</li></ol>
           <h2>История демопополнений</h2>{data.transactions.length ? data.transactions.map((transaction) => <div className="account-record" key={transaction.id}><span>{new Date(transaction.date).toLocaleDateString("ru-RU")}</span><strong>+{money(transaction.amount)}</strong></div>) : <p>Операций пока нет.</p>}
         </>}
@@ -182,7 +209,12 @@ export default function Account({ db, update, products, go, open, save, busy, pr
       </section>
     </> : <>
       <section className="account-hero">
-        <button className="account-person" onClick={() => navigate("identity")}><span className="account-avatar">{(db.me.name || "BB").slice(0, 2).toUpperCase()}</span><span><small>Личный кабинет</small><h1>{db.me.name || "Мой профиль"}</h1></span><ChevronRight size={22} /></button>
+        <div className="bb-person">
+          <ProfilePhoto name={db.me.name||"BB"} avatar={data.avatar} save={change=>{
+            patch(change);
+            if(parseAccount(readAccount("bytebridge.account."+db.me.id)).avatar!==change.avatar)toast("Не хватает места в браузере для фото");
+          }} toast={toast}/>
+          <button className="account-person" onClick={()=>navigate("identity")}><span><small>Личный кабинет</small><h1>{db.me.name || "Мой профиль"}</h1></span><ChevronRight size={22} /></button></div>
         {!sampleProfile ? <><div className="account-reputation">
           <button onClick={()=>navigate("received")}><strong>{ratingText || "—"} <span className="account-stars">★</span></strong><span>Отзывов · {profile?.reviews.length || 0}</span></button>
           <button onClick={()=>navigate("received")}><strong>{service}</strong><span>Успешные продажи</span></button>

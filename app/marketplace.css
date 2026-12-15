@@ -543,3 +543,82 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
    & .bc-card>.bc-pair{flex:1}
  }
 }
+
+.bb-order-page .bc-logo{display:grid;justify-items:end;gap:3px;padding-right:6cqw}
+.bb-order-page .bc-logo span:first-child{font-size:clamp(34px,9cqw,61px)}
+.bb-order-page .bc-logo span:last-child{font-size:clamp(21px,5cqw,34px);margin-right:-5cqw}
+.bb-order-page .bb-order-about .buybox .product-seller{background:none;border:0;box-shadow:none;padding:0;grid-column:1/-1;margin:0 0 7px}
+.product-seller-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.bb-order-page .bb-order-about .buybox{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bb-order-page .buybox>details:not(.order-message){grid-area:2/1}
+.bb-order-page .buybox>.order-message{grid-area:2/2}
+.bb-order-page .buybox>small{grid-area:2/1;align-self:center}
+.bb-order-page .buybox>details[open]{grid-column:1/-1;grid-row:auto}
+.bb-order-page .buybox>details>summary{display:grid;place-items:center;min-height:48px;height:auto;padding:8px 4px;font-size:clamp(13px,1.3vw,16px)}
+.bb-order-page .buybox>details>summary:hover{background:var(--pale)}
+.bb-order-page .buybox>details>summary::-webkit-details-marker{display:none}
+.bb-order-page .order-message p{white-space:pre-wrap}
+.account-page{--interactive:#1669b5;--sun:#d89400}
+.dark .account-page{--interactive:#89c6ff;--sun:#ffca32}
+.site .account-page :is(.account-hero,.account-group,.account-row,.account-row:hover,.account-recommendation,.account-reputation button,.account-shortcuts button,.account-toolbar button,.account-row-value,.account-invite,.account-wallet,.account-detail,.account-stat-grid>div,.account-payments>div,.account-bonus-pair>div,.account-reservation){
+ background:none;border:none;box-shadow:none;color:inherit
+}
+.account-page .account-hero{text-align:center;padding:0 0 10px}
+.bb-person{display:flex;align-items:center;justify-content:center;gap:18px}
+.bb-person .account-person{width:auto;min-width:0;align-items:center;gap:9px;overflow-wrap:anywhere}
+.bb-person h1{margin:0;line-height:1.2}
+.bb-person .account-avatar{position:relative;flex:none;width:84px;height:84px;border-radius:50%;overflow:visible;cursor:pointer;padding:0;display:grid;place-items:center}
+.bb-person .account-avatar img{border-radius:50%;width:100%;height:100%;object-fit:cover}
+.account-avatar input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.account-avatar span{position:absolute;right:-3px;bottom:0;display:grid;place-items:center;width:29px;height:29px;background:#1f73c2;color:white;border:2px solid var(--bg);border-radius:50%;font:600 22px/1 Arial}
+.account-avatar:focus-within,.account-page button:focus-visible{outline:2px solid var(--interactive);outline-offset:3px}
+.account-page .account-reputation{max-width:740px;margin:18px auto 0}
+.account-page .account-reputation button{justify-items:center;text-align:center;padding:9px 2px;align-content:start}
+.account-page .account-metrics-note{font-size:12px}
+.account-page .account-columns{gap:clamp(24px,6vw,78px)}
+.account-page :is(.account-row,.account-recommendation,.account-invite,.account-wallet){padding:12px 4px}
+.account-page .account-row-copy strong{font-size:16px}
+.account-page .account-row-copy small{font-size:13px}
+.account-page .account-shortcuts button{padding:10px 4px}
+.account-page .account-wallet-large :is(small,span){color:var(--muted)}
+.site .account-page :is(.account-wallet .primary,.bb-fund){color:white;background:#118247;border:0;padding:13px 20px;border-radius:12px}
+.site .account-page :is(.account-wallet .primary,.bb-fund):hover{background:#086a36}
+.site .account-page .account-pro{background:linear-gradient(114deg,#ffb61b 0%,#ffdb54 38%,#fff19c 58%,#ffd248 78%,#ffaf0d);color:#322007;border:1px solid #ffc32e;position:relative;overflow:hidden;isolation:isolate}
+.account-page .account-pro:before{content:"";position:absolute;right:-26px;top:-46px;width:152px;height:152px;border-radius:50%;border:18px double #fff6;box-shadow:0 0 0 19px #fff3,0 0 0 40px #fff2;z-index:-1}
+.site .account-page .account-pro>span{color:inherit}
+.site .account-page .account-pro .account-pro-label{background:#322007;color:#ffe379;width:fit-content;padding:5px 10px;border-radius:7px;letter-spacing:.1em;font-size:13px;font-weight:900}
+.account-page .account-pro:hover{filter:brightness(1.05);box-shadow:0 5px 24px #ffbd192c}
+.account-page :is(.account-row-icon,.account-shortcuts,.account-toolbar,.account-invite) svg{color:var(--interactive)}
+.account-page .account-row-icon svg{width:23px;height:23px}
+.account-page .account-row-icon .lucide-heart{color:#ef4054;fill:currentColor}
+.site .account-page :is(.lucide-star,.lucide-sparkles,.account-stars,.lucide-bell){color:var(--sun);fill:currentColor}
+.account-page .account-row-icon :is(.lucide-phone,.lucide-trending-up,.lucide-shield-check){color:#23ad69}
+.account-page .account-row-icon :is(.lucide-users,.lucide-bookmark,.lucide-calendar-clock){color:#a174ee}
+.account-page .account-invite .lucide-gift{color:#ec557b}
+.account-page .account-row-icon .lucide-truck{color:var(--ink)}
+.lucide-truck:is(.account-page *) path:nth-child(-n+2){fill:#ffd33b;stroke:#e6a10a}
+.account-page .lucide-truck path:nth-child(3){fill:#ff5252;stroke:#e33939}
+.account-page .lucide-truck circle{fill:var(--bg)}
+.site .account-page :is(.account-row,.account-person,.account-wallet-value,.account-recommendation,.account-shortcuts button,.account-reputation button,.account-invite):is(:hover,:focus-visible) :is(strong,h1){color:var(--interactive);text-decoration:underline;text-underline-offset:4px}
+@media(prefers-reduced-motion:no-preference){
+ .account-page button :is(svg,strong,h1),.account-avatar span{transition:transform .23s ease,color .18s ease}
+ .account-page button:is(:hover,:focus-visible) svg,.account-avatar:hover span{transform:translateY(-2px) scale(1.15) rotate(-8deg)}
+ .account-page button:is(:hover,:focus-visible) :is(.lucide-truck,.lucide-chevron-right){transform:translateX(4px)}
+ .account-page button:is(:hover,:focus-visible) .lucide-heart{animation:bb-beat .45s ease}
+ @keyframes bb-beat{50%{transform:scale(1.35)}}
+}
+@media(max-width:600px){
+ .bb-person .account-avatar{width:68px;height:68px}
+ .account-page .account-reputation strong{font-size:22px}
+ .account-page .account-reputation>button>span{font-size:11px}
+ .account-page .account-columns{grid-template-columns:1fr}
+ .bb-order-page .bc-logo{margin:0 auto}
+ .bb-order-page .bc-mast{justify-content:center;text-align:center}
+}
+@media(max-width:760px){
+ .account-page .account-reputation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:visible}
+ .account-page .account-reputation strong{flex-wrap:wrap;justify-content:center;gap:3px}
+ .account-page .account-reputation .account-meter{display:none}
+ .account-page .account-reputation .account-stars{font-size:10px}
+ .account-page .account-reputation>button>span{overflow-wrap:anywhere}
+}

@@ -1621,6 +1621,25 @@ export default function Shop({ initialId = "" }) {
   );
 }
 
+function OrderMessage({db,p,update,busy,toast}){
+  const history=(db.questions||[]).filter(q=>q.lot===p.id&&q.mine);
+  return <details className="order-message"><summary>Написать</summary>
+    {p.seller==="demo"?<p>У этого примера нет продавца. Написать можно по заказу из объявления пользователя.</p>:<>
+      {p.seller===db.me.id&&<small>Тестовая сделка со своим профилем. Сообщение останется в демоверсии.</small>}
+      {history.map(q=><div key={q.id}><p>{q.body}</p><small>{q.answer?"Продавец · "+q.answer:"Ожидает ответа"}</small></div>)}
+      <form className="stack" onSubmit={async e=>{
+        e.preventDefault();
+        const form=e.currentTarget,text=form.elements.message.value.trim();
+        if(!text)return toast("Введите сообщение");
+        if(await update("question",p.id,{text})){form.reset();toast("Сообщение сохранено")}
+      }}>
+        <label>Сообщение продавцу<textarea name="message" maxLength={800} required/></label>
+        <button className="primary" disabled={busy}>Отправить</button>
+      </form>
+    </>}
+  </details>
+}
+
 function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
   const mine=db.orders.filter(o=>o.buyer===db.me.id);
   const items=new Map(all.map(p=>[p.id,p]));
@@ -1651,6 +1670,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       <div className="bb-order-about">
         <div className="buybox">
           <OrderSeller p={p} me={db.me}/>
+          <OrderMessage p={p} db={db} update={update} busy={busy} toast={toast}/>
           {p.seller!=="demo"&&(o.state==="done"?<Review order={o} update={update} busy={busy}/>:<small>Оставить отзыв можно после завершения сделки.</small>)}
         </div>
         <section className="description"><ListingDescription p={p} cats={cats}/></section>

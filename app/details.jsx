@@ -1,3 +1,4 @@
+import {useAccount} from "./account";
 import {Gallery} from "./gallery";
 import { exampleCard } from "./passport-example.js";
 import { usesTester, TesterCard, LaunchButtons } from "./tester";
@@ -246,10 +247,11 @@ function ModelReview({p,busy,update}){
 
 export function OrderSeller({p,me}){
   const mine=me.id===p.seller, demo=p.seller==="demo";
+  const [account]=useAccount(me.id);
   const sellerName = demo ? "Продавец ByteBridge" : mine ? me.name || "Ваш профиль" : p.sellerName || "Частный продавец";
   return (
         <section className="product-seller" aria-labelledby="product-seller-title">
-          <div className="product-seller-avatar" aria-hidden="true">{demo ? "BB" : sellerName.slice(0,1).toUpperCase()}</div>
+          <div className="product-seller-avatar" aria-hidden="true">{mine&&account.avatar?<img src={account.avatar} alt=""/>:demo ? "BB" : sellerName.slice(0,1).toUpperCase()}</div>
           <div className="product-seller-info">
             <span className="product-label">{demo ? "Профиль продавца" : p.badge}</span>
             <h2 id="product-seller-title">{sellerName}</h2>

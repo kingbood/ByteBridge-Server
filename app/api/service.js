@@ -180,8 +180,9 @@ export async function handleRequest(req, env, user) {
         if (!body) return fail("Введите текст");
         const r = a.type === "question" ? await run(
           `INSERT INTO questions (id,lot,buyer,body,created)
-           SELECT ?,id,?,?,? FROM lots WHERE id=? AND seller!=? AND state='published'
-           AND seller IN (SELECT id FROM members WHERE blocked=0)`, uuid, id, body, now, key, id)
+           SELECT ?,id,?,?,? FROM lots WHERE id=? AND (seller!=? OR ?=1)
+           AND (state='published' OR EXISTS(SELECT 1 FROM orders WHERE lot=lots.id AND buyer=?))
+           AND seller IN (SELECT id FROM members WHERE blocked=0)`, uuid, id, body, now, key, id, env.BB_DEMO && id==="local-preview" ? 1 : 0, id)
           : await run(`UPDATE questions SET answer=? WHERE id=? AND answer IS NULL
             AND lot IN (SELECT id FROM lots WHERE seller=?)`, body, key, id);
         if (!r.meta.changes) return fail("Переписка недоступна", 403);
@@ -373,8 +374,8 @@ export async function handleRequest(req, env, user) {
     FROM gpu_reports WHERE orderId IS NULL AND json_valid(payload) AND json_extract(payload,'$.identityLevel')='DEVICE'
     GROUP BY json_extract(payload,'$.deviceId') HAVING COUNT(*)>1`) : [];
   const popularity = Object.fromEntries((await all("SELECT lot,COUNT(*) AS n FROM orders GROUP BY lot")).map(x => [x.lot, x.n]));
-  const questions = await all(`SELECT id,lot,body,answer,created FROM questions
-    WHERE buyer=? OR lot IN (SELECT id FROM lots WHERE seller=?) ORDER BY created DESC`, id, id);
+  const questions = await all(`SELECT id,lot,body,answer,created,(buyer=?) AS mine FROM questions
+    WHERE buyer=? OR lot IN (SELECT id FROM lots WHERE seller=?) ORDER BY created DESC`, id, id, id);
   const activity = admin ? await all("SELECT * FROM activity ORDER BY created DESC LIMIT 100") : [];
   const orders = await all(
     "SELECT orders.*,(SELECT saleRef FROM order_passports WHERE orderId=orders.id) AS saleRef,(SELECT buyerReport FROM order_passports WHERE orderId=orders.id) AS comparisonData,(SELECT kind FROM decisions WHERE orderId=orders.id) AS decision,(SELECT stars FROM reviews WHERE orderId=orders.id) AS reviewed FROM orders WHERE buyer=? OR ? OR lot IN (SELECT id FROM lots WHERE seller=?) ORDER BY created DESC",
