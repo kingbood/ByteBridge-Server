@@ -248,8 +248,8 @@ export function Comparison({before,report}){
   const names=[...new Set([...old.keys(),...fresh.keys()])];
   const verdict={MATCH:"Признаки совпали","PARTIAL MATCH":"Частичное совпадение",MISMATCH:"Найдено расхождение",UNVERIFIABLE:"Экземпляр не подтверждён"}[comparison];
   return <section className="bb-compare">
-    <strong className={comparison==="MATCH"&&!legacyMismatch?"bb-ok":"bb-review"}>{legacyMismatch?"Нужна повторная сверка":verdict}</strong>
-    <p>{message}</p>
+    {s.kind!=="gpu"&&<strong className={comparison==="MATCH"&&!legacyMismatch?"bb-ok":"bb-review"}>{legacyMismatch?"Нужна повторная сверка":verdict}</strong>}
+    {(s.kind!=="gpu"||comparison!=="MATCH"||legacyMismatch)&&<p>{message}</p>}
     {bbOrderTable(React.createElement,before,s,report)}
     {[[differences,"Не совпало"],[changes,"Изменилось"],[missing,"Нет данных"]].map(([list,title])=>list?.length>0&&<p key={title}><b>{title}</b> · {list.join(", ")}</p>)}
     {s.state!=="completed"&&<p>{s.reason}<RecoveryLink report={s}/></p>}
@@ -268,7 +268,7 @@ export function BuyerCheck({order:o,p,busy,update,toast}){
   if(o.state!=="received"&&!report)return null;
   const confirm=bbSamePlan(p.hardwareCheck,report?.summary)&&report?.comparison==="MATCH"&&report.summary.state==="completed"&&!p.invalidSignature;
   return <section className="bb-buyer">
-    <div className="bb-top"><Activity size={19}/>СВЕРКА С ПАСПОРТОМ</div>
+    {report?.summary?.kind!=="gpu"&&<div className="bb-top"><Activity size={19}/>СВЕРКА С ПАСПОРТОМ</div>}
     {report&&<Comparison before={p.hardwareCheck} report={report}/>}
     {o.state==="received"&&<>{!report&&<p>{p.hardwareCheck?"Продавец проверил "+p.hardwareCheck.model+".":"Демонстрационный товар без исходного отпечатка. Подтвердить экземпляр нельзя."} {p.cat==="gpu"?bbOrderInfo(p.hardwareCheck):"Сверка займёт "+durations[p.cat]}.</p>}
       {confirm?<button className="primary" onClick={()=>update("check",o.id,{confirm:true,reportId:report.id})} disabled={busy}>Подтвердить соответствие</button>:

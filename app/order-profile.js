@@ -109,19 +109,27 @@ export function bbCardData(a,b,v){
 export function bbPassportView(h,data){
  if(!data)return null
  const el=(c,...children)=>h("div",{className:"bc-"+c},...children)
- const head=()=>el("head",el("left","Продавец"),el("mid","Сверка"),el("right","Покупатель"))
- const pair=([label,left,mid,right],i)=>h("div",{className:"bc-pair",key:i},
-   el("label",label),el("row",el("left",left),el("mid",mid),el("right",right)))
+ const head=()=>el("head",el("label","Параметр"),el("left","Продавец"),el("mid","Сверка"),el("right","Покупатель"))
+ const primary=["Отпечаток","Модель","Видеопамять · МиБ","Режим","Разрешение","Длительность","Ошибки VRAM","Пик GPU","Загрузка 3D","Средний FPS · сцена DirectX 11"]
+ const short={"Видеопамять · МиБ":"VRAM, МиБ","Средний FPS · сцена DirectX 11":"Средний FPS"}
+ const pair=([label,left,mid,right],i)=>{
+   const errors=/ошиб/i.test(label)&&[left,right].some(n=>/^[1-9]/.test(n))
+   const tone=errors||mid==="Разный"?"bad":mid==="Совпадает"||/^0(?: |$)/.test(mid)?"ok":""
+   return h("div",{className:"bc-pair",key:i},
+     el("label",short[label]||label),el("left",left),el("mid "+tone,mid),el("right",right))
+ }
+ const tone=data.status==="Экземпляр совпадает"?"ok":["Другой отпечаток","Есть расхождения"].includes(data.status)?"bad":""
+ const extra=data.rows.filter(r=>!primary.includes(r[0]))
  return el("card",
-   el("brand","BYTEBRIDGE / СВЕРКА GPU"),
-   el("logo",h("span",null,"HARDWARE"),h("span",null,"Passport")),
-   el("status",data.status,el("health",data.health)),
-   head(),...data.rows.map(pair),
+   el("mast",el("logo",h("span",null,"HARDWARE"),h("span",null,"Passport")),
+     el("status "+tone,data.status,el("health",data.health))),
+   head(),...data.rows.filter(r=>primary.includes(r[0])).map(pair),
+   h("details",{className:"bc-full"},
+     h("summary",null,"Полное сравнение"),
+     ...extra.map(pair),
    el("note","FPS измерен в тестовой сцене DirectX 11 со сверкой кадров. В играх частота кадров будет другой. В центре показана разница относительно продавца. Температура, загрузка, размер буфера и скорость зависят от компьютера и охлаждения. Эти отличия сами по себе не означают подмену."),
-   ...(data.groups?.length?[h("details",{className:"bc-full"},
-     h("summary",null,"Полное сравнение · "+data.groups.reduce((n,g)=>n+g[1].length,0)+" показателей"),
      el("note","Прочерк означает, что измерения нет. Если данные есть только в одном отчёте, сверить их нельзя."),
-     ...data.groups.map(([name,rows])=>h("div",{className:"bc-group",key:name},el("title",name),head(),...rows.map(pair))))]:[]))
+     ...(data.groups||[]).map(([name,rows])=>h("div",{className:"bc-group",key:name},el("title",name),head(),...rows.map(pair)))))
 }
 export function bbOrderTable(h,a,b,v){
  return bbPassportView(h,bbCardData(a,b,v))

@@ -1635,7 +1635,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
         return <article className="bb-order-mini" key={o.id}>
           <div className="thumb"><Photo dark={dark} p={p}/></div>
           <div className="bb-order-info"><b>{p.name}</b>{meta(o,p)}</div>
-          <span className="bb-order-status">{statuses[o.state]}</span>
+          <span className="bb-order-status" data-state={o.state}>{statuses[o.state]}</span>
           <button type="button" className="secondary" aria-label={"Перейти к заказу "+p.name} onClick={()=>go("orders/"+o.id)}>Перейти <span aria-hidden="true">→</span></button>
         </article>
       })}
@@ -1645,7 +1645,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
   const o=mine.find(row=>row.id===screen.slice(7)),p=items.get(o?.lot);
   if(!o||!p)return <Empty>{busy?"Загружаем заказ…":"Заказ недоступен"}</Empty>;
   return <article key={o.id} className="bb-order-page">
-    <div className="bb-order-heading"><div><h1>{p.name}</h1>{meta(o,p)}</div><span className="bb-order-status">{statuses[o.state]}</span></div>
+    <div className="bb-order-heading"><div><h1>{p.name}</h1>{meta(o,p)}</div><span className="bb-order-status" data-state={o.state}>{statuses[o.state]}</span></div>
     <div className="bb-order-product">
       <Gallery p={p} Photo={Photo}/>
       <div className="bb-order-about">
