@@ -11,7 +11,7 @@ import { badges, outcomes } from "./moderation";
 import { Support, TestProfiles, DiagnosticFilters, ListingContact, Correspondence, Review, Stats } from "./trade";
 import { matchesDiagnostics, compareListings } from "./catalog";
 import { PublicPassport, ReportFacts, TestConnection } from "./hardware";
-import { OrderSeller, ListingDescription, Detail, Passport, Lookup, About } from "./details";
+import { SellerPage, OrderSeller, ListingDescription, Detail, Passport, Lookup, About } from "./details";
 import { BrandHeader, brandOf } from "./brand";
 import Account from "./account";
 import { Promotions } from "./promotions";
@@ -349,7 +349,7 @@ export default function Shop({ initialId = "" }) {
   }, [screen, current?.name]);
   const go = (s) => {
     if (s !== screen)
-      history.pushState({ screen: s }, "", s === "home" ? "/" : "/#" + s);
+      history.pushState({ screen: s, from:s.startsWith("vendor/")?screen:undefined }, "", s === "home" ? "/" : "/#" + s);
     S(s);
     M("");
     V(false);
@@ -794,11 +794,11 @@ export default function Shop({ initialId = "" }) {
               <button
                 className="crumb"
                 onClick={() =>
-                  screen.startsWith("orders/") ? go("orders") : screen === "lot" ? returnFromItem() : go("home")
+                  screen.startsWith("orders/") ? go("orders") : screen.startsWith("vendor/") || screen === "lot" ? returnFromItem() : go("home")
                 }
               >
                 <ChevronLeft size={17} />
-                {screen.startsWith("orders/") ? "Мои заказы" : screen === "lot" ? "Назад" : "Главная"}
+                {screen.startsWith("orders/") ? "Мои заказы" : screen.startsWith("vendor/") || screen === "lot" ? "Назад" : "Главная"}
               </button>
               {detail && (
                 <>
@@ -822,6 +822,7 @@ export default function Shop({ initialId = "" }) {
             {screen === "lot" &&
               (current ? (
                 <Detail
+                  go={go}
                   key={current.id}
                   posting={posting}
                   p={current}
@@ -1318,6 +1319,7 @@ export default function Shop({ initialId = "" }) {
                 })}
                 <small>Комиссия 0%. Выплаты пока не подключены.</small>
               </section></>}
+            {screen.startsWith("vendor/")&&<SellerPage key={screen} {...{screen,db,all,live,cards,busy}}/>}
             {(screen==="orders"||screen.startsWith("orders/"))&&<BuyerOrders {...{screen,db,all,go,open,update,busy,toast,dark,catalog}}/>}
             {screen === "admin" && db.me.admin && (
               <Admin {...{db,busy,update,open,all,cats,statuses,money,badges,tab,setTab:H}} refresh={()=>window.dispatchEvent(new Event("bb-refresh"))}>
@@ -1669,7 +1671,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       <Gallery p={p} Photo={Photo}/>
       <div className="bb-order-about">
         <div className="buybox">
-          <OrderSeller p={p} me={db.me}/>
+          <OrderSeller p={p} me={db.me} go={go}/>
           <OrderMessage p={p} db={db} update={update} busy={busy} toast={toast}/>
           {p.seller!=="demo"&&(o.state==="done"?<Review order={o} update={update} busy={busy}/>:<small>Оставить отзыв можно после завершения сделки.</small>)}
         </div>

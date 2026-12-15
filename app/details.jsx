@@ -42,6 +42,7 @@ function Installments({price}){
   </section>
 }
 export function Detail({
+  go,
   posting,
   p,
   Photo,
@@ -120,7 +121,7 @@ export function Detail({
               </div>
               <Installments key={p.id} price={p.price}/>
             </>}
-        <OrderSeller p={p} me={me}/>
+        <OrderSeller p={p} me={me} go={go}/>
             {canBuy && <div className="product-contact">
               <button className="secondary" onClick={()=>setContact("Позвонить")}>Позвонить</button>
               <button className="secondary" onClick={()=>setContact("Написать")}>Написать</button>
@@ -245,19 +246,26 @@ function ModelReview({p,busy,update}){
       onClick:()=>update("confirmModel",p.id,{token:review.token})},"Подтвердить модель"));
 }
 
-export function OrderSeller({p,me}){
+export function OrderSeller({p,me,go,expanded=false}){
   const mine=me.id===p.seller, demo=p.seller==="demo";
   const [account]=useAccount(me.id);
+  const path="vendor/"+encodeURIComponent(p.seller);
+  const Avatar=expanded?"div":"a";
+  const link=expanded?{}:{href:"/#"+path,onClick:e=>{
+    if(e.button||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+    e.preventDefault();
+    go(path);
+  }};
   const sellerName = demo ? "Продавец ByteBridge" : mine ? me.name || "Ваш профиль" : p.sellerName || "Частный продавец";
   return (
         <section className="product-seller" aria-labelledby="product-seller-title">
-          <div className="product-seller-avatar" aria-hidden="true">{mine&&account.avatar?<img src={account.avatar} alt=""/>:demo ? "BB" : sellerName.slice(0,1).toUpperCase()}</div>
+          <Avatar {...link} className="product-seller-avatar" aria-label={expanded?undefined:"Профиль продавца "+sellerName}>{mine&&account.avatar?<img src={account.avatar} alt=""/>:demo ? "BB" : sellerName.slice(0,1).toUpperCase()}</Avatar>
           <div className="product-seller-info">
             <span className="product-label">{demo ? "Профиль продавца" : p.badge}</span>
-            <h2 id="product-seller-title">{sellerName}</h2>
+            {expanded?<h1 id="product-seller-title">{sellerName}</h1>:<h2 id="product-seller-title"><a {...link}>{sellerName}</a></h2>}
             {!demo && <small>{p.profile ? `Успешных сделок · ${p.profile.sales} из ${p.profile.orders} · Споры ${p.profile.disputePercent}% · Подтверждённые подмены ${p.profile.swaps}` : "Завершённых сделок пока нет"}</small>}
           </div>
-          <details className="product-reviews">
+          <details className="product-reviews" open={expanded||undefined}>
             <summary>
               <span className="seller-stars" aria-hidden="true">
                 {[0,1,2,3,4].map(i=><span key={i} style={{"--fill":Math.min(100,Math.max(0,Math.round((demo?4.5:p.profile?.rating||0)*10)*10-i*100))+"%"}}/>)}
@@ -273,6 +281,19 @@ export function OrderSeller({p,me}){
           </details>
         </section>
   );
+}
+export function SellerPage({screen,db,all,live,cards,busy}){
+  const [limit,setLimit]=React.useState(24);
+  const belongs=p=>"vendor/"+encodeURIComponent(p.seller)===screen;
+  const items=live.filter(belongs);
+  const seller=items[0]||all.find(belongs);
+  if(!seller)return <p role="status">{busy?"Загружаем профиль…":"Профиль продавца недоступен."}</p>;
+  return <div className="vendor-page">
+    <div className="buybox"><OrderSeller p={seller} me={db.me} expanded/></div>
+    <h2>Объявления продавца <span>{items.length}</span></h2>
+    {items.length?cards(items.slice(0,limit)):<p>У продавца пока нет активных объявлений.</p>}
+    {items.length>limit&&<button className="secondary" onClick={()=>setLimit(n=>n+24)}>Показать ещё</button>}
+  </div>
 }
 export function ListingDescription({p,cats}){
   return <>
