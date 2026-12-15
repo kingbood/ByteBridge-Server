@@ -459,3 +459,11 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .itemhead .bb-pass-jump{display:none}
 .product-detail .rightcol{scroll-margin-top:155px}
 @media(max-width:760px){.site[data-screen=lot] .itemhead .bb-pass-jump{display:inline-flex;font-weight:750;min-height:38px}.site[data-screen=lot] .itemhead{flex-flow:row wrap;align-items:center}.itemhead h1{width:100%}}
+
+.buybox .product-reviews summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;list-style:none}
+.buybox .product-reviews summary::-webkit-details-marker{display:none}
+.buybox .product-reviews summary::after{content:"";width:6px;height:6px;border-right:1.6px solid;border-bottom:1.6px solid;transform:rotate(45deg);margin:0 3px 4px}
+.buybox .product-reviews[open] summary::after{transform:rotate(225deg);margin-bottom:-3px}
+.buybox .product-reviews .seller-stars{display:inline-flex;gap:2px;flex:none}
+.buybox .seller-stars>span{display:block;width:17px;height:17px;clip-path:polygon(50% 1%,65% 32%,100% 37%,75% 62%,81% 97%,50% 80%,19% 97%,25% 62%,0 37%,35% 32%);background:linear-gradient(to right,#ffbf00 var(--fill),#dce1e7 var(--fill))}
+.dark .buybox .seller-stars>span{background:linear-gradient(to right,#ffca28 var(--fill),#505050 var(--fill))}

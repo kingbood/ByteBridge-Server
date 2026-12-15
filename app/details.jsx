@@ -127,7 +127,12 @@ export function Detail({
             {!demo && <small>{p.profile ? `Успешных сделок · ${p.profile.sales} из ${p.profile.orders} · Споры ${p.profile.disputePercent}% · Подтверждённые подмены ${p.profile.swaps}` : "Завершённых сделок пока нет"}</small>}
           </div>
           <details className="product-reviews">
-            <summary>{demo ? "★ 4,5 · 2 отзыва · Демо" : p.profile?.rating ? `★ ${p.profile.rating.toFixed(1).replace(".",",")} · Отзывы (${p.profile.reviews.length})` : "Пока нет отзывов"}</summary>
+            <summary>
+              <span className="seller-stars" aria-hidden="true">
+                {[0,1,2,3,4].map(i=><span key={i} style={{"--fill":Math.min(100,Math.max(0,Math.round((demo?4.5:p.profile?.rating||0)*10)*10-i*100))+"%"}}/>)}
+              </span>
+              <span>{demo ? "4,5 · 2 отзыва · Демо" : p.profile?.rating ? `${p.profile.rating.toFixed(1).replace(".",",")} · Отзывы (${p.profile.reviews.length})` : "Пока нет отзывов"}</span>
+            </summary>
             {demo ? (
               <ul>
                 <li><span>5 из 5 · Демо</span><p>Быстро договорились, фото совпали с товаром.</p></li>
