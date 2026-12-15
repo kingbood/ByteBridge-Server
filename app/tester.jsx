@@ -35,7 +35,7 @@ export function LaunchButtons({p,busy,toast}){
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge.</div>}
-    <small>Windows 10/11 x64 · 1.0.0 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 1.0.1 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"20–30 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};

@@ -282,14 +282,76 @@ export function OrderSeller({p,me,go,expanded=false}){
         </section>
   );
 }
-export function SellerPage({screen,db,all,live,cards,busy}){
+export function SellerActions({seller,items,db,update,busy,go}){
+  const [selected,select]=React.useState("");
+  const dialog=React.useRef(null);
+  const id=seller.seller;
+  const followed=db.subscriptions?.some(s=>s.id===id);
+  const mine=id===db.me.id;
+  const options=items.concat(db.lots.filter(p=>p.seller===id&&p.state!=="published"&&db.orders.some(o=>o.buyer===db.me.id&&o.lot===p.id)));
+  const item=options.find(p=>p.id===selected)||options[0];
+  const messages=(db.questions||[]).filter(q=>q.mine&&q.lot===item?.id);
+  if(mine&&!db.localDemo)return null;
+  if(!db.me.id)return <button className="secondary" onClick={()=>go("profile")}>Войти для связи и подписки</button>;
+  return <div className="bb-social">
+    <button className="primary" onClick={()=>dialog.current.showModal()}>Написать</button>
+    <button className="secondary" aria-pressed={!!followed} disabled={busy} onClick={()=>update(followed?"unsubscribe":"subscribe",id)}>{followed?"Отписаться":"Подписаться"}</button>
+    {followed&&<button className="link" onClick={()=>go("subscriptions")}>Мои подписки →</button>}
+    <dialog ref={dialog} className="bb-compose" aria-labelledby="bb-compose-title">
+      <div className="stack">
+        <h2 id="bb-compose-title">Сообщение продавцу</h2>
+        {id==="demo"?<p>Это пример профиля. Написать можно продавцу из объявления пользователя.</p>:!item?<p>Нет доступных объявлений для переписки.</p>:<>
+          {mine&&<small>Тестовая переписка со своим профилем. Сообщения сохраняются в этом браузере.</small>}
+          <label>Объявление<select value={item.id} onChange={e=>select(e.target.value)}>{options.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          {messages.length>0&&<div className="bb-history">{messages.map(q=><div key={q.id}><p>{q.body}</p><small>{q.answer?"Продавец · "+q.answer:"Ожидает ответа"}</small></div>)}</div>}
+          <form className="stack" key={item.id} onSubmit={async e=>{
+            e.preventDefault();
+            const form=e.currentTarget;
+            const text=form.elements.message.value.trim();
+            if(text&&await update("question",item.id,{text}))form.reset();
+          }}>
+            <label>Ваше сообщение<textarea name="message" rows={3} maxLength={800} required/></label>
+            <button disabled={busy} className="primary">Отправить</button>
+          </form>
+        </>}
+        <button className="secondary" onClick={()=>dialog.current.close()}>Закрыть</button>
+      </div>
+    </dialog>
+  </div>
+}
+export function Following({db,live,go,cards,update,busy}){
+  const subs=db.subscriptions||[];
+  const byId=new Map(subs.map(s=>[s.id,s]));
+  const stamp=p=>p.publishedAt??p.created??0;
+  const lots=live.filter(p=>byId.has(p.seller)).sort((a,b)=>stamp(b)-stamp(a));
+  const recent=p=>p.seller!=="demo"&&stamp(p)>byId.get(p.seller).created;
+  const fresh=lots.filter(recent);
+  const refresh=()=>window.dispatchEvent(new Event("bb-refresh"));
+  React.useEffect(()=>{refresh();window.addEventListener("focus",refresh);return()=>window.removeEventListener("focus",refresh)},[]);
+  return <section className="bb-following">
+    <h1>Подписки</h1>
+    {!subs.length?<p>{busy?"Загружаем подписки…":"Здесь появятся новые объявления. Откройте профиль продавца и нажмите «Подписаться»."}</p>:<>
+      <div className="bb-subs">{subs.map(s=><div key={s.id}>
+        <button className="bb-subname" onClick={()=>go("vendor/"+encodeURIComponent(s.id))}>{s.name||"Частный продавец"}</button>
+        <button className="link" disabled={busy} onClick={()=>update("unsubscribe",s.id)}>Отписаться</button>
+      </div>)}</div>
+      <div className="bb-social"><h2>Новое с момента подписки · {fresh.length}</h2><button className="secondary" disabled={busy} onClick={refresh}>Обновить</button></div>
+      {fresh.length?cards(fresh):<p>После подписки новых объявлений пока нет.</p>}
+      {lots.length>fresh.length&&<><h2>Опубликовано ранее</h2>{cards(lots.filter(p=>!recent(p)))}</>}
+    </>}
+  </section>
+}
+
+export function SellerPage({screen,db,all,live,cards,busy,go,update}){
   const [limit,setLimit]=React.useState(24);
   const belongs=p=>"vendor/"+encodeURIComponent(p.seller)===screen;
   const items=live.filter(belongs);
-  const seller=items[0]||all.find(belongs);
+  const followed=db.subscriptions?.find(s=>belongs({seller:s.id}));
+  const seller=items[0]||all.find(belongs)||(followed&&{seller:followed.id,sellerName:followed.name});
   if(!seller)return <p role="status">{busy?"Загружаем профиль…":"Профиль продавца недоступен."}</p>;
   return <div className="vendor-page">
     <div className="buybox"><OrderSeller p={seller} me={db.me} expanded/></div>
+    <SellerActions {...{seller,items,db,update,busy,go}}/>
     <h2>Объявления продавца <span>{items.length}</span></h2>
     {items.length?cards(items.slice(0,limit)):<p>У продавца пока нет активных объявлений.</p>}
     {items.length>limit&&<button className="secondary" onClick={()=>setLimit(n=>n+24)}>Показать ещё</button>}

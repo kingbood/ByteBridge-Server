@@ -11,7 +11,7 @@ import { badges, outcomes } from "./moderation";
 import { Support, TestProfiles, DiagnosticFilters, ListingContact, Correspondence, Review, Stats } from "./trade";
 import { matchesDiagnostics, compareListings } from "./catalog";
 import { PublicPassport, ReportFacts, TestConnection } from "./hardware";
-import { SellerPage, OrderSeller, ListingDescription, Detail, Passport, Lookup, About } from "./details";
+import { Following, SellerPage, OrderSeller, ListingDescription, Detail, Passport, Lookup, About } from "./details";
 import { BrandHeader, brandOf } from "./brand";
 import Account from "./account";
 import { Promotions } from "./promotions";
@@ -794,11 +794,11 @@ export default function Shop({ initialId = "" }) {
               <button
                 className="crumb"
                 onClick={() =>
-                  screen.startsWith("orders/") ? go("orders") : screen.startsWith("vendor/") || screen === "lot" ? returnFromItem() : go("home")
+                  screen==="subscriptions"?go("profile"):screen.startsWith("orders/") ? go("orders") : screen.startsWith("vendor/") || screen === "lot" ? returnFromItem() : go("home")
                 }
               >
                 <ChevronLeft size={17} />
-                {screen.startsWith("orders/") ? "Мои заказы" : screen.startsWith("vendor/") || screen === "lot" ? "Назад" : "Главная"}
+                {screen==="subscriptions"?"Мой профиль":screen.startsWith("orders/") ? "Мои заказы" : screen.startsWith("vendor/") || screen === "lot" ? "Назад" : "Главная"}
               </button>
               {detail && (
                 <>
@@ -1319,7 +1319,8 @@ export default function Shop({ initialId = "" }) {
                 })}
                 <small>Комиссия 0%. Выплаты пока не подключены.</small>
               </section></>}
-            {screen.startsWith("vendor/")&&<SellerPage key={screen} {...{screen,db,all,live,cards,busy}}/>}
+            {screen==="subscriptions"&&<Following {...{db,live,go,cards,update,busy}}/>}
+            {screen.startsWith("vendor/")&&<SellerPage key={screen} {...{screen,db,all,live,cards,busy,go,update}}/>}
             {(screen==="orders"||screen.startsWith("orders/"))&&<BuyerOrders {...{screen,db,all,go,open,update,busy,toast,dark,catalog}}/>}
             {screen === "admin" && db.me.admin && (
               <Admin {...{db,busy,update,open,all,cats,statuses,money,badges,tab,setTab:H}} refresh={()=>window.dispatchEvent(new Event("bb-refresh"))}>

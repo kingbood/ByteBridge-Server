@@ -112,6 +112,25 @@ export async function handleRequest(req, env, user) {
         if (!session) return fail("Проверка недоступна для этой записи",403);
         break;
       }
+      case "subscribe":
+      case "unsubscribe": {
+        if (!key || key !== a.id) return fail("Проверьте профиль продавца");
+        if (a.type === "unsubscribe") {
+          await run("DELETE FROM subscriptions WHERE subscriber=? AND seller=?", id, key);
+          break;
+        }
+        // The local preview lets a single demo account play both sides of a sale.
+        const preview = env.BB_DEMO && id === "local-preview" && key === id;
+        const demoSeller = key === "demo" && (env.BB_DEMO || env.BB_SHOW_DEMO);
+        if (!preview && (key === id || (!demoSeller && !await one(
+          `SELECT m.id FROM members m JOIN lots l ON l.seller=m.id
+           WHERE m.id=? AND m.blocked=0 AND (l.state='published'
+             OR EXISTS (SELECT 1 FROM orders WHERE lot=l.id AND buyer=?)) LIMIT 1`, key, id))))
+          return fail("Подписка на этот профиль недоступна", 403);
+        await run("INSERT OR IGNORE INTO subscriptions(subscriber,seller,created) VALUES(?,?,?)",
+          id, key, now);
+        break;
+      }
       case "prefs": {
         const p = a.prefs || {};
         const build = validBuild(p.build);
@@ -374,6 +393,11 @@ export async function handleRequest(req, env, user) {
     FROM gpu_reports WHERE orderId IS NULL AND json_valid(payload) AND json_extract(payload,'$.identityLevel')='DEVICE'
     GROUP BY json_extract(payload,'$.deviceId') HAVING COUNT(*)>1`) : [];
   const popularity = Object.fromEntries((await all("SELECT lot,COUNT(*) AS n FROM orders GROUP BY lot")).map(x => [x.lot, x.n]));
+  const subscriptions = await all(`SELECT s.seller AS id, s.created,
+      CASE WHEN s.seller='demo' THEN 'Продавец ByteBridge' ELSE m.name END AS name
+    FROM subscriptions s LEFT JOIN members m ON m.id=s.seller
+    WHERE s.subscriber=? AND (m.blocked=0 OR (s.seller='demo' AND ?=1))
+    ORDER BY s.created DESC, s.seller`, id, +(!!env.BB_DEMO || !!env.BB_SHOW_DEMO));
   const questions = await all(`SELECT id,lot,body,answer,created,(buyer=?) AS mine FROM questions
     WHERE buyer=? OR lot IN (SELECT id FROM lots WHERE seller=?) ORDER BY created DESC`, id, id, id);
   const activity = admin ? await all("SELECT * FROM activity ORDER BY created DESC LIMIT 100") : [];
@@ -384,7 +408,7 @@ export async function handleRequest(req, env, user) {
     id,
   );
   const lots = await all(
-    "SELECT id,seller,data,state,created,"+(env.BB_PILOT?"bb_photo_url(id,photo) AS photo":"photo")+",(SELECT name FROM members WHERE id=lots.seller) AS sellerName,(SELECT MIN(checks.created) FROM checks WHERE checks.ref=lots.id AND checks.result='DEMO') AS checkedAt FROM lots WHERE (state='published' AND seller IN (SELECT id FROM members WHERE blocked=0)) OR seller=? OR ? OR id IN (SELECT lot FROM orders WHERE buyer=?) ORDER BY created DESC",
+    "SELECT id,seller,data,state,created,"+(env.BB_PILOT?"bb_photo_url(id,photo) AS photo":"photo")+",(SELECT name FROM members WHERE id=lots.seller) AS sellerName,(SELECT MIN(checks.created) FROM checks WHERE checks.ref=lots.id AND checks.result='DEMO') AS checkedAt,publishedAt FROM lots LEFT JOIN (SELECT ref, MIN(created) AS publishedAt FROM activity WHERE action='publish' GROUP BY ref) ON ref=lots.id WHERE (state='published' AND seller IN (SELECT id FROM members WHERE blocked=0)) OR seller=? OR ? OR id IN (SELECT lot FROM orders WHERE buyer=?) ORDER BY created DESC",
     id,
     +admin,
     id,
@@ -435,7 +459,7 @@ export async function handleRequest(req, env, user) {
           demo: !hasReport,
         };
       }),
-      questions, activity, popularity,
+      questions, subscriptions, activity, popularity,
       orders: orders.map(({comparisonData,saleRef,...o}) => {
         let buyerReport=null,invalidSignature=byOrder.has(o.id) && !byOrder.get(o.id);
         if(comparisonData){

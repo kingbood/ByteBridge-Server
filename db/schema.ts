@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, primaryKey } from "drizzle-orm/sqlite-core";
 export const members = sqliteTable("members", {
   id: text().primaryKey(),
   name: text().notNull(),
@@ -95,3 +95,8 @@ export const decisions = sqliteTable("decisions", {
   orderId: text().primaryKey(),
   kind: text().notNull(),
 });
+export const subscriptions = sqliteTable("subscriptions", {
+  subscriber: text().notNull(),
+  seller: text().notNull(),
+  created: integer().notNull(),
+}, (table) => [primaryKey({ columns: [table.subscriber, table.seller] })]);
