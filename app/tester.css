@@ -204,7 +204,7 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .bc-card .bc-full{color:inherit;background:transparent;margin:0;padding:0}
 .bc-card .bc-full>summary{cursor:pointer;display:list-item;padding:11px 0;font-weight:800;font-size:14px;color:inherit;text-align:center}
 .bc-card .bc-title{margin:18px 0 8px;font-size:17px;font-weight:800}
-@container(max-width:470px){
+@container(max-width:352px){
  .bc-head,.bc-pair{grid-template-columns:1fr 1fr 1fr;gap:4px}
  .bc-head .bc-label{display:none}
  .bc-pair .bc-label{grid-column:1/-1;text-align:center}

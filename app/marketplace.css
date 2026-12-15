@@ -530,3 +530,16 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
  .bb-order-check{grid-row:3}
  .bb-order-about{grid-row:4}
 }
+@media(min-width:761px){
+ .bb-order-page:has(.buybox>details):has(.bc-card):not(:has(.bc-full[open],.buybox>details[open])) {
+   grid-template-rows:auto min-content auto auto;
+   & .bb-order-product,& .bb-order-about{display:contents}
+   & .bb-gallery{grid-area:2/1}
+   & .buybox{grid-area:3/1;margin-bottom:0;align-self:end}
+   & .description{grid-area:4/1}
+   & .bb-order-check{grid-area:2/2/4/3;align-self:stretch}
+   & :is(.bb-buyer,.bb-compare){grid-template-rows:1fr}
+   & .bc-card{display:flex;flex-direction:column}
+   & .bc-card>.bc-pair{flex:1}
+ }
+}
