@@ -50,10 +50,12 @@ window.bbPages={
     }
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
     track(lot.id,data.job)
-    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=0.9.2","ByteBridge-"+data.ticket+".exe",onDownload)
+    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=0.10.0","ByteBridge-"+data.ticket+".exe",onDownload)
   }
 }
 function Login(){
+  const [policy,setPolicy]=useState({invite:true,registration:true})
+  useEffect(()=>{request('/registration').then(setPolicy).catch(()=>{})},[])
   const [signup,mode]=useState(false),[busy,lock]=useState(false),[error,message]=useState("")
   return <main className="bb-login">
     <article>
@@ -70,11 +72,11 @@ function Login(){
       }}>
         <label>Логин<input name="login" autoComplete="username" required pattern="[a-zA-Z0-9_]{3,30}" placeholder="Латиница, цифры и _"/></label>
         <label>Пароль<input name="password" type="password" autoComplete={signup?"new-password":"current-password"} required minLength={12} maxLength={160} placeholder="От 12 символов"/></label>
-        {signup&&<label>Одноразовое приглашение<input name="invite" type="password" autoComplete="off" required/></label>}
+        {signup&&<label>Одноразовое приглашение{policy.invite?"":" (по желанию)"}<input name="invite" type="password" autoComplete="off" required={policy.invite}/></label>}
         {error&&<p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{signup?"Зарегистрироваться":"Войти"}</button>
       </form>
-      <button className="link" onClick={()=>{mode(!signup);message("")}}>{signup?"У меня есть профиль":"Регистрация по приглашению"}</button>
+      <button className="link" disabled={!policy.registration} onClick={()=>{mode(!signup);message("")}}>{signup?"У меня есть профиль":!policy.registration?"Регистрация закрыта":policy.invite?"Регистрация по приглашению":"Зарегистрироваться"}</button>
     </article>
     <aside><img src="/gpu-hero.webp" alt=""/><p>01 &nbsp; / &nbsp; Сверка устройства с паспортом</p></aside>
   </main>

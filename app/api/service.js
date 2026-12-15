@@ -404,7 +404,7 @@ export async function handleRequest(req, env, user) {
       me: { id, name: me.name, admin, registeredAt: registeredAt || null, profile:sellers.get(id), badge:labels.get(id)||badges[0] },
       tickets, rules, versions, duplicates,
       prefs: preferences,
-      pilot:Boolean(env.BB_PILOT),hardwareEnabled: configured(env), session,
+      showDemo:!!env.BB_SHOW_DEMO,pilot:Boolean(env.BB_PILOT),hardwareEnabled: configured(env), session,
       testerUrl: configured(env) && /^https:\/\//.test(env.BB_TESTER_URL || "") ? env.BB_TESTER_URL : null,
       localDemo: Boolean(env.BB_DEMO),
       trash: admin ? lots.filter(r=>r.state.startsWith("trash:")).map(({data,...r})=>({...JSON.parse(data),...r,state:r.state.slice(6)})) : [],

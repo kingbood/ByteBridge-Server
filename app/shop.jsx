@@ -330,11 +330,12 @@ export default function Shop({ initialId = "" }) {
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
+    if(db.me.id)try{localStorage.setItem("bytebridge.guide.theme",dark?"dark":"light")}catch{}
+  }, [dark,db.me.id]);
   useEffect(() => {
     document.body.style.overflow = modal || mobile ? "hidden" : "";
   }, [modal, mobile]);
-  const all = [...db.lots, ...seeds],
+  const all = [...db.lots, ...(db.pilot&&!db.showDemo?[]:seeds)],
     live = all.filter((x) => x.state === "published" && !x.invalidSignature),
     nearby = live.filter((p) => !city || cityKey(p.city) === cityKey(city)),
     current = all.find((p) => p.id === focus),
@@ -434,7 +435,7 @@ export default function Shop({ initialId = "" }) {
   };
   const pairs = useMemo(() => {
     const list = cat ? [...(data[cat] || [])] : [];
-    for (const p of [...db.lots, ...seeds].filter(x => x.state === "published" && !x.invalidSignature))
+    for (const p of [...db.lots, ...(db.pilot&&!db.showDemo?[]:seeds)].filter(x => x.state === "published" && !x.invalidSignature))
       if (!cat || p.cat === cat) {
         let b =
           (data[p.cat] || []).find(([s]) =>

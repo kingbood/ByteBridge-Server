@@ -1,3 +1,4 @@
+import {Diagnostics} from "./operations"
 import {CalibrationConsent} from "./calibration/Consent"
 import { Support } from "./trade";
 import React, { useState, useSyncExternalStore } from "react";
@@ -93,6 +94,7 @@ export default function Account({ db, update, products, go, open, save, busy, pr
   const demoNotice = <p className="account-demo"><ShieldCheck size={15} /> Прототип сервиса. Финансы, брони, отзывы и бонусы демонстрационные. Настройки сохраняются в этом браузере.</p>;
   return <div className="account-page">
     {db.pilot&&!view&&<CalibrationConsent/>}
+    {db.pilot&&!view&&<Diagnostics/>}
     <div className="account-toolbar">
       {view ? <button className="link" onClick={() => navigate("")}><ArrowLeft size={17} />В кабинет</button> : <span className="account-eyebrow">ВАШ BYTEBRIDGE</span>}
       <div className="line"><button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button><button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>

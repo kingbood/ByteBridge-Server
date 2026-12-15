@@ -238,46 +238,20 @@ export function Lookup({ lots, open }) {
     </form>
   );
 }
-export function About({ open, catalog, sell }) {
-  return (
-    <div className="aboutpage">
-      <h1>О ByteBridge</h1>
-      <p>
-        ByteBridge помогает покупать и продавать б/у комплектующие для
-        компьютеров. Цифровой паспорт показывает, что проверяли, когда проходил
-        тест и какие параметры остались неизвестны.
-      </p>
-        <div className="stack">
-          <h2>Как купить</h2>
-          <p>
-            Выбери модель в каталоге, открой объявление и сравни характеристики
-            с паспортом. После получения открой заказ и запусти повторную
-            проверку. При несовпадении откроется спор, который рассмотрит
-            администратор.
-          </p>
-          <button className="link" onClick={() => catalog()}>
-            Перейти в каталог <ChevronRight />
-          </button>
-          <h2>Как продать</h2>
-          <p>
-            Добавь модель, фото, описание и цену. Запусти диагностику, проверь
-            паспорт и подтверди публикацию. Результаты измерений продавец не
-            редактирует.
-          </p>
-          {sell ? <button className="link" onClick={sell}>Создать объявление <ChevronRight /></button> : <p>Проверка и размещение товара доступны на компьютере с Windows.</p>}
-          <h2>Как читать паспорт</h2>
-          <p>
-            Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.
-            Нажмите на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался,
-            оценка не выставляется.
-          </p>
-          <a className="link" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">
-            Открыть интерактивную инструкцию <ChevronRight />
-          </a>
-          <button className="link" onClick={() => open("lookup")}>
-            Найти по ID <ChevronRight />
-          </button>
-        </div>
-    </div>
-  );
+export function About({open:l,catalog:D,sell:s}){
+ const el=(tag,props,...children)=>React.createElement(tag,props,...children)
+ const link=(text,onClick,href)=>el(href?'a':'button',{className:'bb-action',onClick,href,target:href?'_blank':undefined,rel:href?'noopener noreferrer':undefined},text,text.endsWith('↓')?'':' ↗')
+ const pages=[
+ ['О ByteBridge','ByteBridge помогает покупать и продавать б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
+ ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.','После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
+ ['Как продать','Добавь модель, фото, описание и цену. Запусти диагностику, проверь паспорт и подтверди публикацию.','Результаты измерений продавец не редактирует. Проверка и размещение товара доступны на компьютере с Windows.',s?link('Создать объявление',s):null],
+ ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=guide3'),link('Найти по ID',()=>l('lookup'))]
+ ]
+ return el('div',{},el('bb-story',{},
+ ...pages.map(([title,a,b,action,extra],i)=>el('section',{key:i,id:'bb'+(i+1),className:'bb-step'},
+ el('div',{className:'bb-art','aria-hidden':true},...(i?[6+i]:[0,1,2,3,4,5]).map(k=>el('bb-cloud',{key:k,'data-model':k}))),
+ el('div',{className:'bb-copy'},
+ el('div',{className:'bb-meta'},'0'+(i+1)+' / 04',i?null:el('button',{className:'bb-pause'},'Ⅱ  Пауза')),
+ el(i?'h2':'h1',{},i?el('img',{src:'./about/tag'+i+'.svg?v=courier2',alt:title}):title),
+ el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=0.10.0#model/jet2060s'):null))))))
 }

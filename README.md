@@ -1,5 +1,7 @@
 # ByteBridge Server
 
+[Установка и обновление пилота 0.10.0](pilot/README.md)
+
 [Калибровка и правила участия](docs/calibration.md)
 
 [ТЗ и результаты приёмки MVP 0.9.1](docs/acceptance-091.md)

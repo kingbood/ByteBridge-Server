@@ -1,3 +1,4 @@
+import {operations} from './operations.mjs'
 import {unpackPhotos} from "../app/photos.js"
 import {createServer} from 'node:http'
 import {promisify} from 'node:util'
@@ -38,6 +39,7 @@ function file(req,res,path){
 }
 export function application(store,origin,installer=process.env.BB_SETUP){
   const {db,authority,DB,clock}=store,url=new URL(origin)
+  const ops=operations(store,join(dirname(installer||join(root,'ByteBridge-Setup.exe')),'tester-release.json'))
   const local=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
   check(url.origin===origin&&(local||url.protocol==='https:'))
   // The standalone demo is a fixed offline document. Authorize its bundled
@@ -89,6 +91,8 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       check(req.headers.host===url.host,403)
       if(!post){
         check(['GET','HEAD'].includes(req.method),405)
+        if(/^\/about\/(story\.css|story\.js|cloud\.js|night\.js|tag[123]\.svg)$/.test(path))return file(req,res,join(root,'public',path))
+        if(path==='/registration')return send(200,await tx(()=>{const {invite,registration,maintenance}=ops.settings();return {invite,registration:registration&&!maintenance}}))
         if(path==='/health')return send(200,{ok:true})
         if(path==='/'||['/client.js','/client.css'].includes(path))return file(req,res,join(root,'pilot/dist',path==='/'?'index.html':path))
         if(path==='/public/manrope.ttf')return file(req,res,join(root,'public/manrope.ttf'))
@@ -126,7 +130,13 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       if(post&&native){
         rate('native'+ip,240)
         const data=await body(req,path==='/v1/reports'?2000000:path==='/v1/checkpoint'?70000:4096)
-        const result=await tx(()=>path==='/v1/claim'?authority.claim(data):authority.receive(data,path==='/v1/checkpoint'))
+        const result=await tx(()=>{
+          if(path!=='/v1/claim')return authority.receive(data,path==='/v1/checkpoint')
+          ops.claim(data)
+          const assignment=authority.claim(data)
+          ops.started(assignment.job,data)
+          return assignment
+        })
         return send(path==='/v1/reports'?201:200,result)
       }
       if(post&&(path==='/auth/register'||path==='/auth/login')){
@@ -144,7 +154,9 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         await tx(()=>{
           let id=row?.id
           if(reg){
-            const invite=read('DELETE FROM invites WHERE code=? AND expires>? RETURNING admin',hash(String(a.invite)),clock())
+            const policy=ops.settings()
+            check(policy.registration&&!policy.maintenance,403,'Регистрация временно закрыта')
+            const invite=!policy.invite&&!a.invite?{admin:0}:read('DELETE FROM invites WHERE code=? AND expires>? RETURNING admin',hash(String(a.invite)),clock())
             check(invite&&!row&&!read('SELECT id FROM accounts WHERE login=?',login),403,'Проверьте приглашение или выберите другой логин.')
             id=randomUUID()
             run('INSERT INTO accounts VALUES(?,?,?,?,?)',id,login,salt,pwd.toString('hex'),invite.admin)
@@ -165,6 +177,11 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         if(post&&path==='/auth/logout'){run('DELETE FROM sessions WHERE id=?',hash(sid));setSession('');return {ok:true}}
         if(!post&&path==='/auth/me')return {id:actor.id}
         rate('api'+actor.id,180)
+        ops.online.set(actor.id,clock())
+        if(post&&path==='/operations')return ops.api(actor,data)
+        const policy=ops.settings()
+        check(!policy.maintenance||actor.admin,503,'Идут технические работы. Повторите позже.')
+        if(post&&path==='/api'&&['create','publish'].includes(data.type))check(policy.publishing,403,'Публикация временно приостановлена')
         if(photoId){
           const item=read(`SELECT l.photo FROM lots l JOIN members m ON m.id=l.seller
             WHERE l.id=? AND (l.seller=? OR ? OR (l.state='published' AND m.blocked=0)
@@ -184,7 +201,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         }
         if(post&&path==='/jobs'){
           check(local||installer&&existsSync(installer),503,'Сборка тестера для этого домена не подключена.')
-          return authority.issue(actor.id,data)
+          const issued=authority.issue(actor.id,data);ops.issued(actor.id,issued.job);return issued
         }
         if(!post&&path.startsWith('/jobs/')){
           const j=read('SELECT received,expires FROM jobs WHERE id=? AND actor=?',path.slice(6),actor.id)
@@ -194,7 +211,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         check(path==='/api',404)
         const request=new Request(origin+'/api',post?{method:'POST',headers:{'content-type':'application/json',origin,
           'user-agent':req.headers['user-agent']||'','sec-ch-ua-mobile':req.headers['sec-ch-ua-mobile']||''},body:JSON.stringify(data)}:{})
-        return handleRequest(request,{DB,BB_PILOT:authority,BB_ADMIN_ID:actor.admin?actor.id:null},{userId:actor.id})
+        return handleRequest(request,{DB,BB_SHOW_DEMO:policy.demo,BB_PILOT:authority,BB_ADMIN_ID:actor.admin?actor.id:null},{userId:actor.id})
       })
       if(Buffer.isBuffer(result)){
         res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':result.length,'Cross-Origin-Resource-Policy':'same-origin'})

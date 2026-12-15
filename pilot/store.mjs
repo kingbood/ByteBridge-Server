@@ -66,6 +66,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     if(cmd==='invite')console.log(store.invite(arg==='admin'))
     else if(cmd==='backup'&&arg)await saveCopy(store,arg)
     else if(cmd==='verify'){
+      if(store.db.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('Повреждение базы')
       const rows=store.db.prepare('SELECT id FROM attestations').all()
       if(!rows.every(r=>store.authority.read(r.id)))throw Error('Повреждение отчётов')
       console.log('Подписи сверены',rows.length)
