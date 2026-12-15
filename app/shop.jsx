@@ -1,4 +1,5 @@
 "use client";
+import ListingCity from "./listing-city";
 import {PhotoEditor} from "./gallery";
 import Admin from "./admin";
 import Logo from "./logo";
@@ -1246,17 +1247,7 @@ export default function Shop({ initialId = "" }) {
                           }
                         />
                       </label>
-                      <label className="grow">
-                        Город
-                        <input
-                          required
-                          maxLength={60}
-                          value={draft.city || ""}
-                          onChange={(e) =>
-                            W({ ...draft, city: e.target.value })
-                          }
-                        />
-                      </label>
+                      <ListingCity value={draft.city || ""} onChange={(city) => W({ ...draft, city })} />
                     </div>
                     <ListingContact draft={draft} change={W} />
                     <label>

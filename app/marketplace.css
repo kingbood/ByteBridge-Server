@@ -467,3 +467,18 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .buybox .product-reviews .seller-stars{display:inline-flex;gap:2px;flex:none}
 .buybox .seller-stars>span{display:block;width:17px;height:17px;clip-path:polygon(50% 1%,65% 32%,100% 37%,75% 62%,81% 97%,50% 80%,19% 97%,25% 62%,0 37%,35% 32%);background:linear-gradient(to right,#ffbf00 var(--fill),#dce1e7 var(--fill))}
 .dark .buybox .seller-stars>span{background:linear-gradient(to right,#ffca28 var(--fill),#505050 var(--fill))}
+/* Listing city picker */
+.bb-city-control{position:relative;margin-top:9px}
+.bb-city-field .bb-city-control input{padding-right:40px;text-overflow:ellipsis}
+.bb-city-control .bb-city-toggle{position:absolute;inset:0 0 0 auto;display:grid;place-items:center;width:40px;height:100%;margin:0;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.bb-city-toggle[aria-expanded=true] svg{transform:rotate(180deg);color:var(--accent)}
+.bb-city-menu{position:absolute;z-index:25;top:calc(100% + 7px);right:0;width:max(100%,min(300px,78vw));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #071c3826;padding:5px;animation:bb-city-slide .15s ease-out}
+.bb-city-menu.above{top:auto;bottom:calc(100% + 7px);--bb-slide:5px}
+.bb-city-menu [role=listbox]{max-height:min(278px,38vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.bb-city-menu [role=option],.bb-city-menu [role=status]{padding:9px 12px;border-radius:9px;font-size:15px;line-height:1.35;font-weight:650;overflow-wrap:anywhere}
+.bb-city-menu [role=option]{cursor:pointer;min-height:42px}
+.bb-city-menu [role=option] small{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:1px}
+.bb-city-menu [role=option]:is(:hover,.highlight,[aria-selected=true]){background:var(--pale);color:var(--accent)}
+.bb-city-menu .highlight{outline:1px solid var(--accent);outline-offset:-1px}
+@keyframes bb-city-slide{from{opacity:0;transform:translateY(var(--bb-slide,-5px))}}
+@media(prefers-reduced-motion:reduce){.bb-city-menu{animation:none}}
