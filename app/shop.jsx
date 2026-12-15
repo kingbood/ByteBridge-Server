@@ -1,4 +1,5 @@
 "use client";
+import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
 import { canPost, observeLayout, publishing, desktopOnly } from "./publishing";
@@ -222,7 +223,7 @@ export default function Shop({ initialId = "" }) {
     [pick, U] = state(""),
     [query, querySet] = state(""),
     [mobile, V] = state(false),
-    [tab, H] = state("lots"),
+    [tab, H] = state("overview"),
     [draft, W] = state({ cat: "gpu" }),
     [note, N] = state(""),
     [decision, setDecision] = state("reviewed"),
@@ -419,7 +420,7 @@ export default function Shop({ initialId = "" }) {
         "check",
         "dispute",
         "resolve",
-        "hide",
+        "trash", "recover", "hide",
         "restore",
         "block",
         "answer", "question", "review", "support", "reply", "badge", "rules",
@@ -1427,28 +1428,8 @@ export default function Shop({ initialId = "" }) {
               </>
             )}
             {screen === "admin" && db.me.admin && (
-              <>
-                <h1>Администрирование</h1>
-                <br />
-                <div className="tabs flex">
-                  {Object.entries({
-                    lots: "Объявления",
-                    users: "Пользователи",
-                    tests: "Проверки",
-                    disputes: "Споры",
-                    profiles: "Профили GPU", support: "Поддержка", deals: "Заказы",
-                    analytics: "Аналитика", history: "История",
-                  }).map(([k, t]) => (
-                    <button
-                      key={k}
-                      onClick={() => H(k)}
-                      className={tab === k ? "on" : ""}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-                <br />
+              <Admin {...{db,busy,update,open,all,cats,statuses,money,badges,tab,setTab:H}} refresh={()=>window.dispatchEvent(new Event("bb-refresh"))}>
+                {db=>(
                 <section className="panel">
                   {tab === "support" && <Support db={db} busy={busy} update={update} admin />}
                   {tab === "profiles" && <TestProfiles db={db} busy={busy} update={update} />}
@@ -1461,53 +1442,6 @@ export default function Shop({ initialId = "" }) {
                       </article>;
                     })}</>}
                   {tab === "analytics" && <Stats db={db} all={all} />}
-                  {tab === "history" && <div className="admin-log"><h2>Последние действия</h2>{db.activity.map(a => <div key={a.id} className="entry"><b>{db.members.find(m => m.id === a.actor)?.name} · {a.action==="duplicate-unit-review"?"Повторный отпечаток в другом объявлении":a.action}</b><small>{new Date(a.created).toLocaleString("ru-RU")} · {a.ref}</small></div>)}</div>}
-                  {tab === "lots" &&
-                    (db.lots.length ? (
-                      db.lots.map((p) => (
-                        <div key={p.id} className="row entry flex">
-                          <button
-                            className="link"
-                            onClick={() => open("lot", p.id)}
-                          >
-                            {p.name}
-                          </button>
-                          {lotStatus(p)}
-                          {["published", "hidden"].includes(p.state) && (
-                            <button
-                              className="secondary"
-                              onClick={() =>
-                                update(
-                                  p.state === "published" ? "hide" : "restore",
-                                  p.id,
-                                )
-                              }
-                            >
-                              {p.state === "published" ? "Снять" : "Вернуть"}
-                            </button>
-                          )}
-                        </div>
-                      ))
-                    ) : (
-                      <Empty>Пользователи ещё не добавили товары</Empty>
-                    ))}
-                  {tab === "users" &&
-                    db.members.map((m) => (
-                      <div className="entry row flex moderator" key={m.id}>
-                        <b>{m.name}</b>
-                        <label>Статус продавца<select disabled={busy} value={m.badge} onChange={e=>update("badge",m.id,{badge:e.target.value})}>{badges.map(b => <option key={b}>{b}</option>)}</select></label>
-                        {m.role === "admin" ? (
-                          "Администратор"
-                        ) : (
-                          <button
-                            className="secondary"
-                            onClick={() => update("block", m.id)}
-                          >
-                            {m.blocked ? "Разблокировать" : "Заблокировать"}
-                          </button>
-                        )}
-                      </div>
-                    ))}
                   {tab === "tests" &&
                     (db.checks.length ? (
                       db.checks.map((t) => (
@@ -1572,7 +1506,9 @@ export default function Shop({ initialId = "" }) {
                       <Empty>Открытых споров нет</Empty>
                     ))}
                 </section>
-              </>
+                )}
+              </Admin>
+
             )}
           </>
         )}

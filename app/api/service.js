@@ -1,3 +1,4 @@
+import {archiveLot} from "./archive.js";
 import { assessCondition, gradeFor } from "../condition.js";
 import { mobileAgent, publishing, desktopOnly } from "../publishing.js";
 import { badges, outcomes } from "../moderation.js";
@@ -71,6 +72,12 @@ export async function handleRequest(req, env, user) {
     const count = await one("SELECT COUNT(*) AS n FROM activity WHERE actor=? AND created>?", id, now-60000);
     if (count.n >= 90) return fail("Слишком много действий, подожди минуту", 429);
     switch (a.type) {
+      case "trash":
+      case "recover": {
+        const error=await archiveLot(a,key,admin,run,fail);
+        if(error)return error;
+        break;
+      }
       case "support":
       case "reply": {
         const body = str(a.text,800);
@@ -396,7 +403,8 @@ export async function handleRequest(req, env, user) {
       pilot:Boolean(env.BB_PILOT),hardwareEnabled: configured(env), session,
       testerUrl: configured(env) && /^https:\/\//.test(env.BB_TESTER_URL || "") ? env.BB_TESTER_URL : null,
       localDemo: Boolean(env.BB_DEMO),
-      lots: lots.map(({ data, ...r }) => {
+      trash: admin ? lots.filter(r=>r.state.startsWith("trash:")).map(({data,...r})=>({...JSON.parse(data),...r,state:r.state.slice(6)})) : [],
+      lots: lots.filter(r=>!r.state.startsWith("trash:")).map(({ data, ...r }) => {
         const {reportId, ...listing} = JSON.parse(data);
         const signed = byLot.get(r.id);
         const report = signed && signed.id === reportId ? signed : null;

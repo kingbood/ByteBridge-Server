@@ -268,7 +268,9 @@ export function ledger(db,key,clock=Date.now){
     run('INSERT INTO attestations VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,j.id,j.lot,j.ord,j.actor,now,text,seal,evidence,hash(bytes),dedupe)
     run('UPDATE jobs SET received=? WHERE id=?',id,j.id)
     if(!j.ord){
-      const d=JSON.parse(get('SELECT data FROM lots WHERE id=?',j.lot).data)
+      const target=get("SELECT data FROM lots WHERE id=? AND state='draft'",j.lot)
+      check(target,409,'Черновик недоступен')
+      const d=JSON.parse(target.data)
       if(s.state==='completed'&&s.identified){
         const index=createHmac('sha256',pepper).update(j.kind+'|'+r.unitHash).digest('hex')
         if(get('SELECT 1 FROM issued_units WHERE token=? AND lot<>?',index,j.lot))audit(j.actor,'duplicate-unit-review',j.lot)

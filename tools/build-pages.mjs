@@ -202,7 +202,7 @@ const result = await build({
 });
 let css = (await readFile(join(root, "app/globals.css"), "utf8"))
   .replace("/manrope.ttf", embedded["/manrope.ttf"]) +
-  await readFile(join(root, "app/marketplace.css"), "utf8") + await readFile(join(root, "app/account.css"), "utf8") + await readFile(join(root, "app/dark-theme.css"), "utf8") + await readFile(join(root, "app/passport-type.css"), "utf8") + await readFile(join(root, "app/tester.css"), "utf8");
+  await readFile(join(root, "app/marketplace.css"), "utf8") + await readFile(join(root, "app/account.css"), "utf8") + await readFile(join(root, "app/dark-theme.css"), "utf8") + await readFile(join(root, "app/passport-type.css"), "utf8") + await readFile(join(root, "app/tester.css"), "utf8") + await readFile(join(root, "app/admin.css"), "utf8");
 const {buildGuide}=await import("./build-guide.mjs");
 await buildGuide(root,css,embedded);
 if(pilot){

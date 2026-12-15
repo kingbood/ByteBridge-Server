@@ -85,7 +85,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     if(action==="open"){
       a.href=`bytebridge://${mode}/${kind}/${id}/${job.key}`;
     }else{
-      a.href=new URL("ByteBridge-Setup.exe?v=0.8.5",location.href).href;
+      a.href=new URL("ByteBridge-Setup.exe?v=0.9.0",location.href).href;
       a.download=`ByteBridge-${mode}-${kind}-${id}-${job.key}.exe`;
     }
     a.rel="noreferrer";document.body.appendChild(a);a.click();a.remove();

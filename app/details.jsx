@@ -11,7 +11,6 @@ import {
   ShoppingCart,
   ChevronRight,
   MapPin,
-  Play,
 } from "lucide-react";
 import { passportId } from "./passport";
 import { PassportFace } from "./passport-face";
@@ -283,7 +282,6 @@ export function About({ open, catalog, sell }) {
         компьютеров. Цифровой паспорт показывает, что проверяли, когда проходил
         тест и какие параметры остались неизвестны.
       </p>
-      <div className="two">
         <div className="stack">
           <h2>Как купить</h2>
           <p>
@@ -315,34 +313,6 @@ export function About({ open, catalog, sell }) {
             Найти по ID <ChevronRight />
           </button>
         </div>
-        <div className="stack">
-          <a className="film" href="./ByteBridge-3D.html?v=0.8.0#intro" target="_blank" rel="noopener noreferrer">
-            <img src="/hero.webp" alt="" />
-            <span>
-              <Play size={18} />
-              Как это работает
-            </span>
-          </a>
-          <h2>Пробная версия</h2>
-          <p>
-            Сейчас можно пройти весь сценарий на примерах. Диагностика,
-            паспорта, цены и заказы демонстрационные. Реальные измерения,
-            платежи и доставка пока не подключены.
-          </p>
-          <h2>Откуда данные</h2>
-          <p>
-            Справочник основан на{" "}
-            <a href="https://github.com/docyx/pc-part-dataset" target="_blank">
-              PC Part Dataset
-            </a>{" "}
-            и дополнениях 2026 года.{" "}
-            <a href="/data/parts-license.txt">Лицензия MIT</a>. Часть моделей
-            доступна в конфигураторе. Ссылки на замеры ComputerBase открываются
-            по нажатию на игру. Знаки брендов —{" "}
-            <a href="https://simpleicons.org">Simple Icons</a>.
-          </p>
-        </div>
-      </div>
     </div>
   );
 }

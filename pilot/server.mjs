@@ -42,11 +42,14 @@ export function application(store,origin,installer=process.env.BB_SETUP){
   // The standalone demo is a fixed offline document. Authorize its bundled
   // script by hash only on this route, leaving the marketplace CSP intact.
   const demoPath=join(root,'ByteBridge-3D.html')
-  const demoScript=existsSync(demoPath)&&readFileSync(demoPath,'utf8').match(/<script>([\s\S]*?)<\/script>/)?.[1]
-  const demoHash=demoScript&&createHash('sha256').update(demoScript.replace(/\r\n?/g,'\n')).digest('base64')
+  function scriptHashes(file){
+    if(!existsSync(file))return ''
+    return Array.from(readFileSync(file,'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g),
+      m=>"'sha256-"+createHash('sha256').update(m[1].replace(/\r\n?/g,'\n')).digest('base64')+"'").join(' ')
+  }
+  const demoHash=scriptHashes(demoPath)
   const guide=join(root,'method.html')
-  const guideScript=existsSync(guide)&&readFileSync(guide,'utf8').match(/<script>([\s\S]*?)<\/script>/)?.[1]
-  const guideHash=guideScript&&createHash('sha256').update(guideScript.replace(/\r\n?/g,'\n')).digest('base64')
+  const guideHash=scriptHashes(guide)
   const cookie=local?'bb':'__Host-bb'
   const read=(sql,...args)=>db.prepare(sql).get(...args)
   const run=(sql,...args)=>db.prepare(sql).run(...args)
@@ -89,7 +92,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         if(path==='/'||['/client.js','/client.css'].includes(path))return file(req,res,join(root,'pilot/dist',path==='/'?'index.html':path))
         if(path==='/public/manrope.ttf')return file(req,res,join(root,'public/manrope.ttf'))
         if(path==='/method.html'){
-          if(guideHash)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src 'sha256-${guideHash}'`)
+          if(guideHash)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src ${guideHash}`)
           return file(req,res,guide)
         }
         if(path==='/ByteBridge-Setup.exe'){
@@ -98,7 +101,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         }
         if(path==='/ByteBridge-3D.html'){
           check(demoHash,404)
-          res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src 'sha256-${demoHash}'`)
+          res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src ${demoHash}`)
           return file(req,res,demoPath)
         }
         if(/^\/[a-zA-Z0-9_/-]+\.(ttf|webp|svg|txt|mp4|json)$/.test(path))return file(req,res,join(root,'public',path))

@@ -1,3 +1,4 @@
+import "./admin.css";
 import "./globals.css";
 import "./marketplace.css";
 import "./account.css";
