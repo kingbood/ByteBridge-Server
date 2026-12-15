@@ -75,6 +75,15 @@ function validate(r,j,now){
     near('idleC',r.samples[0].temp)
     near('meanC',active.reduce((a,s)=>a+s.temp,0)/active.length)
     near('marginC',p.stopC-peaks.temp)
+    if(k==='gpu'){
+      const render=active.filter(s=>s.phase==='render')
+      check(render.length>0&&render[0].sec<=j.seconds*.3+3.25&&render.at(-1).sec>=j.seconds*.8-3.25)
+      if(p.dxMode===3)check(r.samples.every(s=>s.hotspot>=5&&s.memoryC>=5))
+      const loads=render.map(s=>s.load).filter(Number.isFinite)
+      check(loads.every(n=>n>=0&&n<=100)&&(p.dxMode===1||loads.length===render.length))
+      if(loads.length)near('dxLoad',loads.reduce((a,b)=>a+b,0)/loads.length)
+      else check(p.dxLoad==null)
+    }
     const stress=active.filter(s=>s.phase==='stress')
     for(const [key,field] of [['stressLoad','load'],['stressMhz','mhz'],['stressWatts','watts']]){
       const numbers=stress.map(s=>s[field]).filter(Number.isFinite)
@@ -101,9 +110,9 @@ function validate(r,j,now){
     for(const s of r.samples.slice(1)){
       if(k==='ram')check(phases.includes(s.phase))
       else if(s.sec>0){
-        const edges=k==='gpu'?[180,450,675,765].map(t=>t*j.seconds/900):[30,720]
+        const edges=k==='gpu'?[.1,.3,.8,.9].map(t=>t*j.seconds):[30,720]
         const i=edges.filter(edge=>s.sec>=edge).length
-        check(s.phase===phases[i]||edges.some((b,j)=>Math.abs(s.sec-b)<.002&&[phases[j],phases[j+1]].includes(s.phase)))
+        check(s.phase===phases[i]||(k==="gpu"&&s.phase==="render"&&s.sec>=edges[2]&&s.sec<=edges[2]+3)||edges.some((b,j)=>Math.abs(s.sec-b)<.002&&[phases[j],phases[j+1]].includes(s.phase)))
       }
     }
   }
@@ -201,7 +210,7 @@ export function ledger(db,key,clock=Date.now){
     check(!active||replace===active.id,423,'Тестер уже получил задание. При повторном запуске результат текущей проверки не сохранится.')
     run('UPDATE jobs SET ticket=NULL,expires=0 WHERE actor=? AND lot=? AND ord IS ? AND received IS NULL',actor,lot,ord)
     run('INSERT INTO jobs(id,actor,lot,ord,sale,kind,seconds,ticket,issued,expires) VALUES(?,?,?,?,?,?,?,?,?,?)',
-      job,actor,lot,ord,sale,kind,profiles[kind],hash(ticket),now,now+900000)
+      job,actor,lot,ord,sale,kind,kind==="gpu"?1200:profiles[kind],hash(ticket),now,now+900000)
     cal.issue(actor,job,ord)
     audit(actor,'tester-'+purpose,ref)
     return {ticket,job,kind,expires:now+900000}
@@ -247,9 +256,9 @@ export function ledger(db,key,clock=Date.now){
     check(m.challenge===j.challenge,409)
     const r=m.report
     if(j.kind==='gpu'){
-      check(gpuDurations.includes(r?.plan?.seconds)&&!r.plan.dxProbe)
+      check([1200,1800].includes(r?.plan?.seconds)&&!r.plan.dxProbe&&[1,2,3].includes(r.plan.gpuMode))
       j.seconds=r.plan.seconds
-      if(r.state==='completed')check(r.results?.dxWidth===(r.plan.renderWidth??640))
+      if(r.state==='completed')check(r.results?.dxWidth===(r.plan.renderWidth??640)&&r.results?.dxMode===r.plan.gpuMode)
     }
     validate(r,j,now)
     const ticks=db.prepare('SELECT seq,stamp,digest,count FROM ticks WHERE job=? ORDER BY seq').all(j.id)

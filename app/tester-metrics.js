@@ -8,6 +8,7 @@ const result={
   warmVramSec:"Повторная проверка VRAM, с",benchSec:"Измерение скорости, с",rampSec:"Плавный старт, с",
   fillSec:"Запись в ОЗУ, с",verifySec:"Сверка ОЗУ, с",
   vramPatterns:"Шаблоны VRAM",vramSegments:"Сегменты VRAM по 16 МиБ",vramHostWords:"Слова VRAM, сверенные на CPU",
+  dxMode:"Режим DirectX (1–3)",dxCooling:"Снижение нагрузки активно",dxCoolingSamples:"Замеры при снижении нагрузки",dxMaxIterations:"Максимум итераций шейдера",
   dxLoad:"Средняя загрузка GPU на этапе DirectX, %",dxFrames:"Сверено пар кадров",dxPixels:"Проверено позиций пикселей",dxErrors:"Ошибки рендеринга",
   dxFps:"Пар кадров в секунду со сверкой",dxActiveSec:"Рендеринг и сверка, с",dxWidth:"Ширина кадра, пикс.",dxHeight:"Высота кадра, пикс.",
   dxHresult:"Код DirectX · HRESULT",

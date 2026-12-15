@@ -7,7 +7,7 @@ function measure(s,build,write){
  const {kind,values:v,peaks:p,facts:f}=s
  const model=identity(s)[1]||'Модель неизвестна'
  const driver=f['OpenCL · драйвер']
- const extras={gpu:[driver,v.dxWidth,v.dxHeight,v.vramBufferMiB],cpu:[v.workers,f['Сокет']],ram:[f['ОЗУ, МиБ'],v.bufferMiB,...Object.keys(f).filter(k=>/^Модуль \d+|^Настроено /.test(k)).sort().map(k=>f[k])],ssd:[write,v.sampleMiB],hdd:[v.sampleMiB],mb:[]}
+ const extras={gpu:[driver,v.dxWidth,v.dxHeight,v.vramBufferMiB,...(v.dxMode?["DirectX "+v.dxMode]:[])],cpu:[v.workers,f['Сокет']],ram:[f['ОЗУ, МиБ'],v.bufferMiB,...Object.keys(f).filter(k=>/^Модуль \d+|^Настроено /.test(k)).sort().map(k=>f[k])],ssd:[write,v.sampleMiB],hdd:[v.sampleMiB],mb:[]}
  const parts=[...identity(s).slice(2),...extras[kind]]
  const key=idOf([kind,model,parts,s.version,s.seconds,build])
  const profile=[s.version,s.seconds+' с',...parts.filter(x=>x!==''&&x!=null)].join(' · ')

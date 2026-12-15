@@ -112,7 +112,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   await req('/api',{type:'publish',id:first},seller,403,{origin:'https://example.invalid'})
   const expired=await job(seller,first)
   time+=901000
-  async function report(user,ref,unit,temp,{fail=false,incomplete=false,stale=false,seconds=900,width=640}={}){
+  async function report(user,ref,unit,temp,{fail=false,incomplete=false,stale=false,seconds=1200,width=640}={}){
     const p=user===seller?'sale':'recheck'
     const params={ref,purpose:p}
     const {active}=await req('/jobs/active',params,user)
@@ -139,7 +139,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     let nonce=a.challenge,seq=0,offset=0
     for(let i=0;i<=seconds;i++){
       if(i)time+=1000
-      samples.push({sec:i,temp:temp+(i%7),phase:i===0?'idle':i<seconds*.2?'vram':i<seconds*.5?'stress':i<seconds*.75?'render':i<seconds*.85?'warmVram':'bench'})
+      samples.push({sec:i,temp:temp+(i%7),...(i>=seconds*.3&&i<seconds*.8?{load:76}:{}),phase:i===0?'idle':i<seconds*.1?'vram':i<seconds*.3?'stress':i<seconds*.8?'render':i<seconds*.9?'warmVram':'bench'})
       if(!incomplete&&i%15===0){
         const body=envelope({seq,nonce,samples:samples.slice(offset)})
         const route='/v1/checkpoint'
@@ -148,15 +148,15 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
         seq++;offset=samples.length
       }
     }
-    const r={version:'0.8.0',started,finished:new Date(time).toISOString(),plan:{kind:'gpu',seconds,renderWidth:width,write:false},passes:457,
+    const r={version:'0.8.0',started,finished:new Date(time).toISOString(),plan:{kind:'gpu',seconds,gpuMode:2,renderWidth:width,write:false},passes:457,
       condition:{grade:'A',score:100},state:'completed',elapsed:seconds,reason:'Test',vendor,model,errors:0,missing:[],samples,unitHash:unit,configuration:hash('cfg'),snapshot:hash('snap'),
-      facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,vramSec:seconds*.2,stressSec:seconds*.3,renderSec:seconds*.25,warmVramSec:seconds*.1,benchSec:seconds*.15,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
+      facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:76,vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
         ...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
     const packet=report=>envelope({report,seq,last:nonce,challenge:a.challenge})
     if(fail){
       await post({...packet(r),signature:Buffer.alloc(64).toString('base64')},403)
       await post(packet({...r,errors:1}),400)
-      for(const field of [{vramPatterns:11},{vramHostWords:512},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:226},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{idleC:3},{meanC:1},{marginC:19},{rateChangePct:10},{vramWarmRounds:7},{integerErrors:1},{minute8:1},{tempSamples:700},{vramErrors:1}])await post(packet({...r,results:{...r.results,...field}}),400)
+      for(const field of [{dxMode:1},{dxMode:0},{dxLoad:91},{renderSec:599},{vramPatterns:11},{vramHostWords:512},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:601},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{idleC:3},{meanC:1},{marginC:19},{rateChangePct:10},{vramWarmRounds:7},{integerErrors:1},{minute8:1},{tempSamples:700},{vramErrors:1}])await post(packet({...r,results:{...r.results,...field}}),400)
       await post(packet({...r,version:'0.7.0'}),400)
       await post(packet({...r,plan:{...r.plan,extended:true}}),400)
       await post(packet({...r,samples:samples.map(s=>s.phase==='render'?{...s,phase:'stress'}:s)}),400)
@@ -196,7 +196,9 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   const rating=JSON.parse(packet.payload).summary.condition
   assert.deepEqual([rating.version,rating.score,rating.grade,rating.stars],['BB-1',79,'C',3])
   assert.equal((await api(buyer)).lots[0].grade,rating.grade)
-  assert.equal(JSON.parse(packet.payload).ticks,61)
+  assert.equal(JSON.parse(packet.payload).ticks,81)
+  assert.equal(JSON.parse(packet.payload).summary.values.dxMode,2)
+  assert.equal(JSON.parse(packet.payload).summary.values.dxLoad,76)
   await action(seller,'edit',first,{hardwareCheck:{model:'other'},price:11111})
   assert.equal((await api(buyer)).lots[0].hardwareCheck.model,model)
   assert(!(await api(buyer)).me.admin)

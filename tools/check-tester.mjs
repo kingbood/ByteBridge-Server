@@ -27,7 +27,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.5");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=0.11.6");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -35,14 +35,14 @@ const issue=cat=>{
   return {id,short:fields[3],key:fields[4],cat};
 };
 async function fixture(task,state="completed",values={},duration){
-  const {cat,key,short}=task,seconds={gpu:duration??900,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
+  const {cat,key,short}=task,seconds={gpu:duration??1200,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
   const defaultValues={stopC:cat==="hdd"?48:cat==="ssd"?60:70,activeSec:462,tempSamples:905,
-    ...Object.fromEntries(Array.from({length:15},(_,i)=>["minute"+(i+1),42])),
-    ...({gpu:{integerRuns:3,integerErrors:0,vramErrors:0,computeErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:138240000,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,vramBufferMiB:64,gpuPreflightErrors:0,checkedGflops:312},
+    ...Object.fromEntries(Array.from({length:cat==="gpu"?20:15},(_,i)=>["minute"+(i+1),42])),
+    ...({gpu:{integerRuns:3,integerErrors:0,vramErrors:0,computeErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:138240000,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:1,vramSec:120,stressSec:240,renderSec:600,warmVramSec:120,benchSec:120,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,vramBufferMiB:64,gpuPreflightErrors:0,checkedGflops:312},
       cpu:{shaErrors:0,cpuFloatErrors:0,cpuIntegerChecks:256,cpuIntegerErrors:0,cpuFloatChecks:256,rampSec:30,stressSec:690,benchSec:180,sha256MiBs:123},ram:{fillSec:400,verifySec:400,ramPatterns:12,ramVerifiedMiB:1024,ramErrors:0,bufferMiB:64},ssd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:128,sampleReadMiBs:612},
       hdd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:256,sampleReadMiBs:120,pending:0,reallocated:0},mb:{pnpGroupErrors:0}})[cat]};
   const r={v:2,signed:true,identified:true,condition:{grade:"A"},grade:"A",stars:5,score:100,version:"0.8.0",kind:cat,seconds,model:"Test only",state,finished:Date.now(),reason:"Fixture",
-    elapsed:seconds,passes:16,errors:state==="fault"?1:0,values:{...defaultValues,...values},peaks:{temp:42},facts:{SMART:"Good",BIOS:"2.0","Опрошено устройств PnP":"16"},absent:[],missingCount:0};
+    elapsed:seconds,passes:16,errors:state==="fault"?1:0,values:{...defaultValues,...values},peaks:{temp:42,...(values.dxMode===3&&values.dxLoad===93?{hotspot:52,memoryC:49}:{})},facts:{SMART:"Good",BIOS:"2.0","Опрошено устройств PnP":"16"},absent:[],missingCount:0};
   const aes=await crypto.subtle.importKey("raw",Buffer.from(key,"hex"),"AES-GCM",false,["encrypt"]);
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Buffer.from("bb1/"+short+"/"+cat)},aes,gzipSync(Buffer.from(JSON.stringify(r))));
@@ -67,19 +67,19 @@ for(const cat of ["ssd","hdd","mb","cpu","ram"]) {
   assert.equal(await page.accept(await fixture(x)),x.id);
   assert.equal(rows.get(x.id).state,"ready");
 }
-for(const seconds of [900,1200,1800]){
+for(const dxMode of [1,2,3])for(const seconds of [1200,1800]){
   for(const w of [640,960,1280,1600,1920,2560,3840]){
     const x=issue("gpu"),h=w*9/16;
-    const values={dxWidth:w,dxHeight:h,dxFrames:600,dxPixels:600*w*h,
-      vramSec:seconds*.2,stressSec:seconds*.3,renderSec:seconds*.25,warmVramSec:seconds*.1,benchSec:seconds*.15,
+    const values={dxMode,dxLoad:[0,50,78,93][dxMode],dxWidth:w,dxHeight:h,dxFrames:600,dxPixels:600*w*h,
+      vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,
       tempSamples:seconds,...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>["minute"+(i+1),42]))};
     await page.accept(await fixture(x,"completed",values,seconds));
     const report=JSON.parse(rows.get(x.id).data).hardwareCheck;
-    assert.equal(report.seconds,seconds);assert.equal(report.values.dxWidth,w);assert.equal(report.values.dxHeight,h);
+    assert.equal(report.seconds,seconds);assert.equal(report.values.dxWidth,w);assert.equal(report.values.dxHeight,h);assert.equal(report.values.dxMode,dxMode);
     assert.equal(rows.get(x.id).state,"ready");
   }
 }
-for(const seconds of [120,600,901,2100])await assert.rejects(page.accept(await fixture(issue("gpu"),"completed",{},seconds)));
+for(const seconds of [120,600,900,901,2100])await assert.rejects(page.accept(await fixture(issue("gpu"),"completed",{},seconds)));
 const bad=issue("gpu");
 await page.accept(await fixture(bad,"fault"));
 assert.equal(rows.get(bad.id).state,"draft");
@@ -90,11 +90,11 @@ const expired=issue("cpu");
 const entry="bytebridge.job.v1."+expired.short;
 values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-3*3600*1000}));
 await assert.rejects(page.accept(await fixture(expired)));
-assert.equal(writes,8+21);
+assert.equal(writes,8+42);
 assert(!page.supported("psu"));
 console.log("Passed Pages download, deep link, six profiles, wrong draft, expiry, replay, incomplete and faulty results.");
 
-for(const invalid of [{wheaEvents:1},{displayResets:1},{vramPatterns:11},{vramHostWords:512},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:226},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{vramWarmRounds:0},{vramInitialRounds:7},{vramErrors:1},{integerErrors:1},{tempSamples:30},{stopC:41},{thermalFlags:1}]){
+for(const invalid of [{dxMode:4},{dxMode:2},{dxMode:3,dxLoad:92},{dxLoad:101},{renderSec:599},{dxMode:undefined},{wheaEvents:1},{displayResets:1},{vramPatterns:11},{vramHostWords:512},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:601},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{vramWarmRounds:0},{vramInitialRounds:7},{vramErrors:1},{integerErrors:1},{tempSamples:30},{stopC:41},{thermalFlags:1}]){
   const task=issue("gpu");
   await assert.rejects(page.accept(await fixture(task,"completed",invalid)));
   assert.equal(rows.get(task.id).state,"draft");

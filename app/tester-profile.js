@@ -21,7 +21,10 @@ function extendedCycle(r){
     return p.readErrors===0&&p.readMaxMs>=0&&integer(p.slowReads)&&p.readCoveragePct>=0&&p.readCoveragePct<=100;
   }
   const limits={gpu:{vramSec:180,stressSec:270,renderSec:225,warmVramSec:90,benchSec:135},cpu:{rampSec:30,stressSec:690,benchSec:180},ram:{fillSec:900,verifySec:900}}[k];
-  if(k==="gpu")for(const key of Object.keys(limits))limits[key]*=r.seconds/900;
+  if(k==="gpu"){
+    if(p.dxMode!==undefined)Object.assign(limits,{vramSec:r.seconds*.1,stressSec:r.seconds*.2,renderSec:r.seconds*.5,warmVramSec:r.seconds*.1,benchSec:r.seconds*.1});
+    else for(const key of Object.keys(limits))limits[key]*=r.seconds/900;
+  }
   if(Object.entries(limits).some(([name,max])=>!(p[name]>0&&p[name]<=max+3)))return false;
   const total=Object.keys(limits).reduce((sum,name)=>sum+p[name],0);
   if(total>r.elapsed+.1)return false;
@@ -31,6 +34,9 @@ function extendedCycle(r){
   return p.vramPatterns===12&&p.vramInitialRounds>=12&&p.vramWarmRounds>=12&&p.vramSegments===p.vramBufferMiB/16&&
     integer(p.vramHostWords,p.vramRounds*perRound)&&p.vramHostWords%256===0&&p.vramHostWords<(p.vramRounds+2)*perRound&&
     integer(p.dxFrames,60)&&gpuWidths.includes(p.dxWidth)&&p.dxHeight===p.dxWidth*9/16&&p.dxPixels===p.dxFrames*p.dxWidth*p.dxHeight&&
+    (p.dxMode===undefined||[1,2,3].includes(p.dxMode)&&[1200,1800].includes(r.seconds)&&p.renderSec>=r.seconds/2)&&
+    (p.dxLoad===undefined||Number.isFinite(p.dxLoad)&&p.dxLoad>=0&&p.dxLoad<=100)&&
+    (!(p.dxMode>1)||Number.isFinite(p.dxLoad))&&(p.dxMode!==3||r.peaks.hotspot>=5&&r.peaks.memoryC>=5)&&
     p.dxErrors===0&&p.dxHresult==null&&p.dxFps>0&&p.dxActiveSec>0&&p.dxActiveSec<=p.renderSec+.01;
 }
 export function validCycle(r){

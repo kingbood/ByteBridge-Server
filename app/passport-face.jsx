@@ -16,6 +16,7 @@ function summaryRows(r,data){
   const num=n=>Number.isFinite(n)?n.toLocaleString("ru-RU"):"Нет данных";
   switch(r.kind){
     case "gpu": return [...rows,["Цикл GPU",duration(r.seconds||r.elapsed)],
+      ...(r.values.dxMode?[["Режим 3D",["","Щадящий","Стандартный","Интенсивный"][r.values.dxMode],"render"],["Загрузка 3D · средняя",Number.isFinite(r.values.dxLoad)?r.values.dxLoad.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %":"Нет данных","render"]]:[]),
       ["Разрешение 3D",r.values.dxWidth&&r.values.dxHeight?r.values.dxWidth+" × "+r.values.dxHeight:"Нет данных","render"],
       ["Время DirectX 11",r.values.renderSec?duration(r.values.renderSec):"Нет данных","render"],
       field("Видеопамять"),field("Тип памяти"),field("Пик температуры","Температура GPU"),field("Ошибки VRAM","Ошибки памяти"),
@@ -74,7 +75,7 @@ function Readings({fields,r,detail,example,ok}){
         <button type="button" className="pp-field" style={{order:2*i}} {...control(i)} aria-label={name+" · "+value}>
           <span>{name}</span><b>{value}</b><ChevronDown aria-hidden="true" size={14}/>
         </button>
-        {panel(i,topic||topics[r.kind][i],name)}
+        {panel(i,topic||topics[r.kind][r.kind==="gpu"&&i>1?i-(r.values.dxMode?4:2):i],name)}
       </React.Fragment>)}
     </div>
     <small className="passport-disclosure" role="status">
