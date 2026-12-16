@@ -131,7 +131,7 @@ async function start() {
     note.className="bb-result-banner";
     note.setAttribute("role","status");
     try{
-      const id=await bridge.accept(callback);
+      const id=await bridge.openResult(callback);
       history.replaceState(null,"",location.pathname+location.search+(id.startsWith("orders/")?"#"+id:"#product/"+id));
       note.textContent=id.startsWith("orders/")?"Сверка с паспортом сохранена в заказе.":"Результаты проверки прикреплены к объявлению № "+id.slice(0,8)+".";
       setTimeout(()=>note.remove(),12000);

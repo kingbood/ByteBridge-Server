@@ -89,7 +89,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.4.0",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.4.1",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -152,7 +152,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       return row.id;
     });
   }
-  return {start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
+  return {openResult:hash=>bbOpenResult(hash,accept),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
 }
 function validate(r,job){
   const object=x=>x && typeof x==="object"&&!Array.isArray(x);
@@ -171,4 +171,64 @@ function validate(r,job){
     if(r.kind==="gpu"&&Object.hasOwn(r.values,"gpuPreflightErrors"))ensure(r.values.gpuPreflightErrors===0);
     if(["gpu","cpu","ram"].includes(r.kind))ensure(r.elapsed>=r.seconds-1&&Number.isFinite(r.peaks.temp));
   }
+}
+
+function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
+  return async function importLocal(id,file){
+    const fail=message=>{throw Error(message)};
+    if(!file.size||file.size>32*1024*1024)fail("Выберите JSON тестера размером до 32 МБ.");
+    let x;
+    try{x=JSON.parse(await file.text())}catch{fail("Не удалось прочитать JSON. Выберите сохранённый отчёт ByteBridge.")}
+    const p=x?.plan,finished=Date.parse(x?.finished),started=Date.parse(x?.started);
+    if(!p||x.version!=="0.8.0"||p.scenario||p.dxProbe||p.combined||p.localSensors||p.cpuProfile||p.cpuThreads||p.write||x.buyer||
+      x.state!=="completed"||x.errors!==0||["critical","review"].includes(x.severity)||!Number.isFinite(started)||!(finished>=started)||
+      !Array.isArray(x.samples)||!Array.isArray(x.missing)||!x.results||typeof x.results!=="object"||Array.isArray(x.results))
+      fail("Нужен завершённый стандартный отчёт ByteBridge без ошибок. Сценарии и неполные тесты не подходят.");
+    const peaks={},facts={},values={};
+    for(const sample of x.samples){
+      for(const field of ["temp","hotspot","memoryC","load","mhz","memoryMhz","watts","rpm","rate"]){
+        if(field==="rate"&&sample?.phase==="render")continue;
+        const v=sample?.[field];
+        if(Number.isFinite(v))peaks[field]=Math.max(peaks[field]??-Infinity,v);
+      }
+    }
+    for(const [k,v] of Object.entries(x.results)){
+      if(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/.test(k)&&!["constructor","prototype","readWorstOffset","ramFaultOffset","ramFaultBits","ramFaultPattern","cpuFaultWorker","cpuFaultElement"].includes(k)&&Number.isFinite(v))values[k]=v;
+    }
+    for(const k of ["PCI ID","VRAM, МиБ","Тип видеопамяти","VBIOS","Ядра","Потоки","Сокет","Модулей","ОЗУ, МиБ","Ёмкость, байт","Интерфейс","SMART","BIOS","Опрошено устройств PnP","Производитель","Шина памяти, бит","Термозащита GPU","Установлено модулей","Настроено 1, MT/s"]){
+      if(typeof x.facts?.[k]==="string")facts[k]=x.facts[k].slice(0,156);
+    }
+    const r={v:2,version:x.version,kind:p.kind,level:p.level??0,seconds:p.seconds,model:x.model,finished,state:x.state,
+      elapsed:x.elapsed,errors:x.errors,passes:x.passes,reason:"",values,peaks,facts,absent:[],missingCount:x.missing.length,
+      imported:true,signed:false,buyer:false,unit:null,truncated:true};
+    return locked(()=>{
+      refresh();
+      const row=read(id);
+      if(!row||row.state!=="draft")fail("Откройте свой черновик.");
+      const data=JSON.parse(row.data);
+      if(data.cat!==p.kind||data.reportId)fail("Отчёт не подходит к категории объявления.");
+      try{validate(r,{issued:started,kind:data.cat})}catch{fail("В файле нет всех обязательных этапов или показатели выходят за допустимые пределы.")}
+      if(!confirm("Прикрепить отчёт "+r.model+" от "+new Date(finished).toLocaleString("ru-RU")+"? Покупатель увидит отметку «JSON без подтверждения». Данные сохранятся только в этом браузере."))return false;
+      bbApplyModel(data,r.model,crypto.randomUUID());
+      data.hardwareCheck=r;
+      run("UPDATE lots SET data=?, state=? WHERE id=? AND seller='local-preview' AND state='draft' AND created=?",[JSON.stringify(data),"ready",row.id,row.created]);
+      persist();
+      localStorage.removeItem(keyOf(id.replaceAll("-","")));
+      return true;
+    });
+  };
+}
+
+async function bbOpenResult(hash,accept){
+  // A second visit only navigates to the already saved card. Never reapply a report.
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(hash));
+  const signature=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
+  const key="bb.lastReturn.v1";
+  try{
+    const last=JSON.parse(localStorage.getItem(key));
+    if(last?.signature===signature&&/^(orders\/)?[a-f0-9-]{32,36}$/.test(last.id))return last.id;
+  }catch{}
+  const id=await accept(hash);
+  try{localStorage.setItem(key,JSON.stringify({id,signature}))}catch{}
+  return id;
 }

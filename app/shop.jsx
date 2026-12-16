@@ -497,13 +497,7 @@ export default function Shop({ initialId = "" }) {
             : "";
   const mark = brandOf(brand);
   const color = colorFor(mark);
-  const feed = [...nearby].sort((a, b) =>
-    homeSort === "asc"
-      ? a.price - b.price
-      : homeSort === "desc"
-        ? b.price - a.price
-        : 0,
-  );
+  const feed = bbFresh(live,db.me.city||city,cityKey,homeSort);
   const detail = current && screen === "lot";
   const headerRef = useRef(null);
   useEffect(() => {
@@ -1713,4 +1707,12 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       {o.state==="done"&&!o.buyerReport&&!o.recheck&&!o.invalidSignature&&<p>Сделка завершена. Отчёт о сверке недоступен.</p>}
     </section>
   </article>;
+}
+
+function bbFresh(live,city,cityKey,sort){
+  const local=p=>city&&cityKey(p.city)===cityKey(city)?1:0;
+  const stamp=p=>Number(p.publishedAt||p.created)||0;
+  return [...live].sort((a,b)=>local(b)-local(a)||
+    (sort==="asc"?a.price-b.price:sort==="desc"?b.price-a.price:0)||
+    stamp(b)-stamp(a));
 }

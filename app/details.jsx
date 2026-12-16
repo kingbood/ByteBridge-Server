@@ -65,6 +65,57 @@ export function Detail({
   const mine = me.id === p.seller;
   const tester=usesTester(p.cat) && mine && p.state==="draft";
   const demo = p.seller === "demo";
+  const h=React.createElement, published=p.state==="published";
+  const statKey="bb.lot.stats."+p.id;
+  const readStats=()=>{try{return JSON.parse(localStorage.getItem(statKey))||{}}catch{return {}}};
+  const [stats,setStats]=useState({});
+  const seen=React.useRef(null);
+  function count(key){
+    const data=readStats();
+    data[key]=(Number(data[key])||0)+1;
+    try{localStorage.setItem(statKey,JSON.stringify(data))}catch{}
+    setStats(data);
+  }
+  React.useEffect(()=>{
+    if(!published||mine||seen.current===p.id)setStats(readStats());
+    else {seen.current=p.id;count("views")}
+  },[p.id,published,mine]);
+  function contactSeller(action){count("contacts");setContact(action)}
+  const paths={
+    edit:"M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1z M14 6l4 4",
+    share:"M9 10.5l6-3M9 13.5l6 3M6 9a3 3 0 1 0 .01 0M18 3a3 3 0 1 0 .01 0M18 15a3 3 0 1 0 .01 0",
+    more:"M12 5h.01M12 12h.01M12 19h.01",
+    views:"M2 12Q12 -3 22 12Q12 27 2 12ZM12 9a3 3 0 1 0 .01 0",
+    contacts:"M4 4h16v13H9l-5 4z M8 9h8M8 13h5",
+    heart:"M12 21 3.8 13C-2 6 6 0 12 6 18 0 26 6 20.2 13Z"
+  };
+  const glyph=(key,size=20)=>h("svg",{width:size,height:size,viewBox:"0 0 24 24",stroke:"currentColor",strokeWidth:key==="more"?3.6:1.75,strokeLinejoin:"round",strokeLinecap:"round",fill:key==="heart"&&liked?"currentColor":"none","aria-hidden":true},key==="more"?[5,12,19].map(cy=>h("circle",{key:cy,cx:12,cy,r:1.75,fill:"currentColor",stroke:"none"})):h("path",{d:paths[key]}));
+  const metric=(key,name,value)=>h("span",{title:name+" в этом браузере","aria-label":name+" "+value},glyph(key,18),value);
+  const counters=published&&h("div",{className:"bb-counters"},metric("views","Просмотры",stats.views||0),metric("contacts","Открытия контактов",stats.contacts||0),metric("heart","В избранном",liked?1:0),h("small",null,"В этом браузере"));
+  async function shareLot(){
+    if(navigator.share)try{await navigator.share({title:p.name,url:location.href});return}catch(e){if(e.name==="AbortError")return}
+    await copy(location.href,toast);
+  }
+  const action=(key,title,onClick)=>h("button",{type:"button",className:"bb-heart",title,"aria-label":title,onClick,"aria-pressed":key==="heart"?!!liked:undefined},glyph(key));
+  const actions=h("div",{className:"bb-lot-actions"},
+    mine&&["draft","ready","published","hidden"].includes(p.state)&&action("edit","Изменить объявление",edit),
+    published&&action("heart",liked?"Убрать из избранного":"В избранное",love),
+    published&&action("share","Поделиться",shareLot),
+    mine&&published&&h("details",{onKeyDown:e=>{if(e.key==="Escape")e.currentTarget.open=false},onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}},
+      h("summary",{className:"bb-heart",title:"Действия с объявлением","aria-label":"Действия с объявлением"},glyph("more")),
+      h("div",null,h("button",{disabled:busy,onClick:()=>{if(confirm("Снять объявление с публикации? Оно останется в вашем профиле."))update("withdraw",p.id)}},"Снять с публикации"),
+      db.localDemo&&p.hardwareCheck&&h("button",{disabled:busy,onClick:()=>update("buy",p.id,{previewOrder:true})},"Создать демозаказ для сверки"))));
+  const picker=posting&&tester&&db.localDemo&&globalThis.bbPages?.importLocal&&h("div",{className:"bb-import"},
+    h("button",{className:"secondary",disabled:busy,onClick:e=>e.currentTarget.nextElementSibling.click()},"Прикрепить JSON"),
+    h("input",{hidden:true,type:"file",accept:".json,application/json",onChange:async e=>{
+      const file=e.target.files[0];e.target.value="";
+      if(!file)return;
+      try{
+        if(!await globalThis.bbPages.importLocal(p.id,file))return;
+        window.dispatchEvent(new Event("bb-refresh"));
+        toast("Отчёт прикреплён. Проверьте данные перед публикацией.");
+      }catch(err){toast(err.message)}
+    }}),h("small",null,"Ключ истёк? Выберите сохранённый отчёт тестера. В демоверсии он будет отмечен как JSON без подтверждения."));
   const canBuy = !(db.pilot&&demo) && p.state === "published" && !mine && !p.invalidSignature;
   return (
     <>
@@ -75,25 +126,18 @@ export function Detail({
           target.focus({preventScroll:true})
           target.scrollIntoView({block:"start"})
         }}>К паспорту ↓</button>}
-        <button className="link" onClick={() => copy(location.href, toast)}>
-          <Link2 size={18} />
-          Скопировать ссылку
-        </button>
       </div>
       <div className="detail product-detail">
         <div className="leftcol">
-          <Gallery key={p.id} p={p} Photo={Photo}/>
+          <div className="bb-media"><Gallery key={p.id} p={p} Photo={Photo}/>{counters}</div>
           <section className="buybox">
             <div className="bb-price">
               <strong>{money(p.price)}</strong>
-              {p.state === "published" && <button className="bb-heart" aria-pressed={liked} aria-label={liked?"Убрать из избранного":"В избранное"} onClick={love}>
-                <Heart size={25} fill={liked?"currentColor":"none"}/>
-              </button>}
+              {actions}
             </div>
             <div className="bb-availability">{status} · {p.city}</div>
             {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
-            {mine && ["draft","ready","published","hidden"].includes(p.state) && <button className="secondary" onClick={edit}>Изменить объявление</button>}
-            {mine&&db.localDemo&&p.state==="published"&&p.hardwareCheck&&<button className="secondary" disabled={busy} onClick={()=>update("buy",p.id,{previewOrder:true})}>Создать демозаказ для сверки</button>}
+            {picker}
             {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}
             {posting && tester && <LaunchButtons p={p} busy={busy} toast={toast}/>}
             {posting && !tester && !globalThis.bbPages && !db.pilot && p.state === "draft" && mine && !(db.hardwareEnabled && p.cat === "gpu") && (
@@ -123,8 +167,8 @@ export function Detail({
             </>}
         <OrderSeller p={p} me={me} go={go}/>
             {canBuy && <div className="product-contact">
-              <button className="secondary" onClick={()=>setContact("Позвонить")}>Позвонить</button>
-              <button className="secondary" onClick={()=>setContact("Написать")}>Написать</button>
+              <button className="secondary" onClick={()=>contactSeller("Позвонить")}>Позвонить</button>
+              <button className="secondary" onClick={()=>contactSeller("Написать")}>Написать</button>
             </div>}
           </section>
           <section className="description">
@@ -223,7 +267,7 @@ export function About({open:l,catalog:D,sell:s}){
  ['О ByteBridge','ByteBridge помогает покупать и продавать б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
  ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.','После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
  ['Как продать','Добавь модель, фото, описание и цену. Запусти диагностику, проверь паспорт и подтверди публикацию.','Результаты измерений продавец не редактирует. Проверка и размещение товара доступны на компьютере с Windows.',s?link('Создать объявление',s):null],
- ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=1.4.0'),link('Найти по ID',()=>l('lookup'))]
+ ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=1.4.1'),link('Найти по ID',()=>l('lookup'))]
  ]
  return el('div',{},el('bb-story',{},
  ...pages.map(([title,a,b,action,extra],i)=>el('section',{key:i,id:'bb'+(i+1),className:'bb-step'},
@@ -231,7 +275,7 @@ export function About({open:l,catalog:D,sell:s}){
  el('div',{className:'bb-copy'},
  el('div',{className:'bb-meta'},'0'+(i+1)+' / 04',i?null:el('button',{className:'bb-pause'},'Ⅱ  Пауза')),
  el(i?'h2':'h1',{},i?el('img',{src:'./about/tag'+i+'.svg?v=courier2',alt:title}):title),
- el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=1.4.0#model/jet2060s'):null))))))
+ el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=1.4.1#model/jet2060s'):null))))))
 }
 
 function ModelReview({p,busy,update}){

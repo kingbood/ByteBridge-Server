@@ -220,6 +220,7 @@ export async function handleRequest(req, env, user) {
       }
       case "test":
       case "publish":
+      case "withdraw":
       case "hide":
       case "restore": {
         const lot = await one("SELECT seller,state,data FROM lots WHERE id=?", key);
@@ -233,12 +234,13 @@ export async function handleRequest(req, env, user) {
         const [from, to] = {
           test: ["draft", "ready"],
           publish: ["ready", "published"],
+          withdraw: ["published", "ready"],
           hide: ["published", "hidden"],
           restore: ["hidden", "published"],
         }[a.type];
         if (
           lot.state !== from ||
-          (["test", "publish"].includes(a.type) && lot.seller !== id) ||
+          (["test", "publish", "withdraw"].includes(a.type) && lot.seller !== id) ||
           (["hide", "restore"].includes(a.type) && !admin)
         )
           return fail("Недоступное действие");
@@ -408,7 +410,7 @@ export async function handleRequest(req, env, user) {
     id,
   );
   const lots = await all(
-    "SELECT id,seller,data,state,created,"+(env.BB_PILOT?"bb_photo_url(id,photo) AS photo":"photo")+",(SELECT name FROM members WHERE id=lots.seller) AS sellerName,(SELECT MIN(checks.created) FROM checks WHERE checks.ref=lots.id AND checks.result='DEMO') AS checkedAt,publishedAt FROM lots LEFT JOIN (SELECT ref, MIN(created) AS publishedAt FROM activity WHERE action='publish' GROUP BY ref) ON ref=lots.id WHERE (state='published' AND seller IN (SELECT id FROM members WHERE blocked=0)) OR seller=? OR ? OR id IN (SELECT lot FROM orders WHERE buyer=?) ORDER BY created DESC",
+    "SELECT id,seller,data,state,created,"+(env.BB_PILOT?"bb_photo_url(id,photo) AS photo":"photo")+",(SELECT name FROM members WHERE id=lots.seller) AS sellerName,(SELECT MIN(checks.created) FROM checks WHERE checks.ref=lots.id AND checks.result='DEMO') AS checkedAt,publishedAt FROM lots LEFT JOIN (SELECT ref, MAX(created) AS publishedAt FROM activity WHERE action='publish' GROUP BY ref) ON ref=lots.id WHERE (state='published' AND seller IN (SELECT id FROM members WHERE blocked=0)) OR seller=? OR ? OR id IN (SELECT lot FROM orders WHERE buyer=?) ORDER BY created DESC",
     id,
     +admin,
     id,

@@ -30,14 +30,14 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.4.0");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.4.1");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
   assert.equal(download.href,"bytebridge://pages/"+fields.slice(2).join("/"));
   return {id,short:fields[3],key:fields[4],cat};
 };
-async function fixture(task,state="completed",values={},duration,level){
+async function fixture(task,state="completed",values={},duration,level,raw=false){
   const {cat,key,short,buyer}=task,seconds=duration??{gpu:1200,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
   const defaultValues={stopC:cat==="hdd"?48:cat==="ssd"?60:70,activeSec:462,tempSamples:905,
     ...Object.fromEntries(Array.from({length:cat==="gpu"?20:15},(_,i)=>["minute"+(i+1),42])),
@@ -51,6 +51,7 @@ async function fixture(task,state="completed",values={},duration,level){
     r.passes=values.readOps;
     r.elapsed=values.readSec+8;
   }
+  if(raw)return {...r,started:new Date(r.finished-seconds*1000),finished:new Date(r.finished),plan:{kind:cat,seconds,level},samples:[r.peaks],results:r.values,missing:[]};
   const aes=await crypto.subtle.importKey("raw",Buffer.from(key,"hex"),"AES-GCM",false,["encrypt"]);
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Buffer.from((buyer?"bb-order1/":"bb1/")+short+"/"+cat)},aes,gzipSync(Buffer.from(JSON.stringify(r))));
@@ -355,4 +356,34 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     }
   }
   console.log("Passed all 18 levels, encrypted reports, lock on buyer parameters, URI, download, expiry and incomplete evidence.");
+}
+
+// A file is editable, so only a local summary may be recovered.
+{
+  const job=issue("gpu");
+  const raw=await fixture(job,"completed",{},1200,1,true);
+  raw.unitHash="f".repeat(64);
+  raw.facts["Серийный номер платы"]="PRIVATE";
+  const file=patch=>new Blob([JSON.stringify({...raw,...patch})]);
+  localStorage.removeItem("bytebridge.job.v1."+job.short);
+  globalThis.confirm=()=>true;
+  for(const patch of [{state:"fault"},{errors:1},{plan:{...raw.plan,scenario:true}},{results:{}},{plan:{...raw.plan,kind:"ram"}}]){
+    await assert.rejects(page.importLocal(job.id,file(patch)));
+    assert.equal(rows.get(job.id).state,"draft");
+  }
+  globalThis.confirm=()=>false;
+  assert.equal(await page.importLocal(job.id,file({})),false);
+  globalThis.confirm=()=>true;
+  await page.importLocal(job.id,file({}));
+  const row=rows.get(job.id),r=JSON.parse(row.data).hardwareCheck;
+  assert.equal(row.state,"ready");
+  assert.ok(r.imported&&!r.signed&&!r.unit&&!r.grade&&!r.condition&&!row.data.includes("PRIVATE"));
+  await assert.rejects(page.importLocal(job.id,file({})));
+  const next=issue("gpu"),link=await fixture(next);
+  assert.equal(await page.openResult(link),next.id);
+  const count=writes;
+  assert.equal(await page.openResult(link),next.id);
+  assert.equal(writes,count);
+  await assert.rejects(page.accept(link));
+  console.log("Unsigned JSON recovery, cancellation, invalid files and repeat navigation passed.");
 }

@@ -156,7 +156,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
   const fields=r?summaryRows(r,data):[...rows,
     ["Часы работы",hours===null?"Нет данных":number.format(hours)+" ч"],
     ["Деградация",degradation===null?"Нет данных":number.format(degradation)+" %"]];
-  const tag=legacy?(p.report?"Стенд":"Демо"):r.signed?"Подписан":"Локальный";
+  const tag=legacy?(p.report?"Стенд":"Демо"):r.signed?"Подписан":r.imported?"JSON без подтверждения":"Локальный";
   return (
     <section className="passport passport-gloss">
       <div className="passport-topline"><span>BYTEBRIDGE / DEVICE IDENTITY</span><span className="sample">{tag}</span></div>
