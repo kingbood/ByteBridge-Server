@@ -1,29 +1,37 @@
-import {bbLoadSummary} from "./tester-profile.js"
 import {assessCondition} from "./condition.js"
-import {bbPeakLabels,bbValueLabels} from "./tester-metrics.js"
+import {bbLoadSummary,bbLevelName,bbPlanTime,bbValidDuration,profiles,gpuWidths} from "./tester-profile.js"
+import {bbPeakLabels,bbValueLabels,measurementRows,duration} from "./tester-metrics.js"
 export function bbSellerPlan(r){
-  const v=r?.values
-  if(r?.kind!=="gpu"||r.state!=="completed"||r.errors!==0||![1200,1800].includes(r.seconds)||
-     ![1,2,3].includes(v?.dxMode)||![640,960,1280,1600,1920,2560,3840].includes(v.dxWidth)||
-     v.dxHeight!==v.dxWidth*9/16||!(v.renderSec>=r.seconds/2))return null
-  return {kind:"gpu",seconds:r.seconds,gpuMode:v.dxMode,renderWidth:v.dxWidth}
+  if(!r||!Object.hasOwn(profiles,r.kind)||r.state!=="completed"||r.errors!==0)return null
+  const {kind,seconds,level,values:v}=r
+  const ranked=level!==undefined&&level!==0
+  if(ranked&&!bbValidDuration(r))return null
+  if(kind!=="gpu")return ranked?{kind,seconds,gpuMode:0,renderWidth:0,level}:
+    seconds===profiles[kind]?{kind,seconds}:null
+  if((!ranked&&![1200,1800].includes(seconds))||![1,2,3].includes(v?.dxMode)||
+      !gpuWidths.includes(v.dxWidth)||v.dxHeight!==v.dxWidth*9/16||!(v.renderSec>=seconds/2))return null
+  return {kind,seconds,gpuMode:v.dxMode,renderWidth:v.dxWidth,...(ranked?{level}:{})}
 }
 export function bbSamePlan(a,b){
-  if(a?.kind!=="gpu"&&b?.kind!=="gpu")return true
+  if(a?.kind!=="gpu"&&b?.kind!=="gpu"&&!a?.level&&!b?.level)return true
   const p=bbSellerPlan(a),q=bbSellerPlan(b)
-  return !!p&&!!q&&p.seconds===q.seconds&&p.gpuMode===q.gpuMode&&p.renderWidth===q.renderWidth
+  return !!p&&!!q&&p.kind===q.kind&&p.level===q.level&&p.seconds===q.seconds&&p.gpuMode===q.gpuMode&&p.renderWidth===q.renderWidth
 }
 export function bbOrderSuffix(r,separator){
   const p=bbSellerPlan(r)
-  if(!p)throw Error("В паспорте нет полного режима GPU. Нужна ручная сверка.")
-  return ["",p.seconds,p.gpuMode,p.renderWidth].join(separator)
+  if(!p)throw Error("В паспорте нет полного плана. Нужна ручная сверка.")
+  if(!p.level&&p.kind!=="gpu")return ""
+  return ["",p.seconds,p.gpuMode,p.renderWidth,...(p.level?[p.level]:[])].join(separator)
 }
 export function bbOrderInfo(r){
   const p=bbSellerPlan(r)
-  return p?([null,"Щадящий","Стандартный","Интенсивный"][p.gpuMode]+" · "+p.renderWidth+" × "+p.renderWidth*9/16+" · "+p.seconds/60+" мин. Параметры продавца зафиксированы. Для сверки нужен тестер 0.11.9 или новее"):"В паспорте нет настроек GPU. Нужна ручная сверка"
+  if(!p)return "В паспорте нет плана проверки. Нужна ручная сверка"
+  const info=[p.level?bbLevelName(p.level):"Архивный профиль"]
+  if(p.kind==="gpu")info.push(["","Щадящий","Стандартный","Интенсивный"][p.gpuMode],p.renderWidth+" × "+p.renderWidth*9/16)
+  return [...info,bbPlanTime(p)].join(" · ")+". Параметры продавца зафиксированы"
 }
 export function bbCardData(a,b,v){
- if(b?.kind!=="gpu")return null
+ if(!b||!Object.hasOwn(profiles,b.kind))return null
  const fmt=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:2})
  const num=(n,s="")=>Number.isFinite(n)?fmt(n)+s:null
  const delta=(x,y,s="",pct=false)=>{
@@ -45,6 +53,49 @@ export function bbCardData(a,b,v){
  const health=b.errors>0?"Обнаружены ошибки":b.state!=="completed"?"Проверка не завершена":!same?"Полная сверка не засчитана":"Тест завершён без ошибок"
  row("Отпечаток",known||different?"Сохранён":null,known||different?"Получен":null,known?"Совпадает":"Разный")
  row("Модель",a?.model,b.model)
+ const kind=b.kind
+ const level=r=>r?bbLevelName(r.level):null
+ if(kind!=="gpu"){
+   row("Уровень",level(a),level(b))
+   row("План",a?bbPlanTime(a):null,bbPlanTime(b))
+   const rating=r=>{const c=assessCondition(r);return c.grade?c.grade+" · "+c.score+"/100":"Без оценки"}
+   row("Класс и балл",a?rating(a):null,rating(b))
+   row("Время проверки",a?duration(a.elapsed):null,duration(b.elapsed),delta(a?.elapsed,b.elapsed," с"))
+   const reading=(title,key,unit="",exact=false)=>{
+     const x=a?.values?.[key],y=b.values?.[key]
+     row(title,num(x,unit),num(y,unit),exact?undefined:delta(x,y,unit))
+   }
+   if(kind==="cpu"){
+     row("Ядра",a?.facts?.["Ядра"],b.facts?.["Ядра"])
+     reading("SHA-256","sha256MiBs"," МиБ/с")
+     reading("Ошибки FP32","cpuFloatErrors","",true)
+     reading("Ошибки FP64","cpuFp64Errors","",true)
+   }else if(kind==="ram"){
+     row("ОЗУ, МиБ",a?.facts?.["ОЗУ, МиБ"],b.facts?.["ОЗУ, МиБ"])
+     reading("Буфер","bufferMiB"," МиБ")
+     row("Проходы",num(a?.passes),num(b.passes),delta(a?.passes,b.passes))
+     reading("Ошибки ОЗУ","ramErrors","",true)
+   }else if(kind==="mb"){
+     row("BIOS",a?.facts?.BIOS,b.facts?.BIOS)
+     reading("Опросы PnP","boardPnpScans")
+     reading("Устройства","boardPnpDevices")
+     reading("Ошибки PnP","pnpGroupErrors","",true)
+   }else{
+     row("SMART",a?.facts?.SMART,b.facts?.SMART)
+     reading("Охват","readCoveragePct"," %")
+     const rate=r=>r?.values?.extendedReadMiBs??r?.values?.sampleReadMiBs
+     row("Чтение",num(rate(a)," МиБ/с"),num(rate(b)," МиБ/с"),delta(rate(a),rate(b)," МиБ/с"))
+     reading("Ошибки чтения","readErrors","",true)
+   }
+   if(kind!=="mb")row(kind==="ram"?"Пик CPU":"Пик температуры",num(a?.peaks?.temp," °C"),num(b.peaks?.temp," °C"),delta(a?.peaks?.temp,b.peaks?.temp," °C"))
+   const details=r=>new Map(r?measurementRows(r,key=>!/серийн|serial|uuid|unitHash/i.test(key)):[])
+   const left=details(a),right=details(b)
+   const all=[...new Set([...left.keys(),...right.keys()])].map(key=>{
+      const x=left.get(key),y=right.get(key)
+      return [key,x??"—",x==null||y==null?"Нет данных":x===y?"Совпадает":"Отличается",y??"—"]
+   })
+   return {kind,status,health,rows,groups:[["Все показатели",all]]}
+ }
  row("Видеопамять · МиБ",a?.facts?.["VRAM, МиБ"],b.facts?.["VRAM, МиБ"])
  row("Режим",mode(a),mode(b))
  row("Разрешение",size(a),size(b))
@@ -70,6 +121,7 @@ export function bbCardData(a,b,v){
    const loadStatus=r=>Number.isFinite(r?.values?.dxObservedSec)?bbLoadSummary(r)?.status:null
    row("Длительная нагрузка",loadStatus(a),loadStatus(b),"По замерам")
  }
+ if(a?.level||b.level)row("Уровень",level(a),level(b))
  const groups=[]
  const detail=(name)=>{const entries=[];groups.push([name,entries]);return entries}
  const add=(list,label,left,right,exact=false)=>{
@@ -110,13 +162,14 @@ export function bbCardData(a,b,v){
  for(const label of new Set([...(a?.absent||[]),...(b.absent||[])])){
    add(missed,label,a?.absent?.includes(label)?"Не проверено":null,b.absent?.includes(label)?"Не проверено":null)
  }
- return {status,health,rows,groups:groups.filter(g=>g[1].length)}
+ return {kind,status,health,rows,groups:groups.filter(g=>g[1].length)}
 }
 export function bbPassportView(h,data){
  if(!data)return null
  const el=(c,...children)=>h("div",{className:"bc-"+c},...children)
  const head=()=>el("head",el("label","Параметр"),el("left","Продавец"),el("mid","Сверка"),el("right","Покупатель"))
- const primary=["Отпечаток","Модель","Видеопамять · МиБ","Режим","Разрешение","Длительность","Ошибки VRAM","Пик GPU","Загрузка 3D","GPU ≥ 90 %","Средний FPS · сцена DirectX 11"]
+ const gpu=!data.kind||data.kind==="gpu"
+ const primary=gpu?["Отпечаток","Модель","Уровень","Видеопамять · МиБ","Режим","Разрешение","Длительность","Ошибки VRAM","Пик GPU","Загрузка 3D","GPU ≥ 90 %","Средний FPS · сцена DirectX 11"]:data.rows.map(r=>r[0])
  const short={"Видеопамять · МиБ":"VRAM, МиБ","Средний FPS · сцена DirectX 11":"Средний FPS"}
  const pair=([label,left,mid,right],i)=>{
    const errors=/ошиб/i.test(label)&&[left,right].some(n=>/^[1-9]/.test(n))
@@ -133,7 +186,7 @@ export function bbPassportView(h,data){
    h("details",{className:"bc-full"},
      h("summary",null,"Полное сравнение"),
      ...extra.map(pair),
-   el("note","FPS измерен в тестовой сцене DirectX 11 со сверкой кадров. В играх частота кадров будет другой. В центре показана разница относительно продавца. Температура, загрузка, размер буфера и скорость зависят от компьютера и охлаждения. Эти отличия сами по себе не означают подмену."),
+   gpu&&el("note","FPS измерен в тестовой сцене DirectX 11 со сверкой кадров. В играх частота кадров будет другой. В центре показана разница относительно продавца. Температура, загрузка, размер буфера и скорость зависят от компьютера и охлаждения. Эти отличия сами по себе не означают подмену."),
      el("note","Прочерк означает, что измерения нет. Если данные есть только в одном отчёте, сверить их нельзя."),
      ...(data.groups||[]).map(([name,rows])=>h("div",{className:"bc-group",key:name},el("title",name),head(),...rows.map(pair)))))
 }
@@ -141,7 +194,7 @@ export function bbOrderTable(h,a,b,v){
  return bbPassportView(h,bbCardData(a,b,v))
 }
 export async function bbSendCard(job,fragment,a,b,v){
- if(location.origin!=="https://kingbood.github.io"||b.kind!=="gpu")return
+ if(location.origin!=="https://kingbood.github.io")return
  const id=job.id.replaceAll("-","")
  const data=bbCardData(a,b,v)
  const text=new TextEncoder()
@@ -153,7 +206,7 @@ export async function bbSendCard(job,fragment,a,b,v){
    if(full)sessionStorage.removeItem("bb.card.v2")
  }catch{}
  let payload=text.encode(JSON.stringify(data))
- if(!full||payload.length>44900)payload=text.encode(JSON.stringify({status:data.status,health:data.health,rows:data.rows}))
+ if(!full||payload.length>44900)payload=text.encode(JSON.stringify({kind:data.kind,status:data.status,health:data.health,rows:data.rows}))
  const bytes=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:text.encode("bb-compare-v1/"+fragment)},key,payload)
  const token=btoa(String.fromCharCode(...iv,...new Uint8Array(bytes)))
  const port=40000+parseInt(id.slice(0,4),16)%8000

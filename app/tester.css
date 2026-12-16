@@ -149,9 +149,12 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .bb-ticket-meta,.bb-ticket-device{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .bb-ticket-meta{color:var(--stamp);text-transform:uppercase;font-size:10px;font-weight:800;letter-spacing:.1em}
 .bb-ticket-meta strong{border:1px solid var(--rule);padding:3px 9px;border-radius:8px;letter-spacing:.03em}
-.bb-check .bb-ticket-title{color:var(--stamp);display:grid;margin:13px 0 16px;gap:0;line-height:1;text-align:left}
-.bb-ticket-title .passport-hardware{font-size:min(19.4cqi,68px)}
-.bb-ticket-title .passport-digital{font-size:min(10.3cqi,36px);margin-left:48%}
+.test-connection{container-type:inline-size}
+.bb-check .bb-ticket-title,.test-connection .bb-ticket-title{color:inherit;display:grid;grid-template-columns:minmax(0,1fr);margin:13px 0 16px;gap:0;line-height:1;text-align:left}
+.bb-check .bb-ticket-title{color:var(--stamp)}
+.bb-ticket-title .passport-hardware{font-family:Anton,Impact,sans-serif;font-size:min(19.4cqi,62.4px);line-height:.96;font-weight:400;text-transform:uppercase;letter-spacing:-.025em}
+.bb-ticket-title .passport-digital{font-family:"Pixelify Sans",monospace;font-size:min(10.3cqi,33.15px);line-height:.92;font-weight:500;letter-spacing:-.05em;text-transform:none;margin:-3px 0 0 min(40%,129px)}
+.passport-gloss .pp-field.bb-level{width:100%;grid-column:1/-1;order:-1;display:flex;gap:12px;align-items:center;justify-content:space-between;padding-right:20px}
 .bb-ticket-device{border:1px solid var(--rule);border-radius:12px;padding:10px 12px;align-items:start}
 .bb-ticket-device div:last-child{flex:none;max-width:35%;text-align:right}
 .bb-ticket-device small{color:var(--stamp);font-size:10px;font-weight:800;text-transform:uppercase;line-height:1.3}

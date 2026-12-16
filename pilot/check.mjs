@@ -303,3 +303,101 @@ test('Only public update channels and content-addressed objects are served',asyn
     else {assert.equal(r.status,200);assert.equal(await r.text(),'test')}
   }
 })
+
+test('Level plans bind signed duration, checkpoints and buyer settings for every category',t=>{
+  let time=Date.now()
+  const {db,authority}=open(mkdtempSync(join(tmpdir(),'bb-levels-')),()=>time)
+  t.after(()=>db.close())
+  // Simulate the Windows protocol without waiting through the 24-hour budgets.
+  db.exec('BEGIN')
+  const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+  const publicKey=pair.publicKey.export({format:'der',type:'spki'}).toString('base64')
+  function run(kind,level,seconds,step,phases,extra,results,passes=1024,elapsed=seconds,order=null){
+    const ref=order??randomBytes(18).toString('hex')
+    const actor=order?'buyer':'seller'
+    if(!order)db.prepare('INSERT INTO lots(id,seller,data,state,created) VALUES(?,?,?,?,?)')
+      .run(ref,actor,JSON.stringify({name:model,cat:kind}),'draft',time)
+    const {ticket}=authority.issue(actor,{ref,purpose:order?'recheck':'sale'})
+    const {job,challenge,sellerPlan}=authority.claim({ticket,publicKey})
+    assert(db.prepare('SELECT expires FROM jobs WHERE id=?').get(job).expires>time+seconds*1000)
+    if(order)assert.deepEqual(sellerPlan,{kind,seconds,gpuMode:0,renderWidth:0,level})
+    const envelope=data=>{
+      const bytes=Buffer.from(JSON.stringify({job,...data}))
+      return {payload:bytes.toString('base64'),signature:sign('sha256',bytes,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64')}
+    }
+    const plan={kind,level,seconds,write:false,...(kind==='gpu'?{gpuMode:2,renderWidth:640}:{})}
+    const start=time,samples=[],temp=order?32:30
+    let nonce=challenge,seq=0,next=0,offset=0
+    for(let sec=0;;sec=Math.min(sec+step,elapsed)){
+      const phase=phases(sec)
+      samples.push({sec,phase,...(kind==='mb'?{}:{temp}),...(phase==='render'?{load:77}:{}),
+        ...(kind==='ram'?{hotspot:null,memoryC:35,mhz:1800,memoryMhz:null,watts:null,rpm:null,load:40,rate:null}:{})})
+      time=start+sec*1000
+      if(sec>=next){
+        nonce=authority.receive(envelope({seq:seq++,nonce,samples:samples.slice(offset)}),true).nonce
+        offset=samples.length;next=sec+15
+      }
+      if(sec===elapsed)break
+    }
+    if(['gpu','ram','cpu'].includes(kind))Object.assign(results,{
+      idleC:temp,meanC:temp,marginC:results.stopC-temp,activeSec:seconds/2,tempSamples:samples.length-1,
+      ...Object.fromEntries(Array.from({length:Math.min(30,seconds/60)},(_,i)=>['minute'+(i+1),temp]))
+    })
+    const report={version:'0.8.0',started:new Date(start).toISOString(),finished:new Date(time).toISOString(),
+      plan,samples,passes,elapsed,results,facts:extra,model,vendor,state:'completed',reason:'',errors:0,missing:[],
+      unitHash:hash(kind),configuration:hash('cfg'),snapshot:hash('snap')}
+    const submit=changes=>authority.receive(envelope({challenge,last:nonce,seq,report:{...report,...changes}}),false)
+    const reject=(changes,status=400)=>assert.throws(()=>submit(changes),{status})
+    if(kind==='cpu'){
+      for(const value of [-1,4,1.5,'1',null])reject({plan:{...plan,level:value}})
+      reject({plan:{...plan,seconds:seconds+1}})
+      if(order)reject({plan:{...plan,level:0}},409)
+      else reject({results:{...results,rampSec:99}})
+    }
+    if(kind==='ssd'){
+      reject({plan:{...plan,write:true}})
+      reject({results:{...results,extendedComplete:0}})
+      reject({results:{...results,readCoveragePct:99.99}})
+      reject({results:{...results,smartSamples:2}})
+    }
+    if(kind==='mb')reject({results:{...results,boardPnpScans:1}})
+    if(kind==='ram')reject({results:{...results,minute30:55}})
+    const answer=submit({})
+    assert.equal(answer.state,'completed',kind)
+    const record=authority.read(answer.id).a
+    assert.equal(record.live,true)
+    assert.equal(record.summary.level,level)
+    assert.equal(record.summary.seconds,seconds)
+    if(order){
+      assert.equal(answer.comparison,'MATCH')
+      assert(answer.card.rows.some(([title])=>title==='Уровень'))
+      assert(Buffer.byteLength(JSON.stringify(answer))<=65536)
+    }
+    return {ref,id:answer.id}
+  }
+  const cpu=order=>run('cpu',1,900,1,t=>!t?'idle':t<30?'ramp':t<720?'stress':'bench',
+    {'Ядра':'4','Потоки':'8'},{stopC:82,sha256MiBs:100,shaErrors:0,cpuFloatErrors:0,cpuFloatChecks:16384,
+      cpuIntegerChecks:16384,cpuIntegerErrors:0,rampSec:30,stressSec:690,benchSec:180},1024,900,order)
+  const {ref,id}=cpu()
+  const order=randomBytes(18).toString('hex')
+  db.prepare("UPDATE lots SET state='reserved' WHERE id=?").run(ref)
+  db.prepare("INSERT INTO orders(id,buyer,lot,state,created) VALUES(?,'buyer',?,'received',?)").run(order,ref,time)
+  db.prepare('INSERT INTO order_passports(orderId,saleRef) VALUES(?,?)').run(order,id)
+  cpu(order)
+  run('mb',2,1800,15,()=> 'pnp',{BIOS:'1.2','Опрошено устройств PnP':'82'},
+    {pnpGroupErrors:0,boardPnpErrors:0,boardObservationSec:1800,boardPnpScans:41,boardPnpDevices:82,boardPnpAdded:0,boardPnpRemoved:0})
+  run('ram',3,14400,.75,t=>!t?'idle':t%60<30?'fill':'verify',{'ОЗУ, МиБ':'8192'},
+    {stopC:70,ramPatterns:12,ramErrors:0,bufferMiB:64,ramVerifiedMiB:65536,fillSec:7200,verifySec:7200})
+  run('gpu',2,2700,1,t=>!t?'idle':t<270?'vram':t<810?'stress':t<2160?'render':t<2430?'warmVram':'bench',
+    facts,{stopC:80,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,
+      dxFrames:600,dxPixels:600*640*360,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:77,
+      vramSec:270,stressSec:540,renderSec:1350,warmVramSec:270,benchSec:270,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,
+      integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,vramBufferMiB:64,checkedGflops:200})
+  const disk={'Ёмкость, байт':String(1024*1048576),SMART:'Good','Интерфейс':'SATA'}
+  const read={readMaxMs:4,readP50Ms:1,readP95Ms:2,readP99Ms:3,readMeanMs:1,readIOPS:50,readErrors:0,slowReads:0}
+  run('hdd',2,3600,1,t=>t?'read':'smart',disk,{...read,stopC:48,pending:0,reallocated:0,
+    smartSamples:3603,readOps:512,readUniqueMiB:512,sampleMiB:512,sampleReadMiBs:40,readCoveragePct:50,readSec:3600},512,3602)
+  run('ssd',3,86400,24,t=>t?'extended':'smart',disk,{...read,stopC:60,smartSamples:86000,readOps:1024,
+    readUniqueMiB:1024,extendedMiB:1024,extendedReadMiBs:40,readCoveragePct:100,readSec:86398,extendedComplete:1})
+  db.exec('ROLLBACK')
+})

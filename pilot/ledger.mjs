@@ -6,8 +6,14 @@ import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
 import {assessCondition} from '../app/condition.js'
-import {profiles,gpuDurations,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+import {profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
 export {profiles}
+// A four-hour memory test reports up to 19,202 sensor records. Keep
+// checkpoints small even though the final signed envelope can be larger.
+export const reportBytes=12*1024*1024
+const disk=k=>k==='ssd'||k==='hdd'
+const longest=k=>Math.max(...bbLevelDurations[k])
+const sampleCap=seconds=>Math.min(19210,Math.ceil(seconds/.75)+8)
 export const hash=s=>createHash('sha256').update(s).digest('hex')
 const token=(n=32)=>randomBytes(n).toString('hex')
 const format='ieee-p1363'
@@ -30,15 +36,28 @@ const fields=['temp','hotspot','memoryC','load','mhz','memoryMhz','watts','rpm',
 const displayFields=['PCI ID','PCI Vendor','VRAM, МиБ','Тип видеопамяти','VBIOS','OpenCL · драйвер','Глобальная память OpenCL, МиБ','Ядра','Потоки','Сокет','Модулей','Настроено 1, MT/s','Ёмкость, байт','Интерфейс','Прошивка','SMART','Ревизия','BIOS','Слоты RAM по SMBIOS','Установлено модулей','Шина памяти, бит','Порог драйвера NVML, °C','Предел NVIDIA, °C','Память по справочнику NVIDIA (не замер)',
   'Производитель','Источник отпечатка','Серийный номер платы','Частота WMI, МГц','Кэш L2, КиБ','Кэш L3, КиБ','ОЗУ, МиБ','Опрошено устройств PnP',
   'Датчик температуры','Термозащита GPU','Контроль троттлинга','Direct3D','Direct3D · первое расхождение','VRAM · место расхождения','Память GPU','PawnIO','Термодатчики DIMM','Установленный процессор','HealthStatus Windows',...boardFields,...boardFields.map(k=>k+' · устройств')]
-function checkSamples(samples,seconds){
-  check(Array.isArray(samples)&&samples.length<=2404)
+function checkSamples(samples,seconds,grace=5){
+  check(Array.isArray(samples)&&samples.length<=sampleCap(seconds+grace))
   let t=-1
   for(const s of samples){
-    check(object(s)&&Number.isFinite(s.sec)&&s.sec>=0&&s.sec>=t&&s.sec<=seconds+5&&bound(s.phase,24))
+    check(object(s)&&Number.isFinite(s.sec)&&s.sec>=0&&s.sec>=t&&s.sec<=seconds+grace&&bound(s.phase,24))
     check(fields.every(k=>s[k]==null||Number.isFinite(s[k])&&s[k]>=0&&s[k]<=1e9))
     check(s.load==null||s.load<=101)
     t=s.sec
   }
+}
+// Pro disk reports retain the hottest observation of each 24 s block, at
+// the original timestamp. Its checkpoint can arrive one block later. All
+// other profiles retain the original wall-clock tolerance.
+function checkpointGap(kind,level){
+  if(disk(kind)&&level)return level===3?70:23
+  return 20
+}
+function onTime(kind,level,sec,now,first,previous,at){
+  const slack=disk(kind)&&level===3?30000:0
+  const delta=sec-previous
+  return delta>=14&&delta<=checkpointGap(kind,level)&&
+    Math.abs(now-at-delta*1000)<9000+slack&&Math.abs(now-first-sec*1000)<10000+slack
 }
 // Recompute duration evidence from the original sample stream, independently
 // of the reported totals. Cooling is timed inside the tester, not in samples.
@@ -64,27 +83,59 @@ export function measuredLoadTimes(samples,mode){
   return {dxObservedSec:seconds(observed),dxHighSec:seconds(high),
     dxLongestHighSec:seconds(longest),dxTargetSec:seconds(target)};
 }
+// A level is explicit, never inferred from duration. GPU 1200 and CPU 900
+// also appear in older signed reports. Do not silently upgrade those.
+function reportPlan(r,j,seller){
+  const plan=r?.plan
+  check(object(plan)&&plan.kind===j.kind&&[false,undefined].includes(plan.dxProbe))
+  const level=plan.level===undefined?0:plan.level
+  check(Number.isInteger(level)&&level>=0&&level<=3&&(r.level===undefined||r.level===level))
+  if(level)check(plan.write===false&&plan.seconds===bbLevelDurations[j.kind][level-1])
+  else check(j.kind==='gpu'?[1200,1800].includes(plan.seconds):plan.seconds===profiles[j.kind])
+  if(j.kind==='gpu'){
+    check([1,2,3].includes(plan.gpuMode)&&gpuWidths.includes(!level&&plan.renderWidth===undefined?640:plan.renderWidth))
+    if(r.state==='completed')check(r.results?.dxWidth===(plan.renderWidth??640)&&r.results?.dxMode===plan.gpuMode)
+  }else check([0,undefined].includes(plan.gpuMode)&&[0,undefined].includes(plan.renderWidth))
+  if(seller&&(seller.level||level)){
+    const locked=bbSellerPlan(seller)
+    check(locked&&locked.level===level&&locked.seconds===plan.seconds&&
+      (j.kind!=='gpu'||locked.gpuMode===plan.gpuMode&&locked.renderWidth===(plan.renderWidth??640)),
+      409,'Уровень и параметры сверки должны совпадать с паспортом продавца')
+  }
+  return {...j,level,seconds:plan.seconds}
+}
 function validate(r,j,now){
+  const grace=(disk(j.kind)||j.kind==='mb')&&j.level?20:5
   check([false,undefined].includes(r?.plan?.scenario)&&[false,undefined].includes(r?.plan?.localSensors)&&
     r?.plan?.cpuProfile==null&&[0,undefined].includes(r?.plan?.cpuThreads))
   check(r?.version==='0.8.0'&&[false,undefined].includes(r.plan?.extended)&&[false,undefined].includes(r.plan?.combined)&&r.plan?.kind===j.kind&&r.plan.seconds===j.seconds&&typeof r.plan.write==='boolean'&&(!r.plan.write||j.kind==='ssd'))
   check(['completed','incomplete','fault'].includes(r.state)&&bound(r.model,512)&&bound(r.vendor,128)&&bound(r.reason,2048))
-  check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=j.seconds+5)
-  check(object(r.facts)&&Object.entries(r.facts).every(([k,v])=>k.length<=128&&bound(v,512)))
-  check(object(r.results)&&Object.entries(r.results).every(([k,v])=>k.length<=128&&Number.isFinite(v)))
+  check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=j.seconds+grace)
+  check(object(r.facts)&&Object.keys(r.facts).length<=1024&&Object.entries(r.facts).every(([k,v])=>k.length<=128&&bound(v,512)))
+  check(object(r.results)&&Object.keys(r.results).length<=1024&&Object.entries(r.results).every(([k,v])=>k.length<=128&&Number.isFinite(v)))
   check(Array.isArray(r.missing)&&r.missing.length<256&&r.missing.every(s=>bound(s,512)))
   check(r.unitHash==null||validKey(r.unitHash))
   const start=Date.parse(r.started),end=Date.parse(r.finished)
   check(start>=j.claimed-120000&&end>=start&&Math.abs(now-end)<=120000&&end-start+1500>=r.elapsed*1000)
   check(now-j.claimed+1500>=r.elapsed*1000)
-  checkSamples(r.samples,j.seconds)
+  checkSamples(r.samples,j.seconds,grace)
   if(r.state!=='completed')return
   const p=r.results,k=j.kind
   check(!r.errors&&r.model.trim()&&validKey(r.configuration)&&validKey(r.snapshot))
   const peaks={}
   for(const sample of r.samples)for(const field of fields)if(Number.isFinite(sample[field]))peaks[field]=Math.max(peaks[field]??0,sample[field])
-  check(validCycle({...r,values:p,kind:k,seconds:j.seconds,peaks}))
-  if(k==='mb'){check(r.facts.BIOS&&r.samples.length===0);return}
+  check(validCycle({...r,values:p,kind:k,seconds:j.seconds,level:j.level,peaks}))
+  if(k==='mb'){
+    check(r.facts.BIOS)
+    if(!j.level)check(r.samples.length===0)
+    else {
+      check(r.elapsed>=j.seconds&&r.samples[0]?.sec===0&&r.samples.at(-1)?.sec===j.seconds&&
+        p.boardPnpScans===[0,6,41,121][j.level])
+      check(r.samples.every((s,i)=>s.phase==='pnp'&&fields.every(f=>s[f]==null)&&
+        (!i||s.sec>r.samples[i-1].sec&&s.sec-r.samples[i-1].sec<=20)))
+    }
+    return
+  }
   const limit={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k]
   if(Object.hasOwn(p,'hotspotStopC')||Object.hasOwn(p,'vramStopC'))
     check(k==='gpu'&&Number.isInteger(p.hotspotStopC)&&p.hotspotStopC>=20&&p.hotspotStopC<=92&&
@@ -137,26 +188,38 @@ function validate(r,j,now){
     const endClocks=stress.filter(s=>s.sec>stress.at(-1).sec-60&&s.mhz>0).map(s=>s.mhz)
     if(startClocks.length>=20&&endClocks.length>=20)near('clockChangePct',(median(endClocks)/median(startClocks)-1)*100)
     else check(p.clockChangePct==null)
-    for(let i=0;i<j.seconds/60;i++){
-      const rows=r.samples.slice(1).filter(s=>s.sec>=60*i&&(s.sec<60*(i+1)||i===j.seconds/60-1))
+    for(let i=0;i<Math.min(30,j.seconds/60);i++){
+      const rows=active.filter(s=>s.sec>=60*i&&(s.sec<60*(i+1)||i===j.seconds/60-1))
       check(rows.length>0&&Math.abs(Math.max(...rows.map(s=>s.temp))-p['minute'+(i+1)])<.051)
     }
     const phases={gpu:['vram','stress','render','warmVram','bench'],cpu:['ramp','stress','bench'],ram:['fill','verify']}[k]
     check(phases.every(q=>r.samples.some(s=>s.phase===q)))
-    for(const s of r.samples.slice(1)){
+    const edges=k==='gpu'?[.1,.3,.8,.9].map(t=>t*j.seconds):[30,.8*j.seconds]
+    for(const s of active){
       if(k==='ram')check(phases.includes(s.phase))
       else if(s.sec>0){
-        const edges=k==='gpu'?[.1,.3,.8,.9].map(t=>t*j.seconds):[30,720]
         const i=edges.filter(edge=>s.sec>=edge).length
         check(s.phase===phases[i]||(k==="gpu"&&s.phase==="render"&&s.sec>=edges[2]&&s.sec<=edges[2]+3)||edges.some((b,j)=>Math.abs(s.sec-b)<.002&&[phases[j],phases[j+1]].includes(s.phase)))
       }
     }
   }
-  if(k==='ssd'||k==='hdd'){
-    check(p.smartSamples===r.samples.length)
+  if(disk(k)){
     check(r.facts.SMART==='Good'&&['criticalWarning','mediaErrors','pending','reallocated','uncorrectable'].every(v=>p[v]==null||p[v]===0))
     check((p.percentageUsed??0)<100)
-    if(k==='hdd')check(p.pending===0&&p.reallocated===0&&p.sampleMiB===256)
+    if(k==='hdd')check(p.pending===0&&p.reallocated===0)
+    if(j.level){
+      const pro=j.level===3
+      check(r.samples[0].phase==='smart'&&r.samples[0].sec<=3&&Math.abs(prev-r.elapsed)<=.002)
+      check(r.samples.slice(1).every((s,i)=>s.phase===(pro?'extended':'read')&&s.sec-r.samples[i].sec<=(pro?55:7)))
+      check(p.smartSamples>=r.samples.length&&(pro||p.smartSamples===r.samples.length)&&
+        p.smartSamples>=p.readSec/6&&p.smartSamples<=Math.ceil(r.elapsed)+3)
+      check(p.readOps===r.passes&&p.readSec>0&&p.readSec<=r.elapsed+.002&&r.elapsed-p.readSec<=15.01)
+      if(pro)check(p.extendedComplete===1&&p.readCoveragePct===100&&p.readSec<=j.seconds)
+      else check(p.readSec>=j.seconds)
+      return
+    }
+    check(p.smartSamples===r.samples.length)
+    if(k==='hdd')check(p.sampleMiB===256)
     else check(p.sampleMiB===128||p.fileReadMiBs>0)
     if(r.plan.write)check(p.writtenMiB===64&&p.writeMiBs>0)
   }
@@ -167,10 +230,14 @@ function summary(r,j,id,now,live){
   const peaks={}
   for(const s of r.samples)for(const k of fields)if(!(s.phase==="render"&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
   const incomplete=!live&&r.state==='completed'
-  return {id,signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,elapsed:r.elapsed,
+  return {id,signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,...(j.level?{level:j.level}:{}),elapsed:r.elapsed,
     state:incomplete?'incomplete':r.state,reason:incomplete?'Не получены все контрольные замеры. Нужна ручная проверка.':r.reason,
     finished:now,passes:r.passes,errors:r.errors,values,peaks,absent:r.missing,missingCount:r.missing.length,
-    facts:Object.fromEntries(Object.entries(r.facts).filter(([k])=>(k!=="Серийный номер платы"&&displayFields.includes(k))||memoryFields.test(k)||(k==="Серийный номер платы"&&r.facts[k]==="Прочитан и скрыт")))}
+    facts:Object.fromEntries(Object.entries(r.facts).filter(([k])=>{
+      if(k==="Серийный номер платы")return r.facts[k]==="Прочитан и скрыт"
+      if(j.kind==='mb'&&j.level&&boardFields.includes(k))return false
+      return displayFields.includes(k)||memoryFields.test(k)
+    }))}
 }
 export function ledger(db,key,clock=Date.now){
   const photoUrl=(lot,value)=>packPhotos(unpackPhotos(value).map(src=>'/photos/'+lot+'?v='+hash(src).slice(0,20)))
@@ -257,21 +324,27 @@ export function ledger(db,key,clock=Date.now){
     check(typeof ticket==='string'&&/^[a-f0-9]{48}$/.test(ticket))
     parseKey(publicKey)
     const now=clock(),nonce=token()
-    const j=get("UPDATE jobs SET claimed=?,expires=?+CASE WHEN kind='gpu' THEN 2700000 ELSE 1800000 END,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *",
-       now,now,nonce,nonce,publicKey,hash(ticket),now)
+    const j=get("UPDATE jobs SET claimed=?,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *",
+       now,nonce,nonce,publicKey,hash(ticket),now)
     current(j)
-    const sellerPlan=j.ord&&j.kind==="gpu"?bbSellerPlan(read(j.sale).a.summary):undefined
-    check(sellerPlan!==null,409,"В паспорте нет параметров GPU")
+    const seller=j.ord?read(j.sale).a.summary:null
+    const sellerPlan=seller&&(j.kind==='gpu'||seller.level)?bbSellerPlan(seller):undefined
+    check(sellerPlan!==null,409,"В паспорте нет параметров проверки")
+    // Unclaimed tickets still expire after 15 min. The native client chooses
+    // a level after claiming, so allow a full run plus 15 min for setup.
+    const duration=sellerPlan?.seconds??(seller?j.seconds:longest(j.kind))
+    run('UPDATE jobs SET expires=? WHERE id=?',now+(duration+900)*1000,j.id)
     cal.claim(j.id,build)
     return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,sellerPlan,seconds:sellerPlan?.seconds??j.seconds,live:true,challenge:nonce}
   }
   function receive({payload,signature},tick){
-    check(bound(payload,tick?65536:2000000)&&bound(signature,96))
+    check(bound(payload,tick?65536:reportBytes)&&bound(signature,96))
     const bytes=Buffer.from(payload,'base64')
     let m
     try{m=JSON.parse(bytes.toString())}catch{check(false)}
     check(typeof m?.job==='string'&&m.job.length===36)
-    const j=get('SELECT * FROM jobs WHERE id=?',m.job),now=clock()
+    let j=get('SELECT * FROM jobs WHERE id=?',m.job)
+    const now=clock()
     check(j?.pub&&verify('sha256',bytes,{key:parseKey(j.pub),dsaEncoding:format},Buffer.from(signature,'base64')),403)
     if(!tick&&j.received){
       const old=get('SELECT requestHash FROM attestations WHERE id=?',j.received)
@@ -281,13 +354,14 @@ export function ledger(db,key,clock=Date.now){
     current(j)
     if(tick){
       check(m.seq===j.seq&&m.nonce===j.nonce&&m.samples?.length>0&&m.samples.length<64,409)
-      checkSamples(m.samples,j.kind==="gpu"?Math.max(...gpuDurations):j.seconds)
+      checkSamples(m.samples,longest(j.kind),20)
       const sec=m.samples.at(-1).sec
       check(sec*1000<=now-j.claimed+1200)
       if(j.seq===0)check(m.samples.length===1&&sec<4)
-      else check(m.samples[0].sec>=j.lastSec&&sec-j.lastSec>=14&&sec-j.lastSec<=20&&
-        Math.abs((now-j.lastAt)-(sec-j.lastSec)*1000)<9000&&
-        Math.abs(now-get('SELECT stamp FROM ticks WHERE job=? AND seq=0',j.id).stamp-sec*1000)<10000)
+      else {
+        const first=get('SELECT stamp FROM ticks WHERE job=? AND seq=0',j.id).stamp
+        check(m.samples[0].sec>=j.lastSec&&onTime(j.kind,3,sec,now,first,j.lastSec,j.lastAt))
+      }
       const nonce=token()
       run('INSERT INTO ticks VALUES(?,?,?,?,?)',j.id,j.seq,now,hash(JSON.stringify(m.samples)),m.samples.length)
       run('UPDATE jobs SET nonce=?,seq=seq+1,lastAt=?,lastSec=? WHERE id=?',nonce,now,sec,j.id)
@@ -295,21 +369,23 @@ export function ledger(db,key,clock=Date.now){
     }
     check(m.challenge===j.challenge,409)
     const r=m.report
-    if(j.kind==='gpu'){
-      check([1200,1800].includes(r?.plan?.seconds)&&!r.plan.dxProbe&&[1,2,3].includes(r.plan.gpuMode))
-      j.seconds=r.plan.seconds
-      if(r.state==='completed')check(r.results?.dxWidth===(r.plan.renderWidth??640)&&r.results?.dxMode===r.plan.gpuMode)
-    }
+    const before=j.ord?read(j.sale):null
+    j=reportPlan(r,j,before?.a.summary)
     validate(r,j,now)
     const ticks=db.prepare('SELECT seq,stamp,digest,count FROM ticks WHERE job=? ORDER BY seq').all(j.id)
-    let offset=0
+    let offset=0,lastSec=0,lastAt=0
     for(const t of ticks){
       const chunk=r.samples.slice(offset,offset+t.count)
       check(hash(JSON.stringify(chunk))===t.digest,409)
+      const sec=chunk.at(-1).sec
+      // The exact profile is signed in the final report. Reapply the tighter
+      // timing limits for ordinary jobs to every checkpoint before signing.
+      if(offset)check(onTime(j.kind,j.level,sec,t.stamp,ticks[0].stamp,lastSec,lastAt),409)
+      lastSec=sec;lastAt=t.stamp
       offset+=t.count
     }
-    const live=j.kind==='mb'||(m.last===j.nonce&&m.seq===j.seq&&ticks.length>0&&r.elapsed>=j.lastSec-.5&&
-      r.elapsed-j.lastSec<20&&now-ticks[0].stamp>=r.elapsed*1000-10000&&now-j.lastAt<=120000)
+    const live=j.kind==='mb'&&!j.level||(m.last===j.nonce&&m.seq===j.seq&&ticks.length>0&&r.elapsed>=j.lastSec-.5&&
+      r.elapsed-j.lastSec<checkpointGap(j.kind,j.level)&&now-ticks[0].stamp>=r.elapsed*1000-10000&&now-j.lastAt<=120000)
     const id=randomUUID(),s=summary(r,j,id,now,live)
     s.condition=assessCondition(s)
     cal.attach(j.id,s,r.plan.write)
@@ -318,7 +394,6 @@ export function ledger(db,key,clock=Date.now){
     const samplesHash=hash(JSON.stringify(r.samples.map(s=>[s.sec,s.phase,...fields.map(k=>s[k]??null)])))
     const dedupe=s.state==='completed'&&r.samples.length>=8?samplesHash:null
     if(dedupe)check(!get('SELECT id FROM attestations WHERE sampleHash=?',dedupe),409,'Повтор набора измерений')
-    const before=j.ord?read(j.sale):null
     const verdict=j.ord?compare({...before.a.summary,unit:before.unit},{...s,unit:r.unitHash}):null
     const evidence=JSON.stringify({report:r,ticks,challenge:j.challenge,clientKey:j.pub,proof:signature,body:payload})
     const device=hasUnit({unit:r.unitHash})?hash(JSON.stringify([j.lot,j.kind,r.unitHash])):null
@@ -350,7 +425,14 @@ export function ledger(db,key,clock=Date.now){
     }
     run('INSERT INTO checks VALUES(?,?,?,?,?)',id,j.actor,j.ord||j.lot,now,verdict?.comparison||s.state)
     audit(j.actor,'tester-report',id)
-    return {id,state:s.state,comparison:verdict?.comparison,...(j.ord&&j.kind==="gpu"?{card:bbCardData(before.a.summary,s,verdict)}:{})}
+    const answer={id,state:s.state,comparison:verdict?.comparison}
+    if(j.ord){
+      answer.card=bbCardData(before.a.summary,s,verdict)
+      // The Windows bridge limits its acknowledgement to 64 KiB.
+      if(Buffer.byteLength(JSON.stringify(answer))>65536)delete answer.card.groups
+      if(Buffer.byteLength(JSON.stringify(answer))>65536)delete answer.card
+    }
+    return answer
   }
   function passport(id){
     const record=read(id),a=record?.a

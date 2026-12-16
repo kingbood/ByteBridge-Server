@@ -1,5 +1,5 @@
 import {bbApplyModel} from "./model-review.js";
-import {bbOrderSuffix,bbSendCard} from "./order-profile.js";
+import {bbOrderSuffix,bbSendCard,bbSamePlan} from "./order-profile.js";
 import {receiveTesterResult} from "./tab-return.js";
 import {handoff} from "./handoff.js";
 import {assessCondition} from "./condition.js";
@@ -7,7 +7,7 @@ import {compare} from "./identity.js";
 import {seeds} from "./parts.js";
 // Private handoff for the static GitHub Pages build. No trust is placed in
 // reports from a seller-controlled computer. No Worker API accepts these.
-import {profiles,gpuDurations,validCycle,currentTester} from "./tester-profile.js";
+import {profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
 // Append only, matching the compact metric order in Core/Pages.cs.
 const metricNames="activeSec stopC tempSamples idleC meanC marginC stressLoad stressMhz stressWatts earlyRate lateRate rateChangePct clockChangePct thermalFlags throttleReads slowdownFlags powerFlags sensorLosses minTjMarginC wheaEvents displayResets diskEvents availableRamMiB availableCommitMiB gpuPreflightErrors vramBufferMiB vramSegments vramPatterns vramHostWords vramInitialRounds vramWarmRounds vramRounds vramErrors computeErrors integerErrors integerRuns checkedGflops dxWidth dxHeight dxFrames dxErrors dxPixels dxFps dxActiveSec dxHresult vramSec stressSec renderSec warmVramSec benchSec rampSec fillSec verifySec workers shaErrors sha256MiBs cpuFloatChecks cpuFloatErrors cpuIntegerChecks cpuIntegerErrors bufferMiB ramErrors ramPatterns ramVerifiedMiB smartSamples readCoveragePct sampleMiB sampleReadMiBs readErrors readMaxMs slowReads availableSpare spareThreshold unsafeShutdowns powerOnHours percentageUsed pending reallocated mediaErrors criticalWarning uncorrectable minute1 minute2 minute3 minute4 minute5 minute6 minute7 minute8 minute9 minute10 minute11 minute12 minute13 minute14 minute15".split(" ");
 function expand(r){
@@ -42,11 +42,10 @@ const keyOf = id => "bytebridge.job.v1." + id;
 const hex = bytes => Array.from(bytes, b=>b.toString(16).padStart(2,"0")).join("");
 const supported = kind => Object.hasOwn(profiles,kind);
 const now = () => Date.now();
-const lifetime = 2*60*60*1000;
-const sameProfile = "Откройте ссылку из отчёта в том же браузере и профиле, где создавали объявление. Если прошло два часа, начните новую проверку.";
+const sameProfile = "Откройте ссылку из отчёта в том же браузере и профиле, где создавали объявление. Если задание истекло, начните новую проверку.";
 function pending(id) {
   const name=keyOf(id), job=JSON.parse(localStorage.getItem(name)||"null");
-  if (job && (job.issued>now()+30000 || now()-job.issued>lifetime)) {
+  if (job && (job.issued>now()+30000 || now()-job.issued>bbJobLifetime(job.kind))) {
     localStorage.removeItem(name);
     return null;
   }
@@ -87,9 +86,10 @@ export function testerPages({one,run,persist,refresh,locked}){
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     window.dispatchEvent(new Event("bb-job"));
     receiveTesterResult(id,job);
-    const suffix=sep=>buyer&&kind==="gpu"?bbOrderSuffix(order(listing.id)?.sale,sep):"";
+    const sale=buyer?order(listing.id)?.sale:null;
+    const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.3.0",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.4.0",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -125,6 +125,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       if(job.buyer){
         const row=order(job.id);
         ensure(r.buyer===true&&row&&row.created===job.created&&row.kind===r.kind,"Заказ недоступен для этой проверки.");
+        if(r.state==="completed"&&(row.sale?.level||r.level))ensure(bbSamePlan(row.sale,r),"Параметры проверки отличаются от паспорта продавца. Откройте тестер из заказа.");
         const comparison=compare(row.sale,r);
         const result={id:crypto.randomUUID(),...comparison,summary:r};
         run("INSERT INTO order_passports(orderId,saleRef,buyerReport) VALUES(?,?,?) ON CONFLICT(orderId) DO UPDATE SET buyerReport=excluded.buyerReport",[job.id,row.saleRef||"null",JSON.stringify(result)]);
@@ -158,14 +159,14 @@ function validate(r,job){
   const fields=(x,max,test)=>object(x)&&Object.keys(x).length<=max&&Object.entries(x).every(([k,v])=>k.length<=60&&test(v));
   const short=x=>typeof x==="string"&&x.length<=160;
   const count=x=>Number.isSafeInteger(x)&&x>=0;
-  ensure(object(r)&&r.kind===job.kind&&((r.v===2&&[currentTester,"0.7.0"].includes(r.version)&&(r.kind==="gpu"&&r.version===currentTester?gpuDurations.includes(r.seconds):r.seconds===profiles[r.kind]))||(r.v===1&&r.seconds===({gpu:600,cpu:300,ram:600,ssd:60,hdd:120,mb:0})[r.kind]))&&short(r.model)&&short(r.reason));
+  ensure(object(r)&&r.kind===job.kind&&((r.v===2&&[currentTester,"0.7.0"].includes(r.version)&&bbValidDuration(r))||(r.v===1&&!r.level&&r.seconds===({gpu:600,cpu:300,ram:600,ssd:60,hdd:120,mb:0})[r.kind]))&&short(r.model)&&short(r.reason));
   ensure(r.unit==null||typeof r.unit==="string"&&/^[a-f0-9]{64}$/.test(r.unit));
   ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
   ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);
   ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
   if(r.state==="completed"){
     ensure(r.errors===0&&r.model.trim());
-    if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&[1200,1800].includes(r.seconds)&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester до 0.11.7 или новее. Для нового паспорта GPU нужна проверка на 20 или 30 минут.");
+    if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&(r.level||[1200,1800].includes(r.seconds))&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester и повторите проверку GPU с выбранным уровнем.");
     if(r.v===2)ensure(validCycle(r)&&assessCondition(r).score!==null,"В отчёте нет всех обязательных этапов или превышен порог остановки.");
     if(r.kind==="gpu"&&Object.hasOwn(r.values,"gpuPreflightErrors"))ensure(r.values.gpuPreflightErrors===0);
     if(["gpu","cpu","ram"].includes(r.kind))ensure(r.elapsed>=r.seconds-1&&Number.isFinite(r.peaks.temp));

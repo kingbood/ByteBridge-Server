@@ -16,7 +16,7 @@ export function TestConnection({ id, purpose, db, update, busy, toast }) {
   if (!db.hardwareEnabled) return <p>Проверка через Windows доступна на тестовом сервере с ключами подписи. Здесь подключение отключено.</p>;
   const connection = session && location.hostname + " " + session.token;
   return <section className="stack test-connection">
-    <strong>ByteBridge Hardware Tester</strong>
+    <h2 className="bb-ticket-title"><span className="passport-hardware">HARDWARE</span><span className="passport-digital">Tester</span></h2>
     <p>Windows 10/11 · RTX 4070 и RX 7800 XT. Короткая проверка буфера 16 МиБ. Отчёт не заменяет полную диагностику.</p>
     {db.testerUrl ? <a href={db.testerUrl} className="secondary">Скачать для Windows x64</a> : <small>Подписанный установщик ещё не опубликован. Доступ для участников стенда.</small>}
     <details><summary>Что передаётся при проверке</summary><p>Модель, PCI, объём памяти, версия BIOS, хеш UUID видеокарты, доступные датчики, время и результаты проверки. Перед отправкой клиент покажет отчёт и запросит согласие.</p></details>

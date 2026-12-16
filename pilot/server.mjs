@@ -7,7 +7,7 @@ import {readFileSync,createReadStream,statSync,existsSync} from 'node:fs'
 import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {handleRequest} from '../app/api/service.js'
-import {hash,requireThat as check} from './ledger.mjs'
+import {hash,reportBytes,requireThat as check} from './ledger.mjs'
 import {open,root} from './store.mjs'
 const derive=promisify(scrypt)
 async function body(req,n){
@@ -134,7 +134,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       const setSession=s=>res.setHeader('Set-Cookie',cookie+'='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(s?28800:0)+(local?'':'; Secure'))
       if(post&&native){
         rate('native'+ip,240)
-        const data=await body(req,path==='/v1/reports'?2000000:path==='/v1/checkpoint'?70000:4096)
+        const data=await body(req,path==='/v1/reports'?reportBytes:path==='/v1/checkpoint'?70000:4096)
         const result=await tx(()=>{
           if(path!=='/v1/claim')return authority.receive(data,path==='/v1/checkpoint')
           ops.claim(data)

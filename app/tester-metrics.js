@@ -3,6 +3,10 @@ const peaks={
   watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
 };
 const result={
+  readUniqueMiB:"Уникально прочитано, МиБ",readSec:"Время чтения, с",
+  boardObservationSec:"Наблюдение за платой, с",boardPnpScans:"Опросы PnP",boardPnpDevices:"Устройства PnP при последнем опросе",
+  boardPnpAdded:"Подключения устройств",boardPnpRemoved:"Отключения устройств",boardPnpErrors:"Ошибки устройств PnP · максимум",
+  boardPnpEvents:"Предупреждения и ошибки Kernel-PnP",
   cpuAvxChecks:"AVX · сверено значений",cpuAvx2Checks:"AVX2 · сверено значений",
   cpuAvx512Checks:"AVX-512F · сверено значений",cpuFpuChecks:"FPU (FP64) · сверено значений",
   cpuVectorErrors:"Ошибки в дополнительных вычислениях CPU",

@@ -24,7 +24,7 @@ export function assessCondition(r){
   const invalid=missing("Данные неполны или противоречат друг другу. Повторите проверку.");
   if(!v||!p||!f||typeof r.model!=="string"||!validCycle(r)||
     !count(r.passes)||p.load>101||v.stressLoad<0||v.stressLoad>101||
-    !Number.isFinite(r.elapsed)||r.elapsed<0||r.elapsed>r.seconds+5||
+    !Number.isFinite(r.elapsed)||r.elapsed<0||r.elapsed>r.seconds+(r.level&&["ssd","hdd","mb"].includes(k)?20:5)||
     Object.values(v).some(n=>!Number.isFinite(n))||Object.values(p).some(n=>!Number.isFinite(n)||n<0))return invalid;
   const steps=[];
   let total=100,limit=100;
@@ -78,10 +78,10 @@ export function assessCondition(r){
       }
     }
   }else if(k==="ssd"||k==="hdd"){
-    if(!positive(r.elapsed)||!positive(v.stopC)||!positive(p.temp)||v.readFailureOffset!=null||r.elapsed>r.seconds)return invalid;
-    const direct=v.sampleMiB===(k==="ssd"?128:256)&&positive(v.sampleReadMiBs);
+    if(!positive(r.elapsed)||!positive(v.stopC)||!positive(p.temp)||v.readFailureOffset!=null||r.elapsed>r.seconds+(r.level?20:0))return invalid;
+    const direct=r.level||v.sampleMiB===(k==="ssd"?128:256)&&positive(v.sampleReadMiBs);
     if(!direct&&(v.sampleMiB!=null||v.sampleReadMiBs!=null))return invalid;
-    if(direct)deduct("SMART в норме · прочитано "+v.sampleMiB+" МиБ");
+    if(direct)deduct("SMART в норме · прочитано "+fmt(r.level?v.readUniqueMiB:v.sampleMiB)+" МиБ");
     else cap("Проверен только файл 64 МиБ",79);
     heat("Запас накопителя",v.stopC-p.temp);
     if(k==="ssd"){

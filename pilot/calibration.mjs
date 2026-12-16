@@ -1,5 +1,6 @@
 import {aggregate,compareRun} from '../app/calibration/stats.js'
 import {identity} from '../app/identity.js'
+import {bbLevelName} from '../app/tester-profile.js'
 import {createHash,createHmac} from 'node:crypto'
 const idOf=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const critical=['vramErrors','dxErrors','computeErrors','integerErrors','cpuFloatErrors','cpuIntegerErrors','shaErrors','ramErrors','readErrors','mediaErrors']
@@ -8,10 +9,10 @@ function measure(s,build,write){
  const model=identity(s)[1]||'Модель неизвестна'
  const driver=f['OpenCL · драйвер']
  const extras={gpu:[driver,v.dxWidth,v.dxHeight,v.vramBufferMiB,...(v.dxMode?["DirectX "+v.dxMode]:[])],cpu:[v.workers,f['Сокет']],ram:[f['ОЗУ, МиБ'],v.bufferMiB,...Object.keys(f).filter(k=>/^Модуль \d+|^Настроено /.test(k)).sort().map(k=>f[k])],ssd:[write,v.sampleMiB],hdd:[v.sampleMiB],mb:[]}
- const parts=[...identity(s).slice(2),...extras[kind]]
+ const parts=[...identity(s).slice(2),...extras[kind],...(s.level?[bbLevelName(s.level)]:[])]
  const key=idOf([kind,model,parts,s.version,s.seconds,build])
  const profile=[s.version,s.seconds+' с',...parts.filter(x=>x!==''&&x!=null)].join(' · ')
- const speed={gpu:v.dxFps,cpu:v.sha256MiBs,ram:v.ramVerifiedMiB/s.elapsed,ssd:v.sampleReadMiBs,hdd:v.sampleReadMiBs,mb:Number(f['Опрошено устройств PnP'])}[kind]
+ const speed={gpu:v.dxFps,cpu:v.sha256MiBs,ram:v.ramVerifiedMiB/s.elapsed,ssd:v.sampleReadMiBs??v.extendedReadMiBs,hdd:v.sampleReadMiBs??v.extendedReadMiBs,mb:Number(f['Опрошено устройств PnP'])}[kind]
  const temp=kind==='ram'?p.memoryC:p.temp
  const fault=critical.find(k=>v[k]>0)
  const reason=s.state!=='completed'||s.errors||fault?'Ошибки или неполный цикл':

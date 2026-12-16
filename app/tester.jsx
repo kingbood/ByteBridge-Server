@@ -2,7 +2,7 @@ import {bbOrderTable,bbOrderInfo,bbSamePlan,bbSellerPlan} from "./order-profile.
 import {RecoveryLink} from "./recovery-link";
 import React, { useEffect, useState } from "react";
 import { PassportFace } from "./passport-face";
-import { Activity, Download, MonitorPlay } from "lucide-react";
+import { Download, MonitorPlay } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { measurementRows, missingText } from "./tester-metrics";
 import { validCycle, currentTester, bbLoadSummary, bbLoadRule } from "./tester-profile.js";
@@ -35,40 +35,40 @@ export function LaunchButtons({p,busy,toast}){
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge.</div>}
-    <small>Windows 10/11 x64 · 1.3.0 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 1.4.0 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
-const durations={gpu:"20–30 мин",cpu:"15 мин",ram:"15 мин",hdd:"до 2 мин",ssd:"до 1 мин",mb:"без нагрузки"};
+const durations={gpu:"20 / 45 / 90 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
 export function TesterCard({p,toast,example=null}){
   const r=example||p.hardwareCheck;
   if(r)return <PassportReport key={p.id} p={p} r={r} toast={toast} example={!!example}/>;
   return <section className="bb-check bb-ticket" aria-label="Hardware Tester">
     <div className="bb-ticket-meta">ByteBridge / Диагностика <strong>{p.cat.toUpperCase()}</strong></div>
-    <h2 className="bb-ticket-title"><span className="passport-hardware">Hardware</span>{" "}<span className="passport-digital">Tester</span></h2>
+    <h2 className="bb-ticket-title"><span className="passport-hardware">HARDWARE</span><span className="passport-digital">Tester</span></h2>
     <div className="bb-ticket-device">
       <div><small>Проверка из объявления</small><b>{p.name}</b></div>
       <div><small>Время</small><b>{durations[p.cat]}</b></div>
     </div>
     <div role="group" className="bb-ticket-links" aria-label="О тестере">
-      <a className="bb-preview bb-method" href="./method.html?v=1.3.0" target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-method" href="./method.html?v=1.4.0" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      <a className="bb-preview" href={"./ByteBridge-3D.html?v=1.3.0#"+p.cat} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview" href={"./ByteBridge-3D.html?v=1.4.0#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>
-      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=1.3.0#intro" target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=1.4.0#intro" target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
       </a>
     </div>
     <ol>
       <li>Откройте ByteBridge Hardware Tester из объявления. Если программы ещё нет, скачайте и установите её.</li>
-      <li>В программе разрешите отправку результатов и запустите проверку.</li>
+      <li>В программе выберите Basic, Standard или Pro. Разрешите отправку результатов и запустите проверку.</li>
       <li>Вернитесь в объявление. После успешной проверки паспорт появится автоматически.</li>
     </ol>
     <details className="bb-ticket-help"><summary>Подготовка и помощь</summary>
       <p>Перед проверкой сохраните работу, отключите разгон и проверьте охлаждение. Подключите ноутбук к розетке.</p>
       <p>Если тестер не открылся, проверьте загрузки или нажмите «Скачать установщик». Оставьте эту вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge. Если отчёт не появился, нажмите «Скопировать ссылку» в тестере и вставьте её в адресную строку этой вкладки. Если в тестере есть выбор канала, установите новую версию поверх старой. Не переименовывайте и не пересылайте установщик из объявления.</p>
-      {globalThis.bbPages?.pilot?<p>Запустите проверку в течение 15 минут. Оставьте страницу открытой, пока программа отправляет результаты.</p>:<p>Откройте отчёт в том же браузере и профиле, где создали объявление. Если открылся другой браузер, скопируйте ссылку из программы и вставьте её в нужное окно. Ссылка действует два часа с момента запуска проверки на сайте.</p>}
+      {globalThis.bbPages?.pilot?<p>Запустите проверку в течение 15 минут. Оставьте страницу открытой, пока программа отправляет результаты.</p>:<p>Откройте отчёт в том же браузере и профиле, где создали объявление. Если открылся другой браузер, скопируйте ссылку из программы и вставьте её в нужное окно. Срок действия ссылки учитывает максимальное время проверки и ещё два часа на возврат.</p>}
       {p.cat==="gpu"&&<p>Для проверки видеокарты нужны OpenCL, DirectX 11 и доступ к датчику температуры.</p>}
     </details>
     {p.cat==="gpu"&&<p className="bb-ticket-safety">Если на экране появились полосы или изображение мигает, остановите проверку и сохраните отчёт.</p>}
@@ -95,7 +95,7 @@ const topics={
   wear:["Ресурс и запись",/powerOnHours|powerCycles|hostWrites|percentageUsed|mediaErrors|criticalWarning|writeMiBs|writtenMiB|availableSpare|spareThreshold|unsafeShutdowns/],
   read:["Выборочное чтение",/sample|fileRead|writtenMiB|writeMiBs|^read|slowReads|extended|Блоки чтения|Ошибки сверки|Длительность/],
   board:["Конфигурация платы",/Ревизия|BIOS|процессор|RAM|модулей|Производитель/],
-  ports:["Контроллеры и разъёмы",/PCI|USB|SATA|Сеть|Аудио|PnP|pnpGroupErrors/]
+  ports:["Контроллеры и разъёмы",/PCI|USB|SATA|Сеть|Аудио|PnP|pnpGroupErrors|boardPnp|boardObservation/]
 };
 
 function PassportReport({p,r,toast,example}){
@@ -229,7 +229,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>}
       {r.state==="completed"&&score==null&&<p className="bb-warning">Нет подтверждения всех этапов профиля. Балл полноты не присвоен.</p>}
       {r.truncated&&<p className="bb-warning">Сводка сокращена для передачи в браузер. Полный отчёт можно сохранить в тестере.</p>}
-      <a className="bb-preview" href="./method.html?v=1.3.0" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
+      <a className="bb-preview" href="./method.html?v=1.4.0" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
     </>}
   </>;
 }
@@ -241,27 +241,11 @@ function CertificateLink({id}){
 export function Comparison({before,report}){
   const {summary:s,comparison,message,differences,changes,missing}=report;
   const legacyMismatch=comparison==="MATCH"&&!bbSamePlan(before,s);
-  const displayRating=r=>{
-    const {grade,score}=assessCondition(r);
-    return grade?grade+" · "+score+"/100":"Без оценки";
-  };
-  const old=new Map(before?measurementRows(before):[]),fresh=new Map(measurementRows(s));
-  const names=[...new Set([...old.keys(),...fresh.keys()])];
-  const verdict={MATCH:"Признаки совпали","PARTIAL MATCH":"Частичное совпадение",MISMATCH:"Найдено расхождение",UNVERIFIABLE:"Экземпляр не подтверждён"}[comparison];
   return <section className="bb-compare">
-    {s.kind!=="gpu"&&<strong className={comparison==="MATCH"&&!legacyMismatch?"bb-ok":"bb-review"}>{legacyMismatch?"Нужна повторная сверка":verdict}</strong>}
-    {(s.kind!=="gpu"||comparison!=="MATCH"||legacyMismatch)&&<p>{message}</p>}
+    {legacyMismatch?<p>Условия проверки отличаются. Повторите сверку из заказа.</p>:comparison!=="MATCH"&&<p>{message}</p>}
     {bbOrderTable(React.createElement,before,s,report)}
     {[[differences,"Не совпало"],[changes,"Изменилось"],[missing,"Нет данных"]].map(([list,title])=>list?.length>0&&<p key={title}><b>{title}</b> · {list.join(", ")}</p>)}
     {s.state!=="completed"&&<p>{s.reason}<RecoveryLink report={s}/></p>}
-    {s.kind!=="gpu"&&<details><summary>Сравнить показатели</summary>
-      <div className="bb-diff"><b>Параметр</b><b>Продавец</b><b>Покупатель</b>
-      <span>Класс и балл</span><span>{displayRating(before)}</span><span>{displayRating(s)}</span>
-      <span>Модель</span><span>{before?.model||"—"}</span><span>{s.model||"—"}</span>
-      {names.map(n=><React.Fragment key={n}><span>{n}</span><span>{old.get(n)??"—"}</span><span>{fresh.get(n)??"—"}</span></React.Fragment>)}
-      </div>
-      <small>Температура, скорость и частоты зависят от условий. Прочерк означает отсутствие данных.</small>
-    </details>}
   </section>
 }
 export function BuyerCheck({order:o,p,busy,update,toast}){
@@ -269,11 +253,10 @@ export function BuyerCheck({order:o,p,busy,update,toast}){
   if(o.state!=="received"&&!report)return null;
   const confirm=bbSamePlan(p.hardwareCheck,report?.summary)&&report?.comparison==="MATCH"&&report.summary.state==="completed"&&!p.invalidSignature;
   return <section className="bb-buyer">
-    {report?.summary?.kind!=="gpu"&&<div className="bb-top"><Activity size={19}/>СВЕРКА С ПАСПОРТОМ</div>}
     {report&&<Comparison before={p.hardwareCheck} report={report}/>}
-    {o.state==="received"&&<>{!report&&<p>{p.hardwareCheck?"Продавец проверил "+p.hardwareCheck.model+".":"Демонстрационный товар без исходного отпечатка. Подтвердить экземпляр нельзя."} {p.cat==="gpu"?bbOrderInfo(p.hardwareCheck):"Сверка займёт "+durations[p.cat]}.</p>}
+    {o.state==="received"&&<>{!report&&<p>{p.hardwareCheck?"Продавец проверил "+p.hardwareCheck.model+".":"Демонстрационный товар без исходного отпечатка. Подтвердить экземпляр нельзя."} {p.cat==="gpu"||p.hardwareCheck?.level?bbOrderInfo(p.hardwareCheck):"Сверка займёт "+durations[p.cat]}.</p>}
       {confirm?<button className="primary" onClick={()=>update("check",o.id,{confirm:true,reportId:report.id})} disabled={busy}>Подтвердить соответствие</button>:
-        p.cat==="gpu"&&!bbSellerPlan(p.hardwareCheck)?null:<LaunchButtons p={{id:o.id,created:o.created,cat:p.cat,recheck:true}} busy={busy} toast={toast}/>}
+        (p.cat==="gpu"||p.hardwareCheck?.level)&&!bbSellerPlan(p.hardwareCheck)?null:<LaunchButtons p={{id:o.id,created:o.created,cat:p.cat,recheck:true}} busy={busy} toast={toast}/>}
       <small>{globalThis.bbPages?.pilot?"Сервер сверяет оба отчёта.":"Деморежим. Сверка и спор сохраняются только в этом браузере."} При существенном расхождении откроется спор. Автоматического возврата денег нет.</small>
     </>}
   </section>

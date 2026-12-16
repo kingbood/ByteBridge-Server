@@ -44,13 +44,16 @@ export function stageReadings(r){
   }else if(kind==="ssd"||kind==="hdd"){
     add("SMART",null,[f.SMART,stat("Замеров ",v.smartSamples),stat("Наработка ",v.powerOnHours," ч")],
       (f.SMART&&f.SMART!=="Good")||v.mediaErrors>0||v.criticalWarning>0||v.pending>0||v.reallocated>0||v.uncorrectable>0||v.percentageUsed>=100);
-    if(kind==="ssd")add("Сверка файла · по выбору",null,[stat("Запись ",v.writtenMiB," МиБ"),stat("Чтение ",v.fileReadMiBs," МиБ/с"),
+    if(kind==="ssd"&&!r.level)add("Сверка файла · по выбору",null,[stat("Запись ",v.writtenMiB," МиБ"),stat("Чтение ",v.fileReadMiBs," МиБ/с"),
       v.writtenMiB>0&&errors(r.errors)],r.errors>0&&v.writtenMiB>0);
-    add("Выборочное чтение",null,[stat("",v.sampleMiB," МиБ"),stat("",v.sampleReadMiBs," МиБ/с"),errors(v.readErrors),
+    add(r.level===3?"Полное чтение":"Выборочное чтение",v.readSec,[stat("",v.readUniqueMiB??v.sampleMiB," МиБ"),stat("",v.extendedReadMiBs??v.sampleReadMiBs," МиБ/с"),errors(v.readErrors),
       stat("Чтение до 1 МиБ, QD1 · ",v.readIOPS," оп/с"),stat("95 % чтений до ",v.readP95Ms," мс"),
       stat("Сбой на смещении ",v.readFailureOffset," байт")],v.readErrors>0||v.readFailureOffset!=null);
   }else if(kind==="mb"){
     add("BIOS",null,[f.BIOS]);
+    if(r.level)add("Наблюдение за платой",v.boardObservationSec,[stat("Опросов ",v.boardPnpScans),
+      stat("Подключений ",v.boardPnpAdded),stat("Отключений ",v.boardPnpRemoved),stat("Ошибок устройств ",v.boardPnpErrors)],
+      v.boardPnpErrors>0||v.boardPnpEvents>0||v.wheaEvents>0);
     add("Опрос Windows",null,[f["Опрошено устройств PnP"]&&"Устройств "+f["Опрошено устройств PnP"],errors(v.pnpGroupErrors)],v.pnpGroupErrors>0);
     for(const group of boardFields){
       const count=f[group+" · устройств"],issues=v[group+" · ошибки PnP"];
@@ -147,10 +150,10 @@ export function evidence(r) {
     note="Сумма за все проходы учитывает повторные обращения к одному буферу. Отдельную планку и области, занятые Windows, такой тест не изолирует. Для более широкого охвата нужен загрузочный тест памяти.";
   }else if(k==="ssd"||k==="hdd"){
     for(const x of ["Ёмкость, байт","Интерфейс","Прошивка","SMART"])field(x);
-    measured("powerOnHours","Наработка");measured("powerCycles","Включения");measured("sampleReadMiBs","Скорость чтения выборки");
+    measured("powerOnHours","Наработка");measured("powerCycles","Включения");measured(r.level===3?"extendedReadMiBs":"sampleReadMiBs","Скорость чтения");
     if(modern){measured("readMaxMs","Задержка чтения");measured("readCoveragePct","Доля прочитанных данных")}
     show("SMART",f.SMART||"Нет данных");show("Наработка",fmt(v.powerOnHours," ч"));
-    show("Прочитано выборочно",fmt(v.sampleMiB," МиБ"));show("Чтение выборки",fmt(v.sampleReadMiBs," МиБ/с"));
+    show("Прочитано выборочно",fmt(v.readUniqueMiB??v.sampleMiB," МиБ"));show("Чтение выборки",fmt(v.extendedReadMiBs??v.sampleReadMiBs," МиБ/с"));
     if(k==="ssd"){
       measured("percentageUsed","Оценка ресурса контроллером");measured("hostWritesGiB","Объём записи хостом");measured("mediaErrors","Ошибки носителя");
       if(/nvme/i.test(f["Интерфейс"]||""))measured("criticalWarning","Предупреждения NVMe");
@@ -161,6 +164,7 @@ export function evidence(r) {
       for(const [key,label] of [["reallocated","Переназначенные секторы"],["pending","Нестабильные секторы"],["uncorrectable","Неисправимые секторы"]]){measured(key,label);show(label,fmt(v[key]))}
       note="Тест читает отдельные участки диска. Дефект между ними может остаться незамеченным. RAW-атрибуты зависят от модели.";
     }
+    if(r.level)note=r.level===3?"Последовательное чтение без записи. Сверьте фактический охват диска.":"Диск проверяли выборочно без записи. При повторном чтении тех же участков охват не растёт.";
   }else if(k==="mb"){
     for(const x of ["Производитель","Ревизия","BIOS","Установленный процессор","Слоты RAM по SMBIOS","Установлено модулей","Опрошено устройств PnP"]) {field(x);show(x,f[x]||"Нет данных")}
     for(const x of boardFields)field(x+" · устройств",x);

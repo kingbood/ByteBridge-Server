@@ -30,25 +30,30 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.3.0");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.4.0");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
   assert.equal(download.href,"bytebridge://pages/"+fields.slice(2).join("/"));
   return {id,short:fields[3],key:fields[4],cat};
 };
-async function fixture(task,state="completed",values={},duration){
-  const {cat,key,short}=task,seconds={gpu:duration??1200,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
+async function fixture(task,state="completed",values={},duration,level){
+  const {cat,key,short,buyer}=task,seconds=duration??{gpu:1200,cpu:900,ram:900,ssd:60,hdd:120,mb:0}[cat];
   const defaultValues={stopC:cat==="hdd"?48:cat==="ssd"?60:70,activeSec:462,tempSamples:905,
     ...Object.fromEntries(Array.from({length:cat==="gpu"?20:15},(_,i)=>["minute"+(i+1),42])),
     ...({gpu:{integerRuns:3,integerErrors:0,vramErrors:0,computeErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,dxFrames:600,dxPixels:138240000,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:1,vramSec:120,stressSec:240,renderSec:600,warmVramSec:120,benchSec:120,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,vramBufferMiB:64,gpuPreflightErrors:0,checkedGflops:312},
       cpu:{shaErrors:0,cpuFloatErrors:0,cpuIntegerChecks:256,cpuIntegerErrors:0,cpuFloatChecks:256,rampSec:30,stressSec:690,benchSec:180,sha256MiBs:123},ram:{fillSec:400,verifySec:400,ramPatterns:12,ramVerifiedMiB:1024,ramErrors:0,bufferMiB:64},ssd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:128,sampleReadMiBs:612},
       hdd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:256,sampleReadMiBs:120,pending:0,reallocated:0},mb:{pnpGroupErrors:0}})[cat]};
-  const r={v:2,signed:true,identified:true,condition:{grade:"A"},grade:"A",stars:5,score:100,version:"0.8.0",kind:cat,seconds,model:"Test only",state,finished:Date.now(),reason:"Fixture",
+  const r={v:2,level,buyer,signed:true,identified:true,condition:{grade:"A"},grade:"A",stars:5,score:100,version:"0.8.0",kind:cat,seconds,model:"Test only",state,finished:Date.now(),reason:"Fixture",
     elapsed:seconds,passes:16,errors:state==="fault"?1:0,values:{...defaultValues,...values},peaks:{temp:42,...(values.dxMode===3&&values.dxLoad===93?{hotspot:52,memoryC:49}:{})},facts:{SMART:"Good",BIOS:"2.0","Опрошено устройств PnP":"16"},absent:[],missingCount:0};
+  if(level&&["ssd","hdd"].includes(cat)){
+    r.facts["Ёмкость, байт"]="1073741824";
+    r.passes=values.readOps;
+    r.elapsed=values.readSec+8;
+  }
   const aes=await crypto.subtle.importKey("raw",Buffer.from(key,"hex"),"AES-GCM",false,["encrypt"]);
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Buffer.from("bb1/"+short+"/"+cat)},aes,gzipSync(Buffer.from(JSON.stringify(r))));
+  const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Buffer.from((buyer?"bb-order1/":"bb1/")+short+"/"+cat)},aes,gzipSync(Buffer.from(JSON.stringify(r))));
   return "#bb-result/"+short+"."+Buffer.concat([iv,Buffer.from(result)]).toString("base64url");
 }
 const gpu=issue("gpu"),ram=issue("ram");
@@ -95,7 +100,7 @@ await assert.rejects(page.accept(await fixture(preflight,"completed",{gpuPreflig
 assert.equal(rows.get(preflight.id).state,"draft");
 const expired=issue("cpu");
 const entry="bytebridge.job.v1."+expired.short;
-values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-3*3600*1000}));
+values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-5*3600*1000}));
 await assert.rejects(page.accept(await fixture(expired)));
 assert.equal(writes,8+42);
 // New counters are conditional. Earlier clients have no extension fields.
@@ -287,4 +292,67 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     assert.equal(other.modelReview.declared,name)
   }
   console.log("Model correction, aliases and GPU suffixes passed")
+}
+
+// Round-trip all ranked profiles through the encrypted Pages transport and
+// pin the same plan in both buyer entry points. Disks can finish Pro early.
+{
+  const {bbLevelDurations,bbJobLifetime,bbLevelName,bbValidDuration}=await import("../app/tester-profile.js");
+  const {bbCardData,bbSamePlan,bbOrderSuffix}=await import("../app/order-profile.js");
+  for(const [kind,times] of Object.entries(bbLevelDurations)){
+    for(const level of [1,2,3]){
+      const seconds=times[level-1],disk=["ssd","hdd"].includes(kind),full=disk&&level===3;
+      const readOps=full?1024:256;
+      const metrics={
+        gpu:{vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,
+          dxLoad:50,dxObservedSec:seconds*.45,dxHighSec:0,dxTargetSec:seconds*.4,dxLongestHighSec:0},
+        cpu:{stressSec:seconds*.8-30,benchSec:seconds*.2},
+        ram:{fillSec:seconds*.48,verifySec:seconds*.5},
+        mb:{boardObservationSec:seconds,boardPnpScans:[0,6,41,121][level],boardPnpDevices:16,boardPnpAdded:2,boardPnpRemoved:1,boardPnpErrors:0}
+      }[kind]??{readOps,readSec:full?6:seconds,readUniqueMiB:readOps,readIOPS:readOps/(full?6:seconds),
+         readMeanMs:5,readP50Ms:1,readP95Ms:4,readP99Ms:5,readCoveragePct:full?100:25,
+         ...full?{sampleMiB:undefined,sampleReadMiBs:undefined,extendedMiB:1024,extendedReadMiBs:170.67,extendedComplete:1}:
+           {sampleMiB:readOps,sampleReadMiBs:readOps/seconds}};
+      const params={...metrics,activeSec:seconds*.75,tempSamples:seconds};
+      const issueReport=async (task,l,changes={})=>fixture(task,"completed",{...params,...changes},seconds,l);
+      const task=issue(kind),slot="bytebridge.job.v1."+task.short;
+      if(level===3){
+        assert(bbJobLifetime(kind)>seconds*1000);
+        values.set(slot,JSON.stringify({...JSON.parse(values.get(slot)),issued:Date.now()-seconds*1000}));
+      }
+      await assert.rejects(page.accept(await issueReport(task,level%3+1)));
+      await page.accept(await issueReport(task,level));
+      const sale=JSON.parse(rows.get(task.id).data).hardwareCheck;
+      assert.equal(sale.level,level);
+      assert.equal(sale.seconds,seconds);
+      assert(validCycle(sale));
+      assert(!bbValidDuration({...sale,level:String(level)}));
+      assert(!bbValidDuration({...sale,level:4}));
+      assert(!bbSamePlan(sale,{...sale,level:0}));
+      assert(bbSamePlan(sale,sale));
+      assert(bbCardData(sale,sale,{comparison:"MATCH"}).rows.some(([key,x,mid])=>key==="Уровень"&&x===bbLevelName(level)&&mid==="Совпадает"));
+      const suffix="/"+seconds+(kind==="gpu"?"/1/640/":"/0/0/")+level;
+      assert.equal(bbOrderSuffix(sale,"/"),suffix);
+      let buyerReport;
+      const order={id:crypto.randomUUID(),created:Date.now(),cat:kind,recheck:true,saleRef:JSON.stringify(sale)};
+      const checkout=testerPages({
+        refresh(){},locked:async fn=>fn(),persist(){},one:()=>order,
+        run:(sql,args)=>{if(sql.startsWith("INSERT INTO order_passports"))buyerReport=JSON.parse(args[2])}
+      });
+      checkout.start(order,"download");
+      assert(download.download.endsWith(suffix.replaceAll("/","-")+".exe"));
+      checkout.start(order,"open");
+      assert(download.href.endsWith(suffix));
+      const [short,key]=download.href.split("/").slice(4,6);
+      const buyer={cat:kind,short,key,buyer:true};
+      if(kind==="gpu")await assert.rejects(checkout.accept(await issueReport(buyer,level,{dxWidth:1280,dxHeight:720,dxPixels:552960000})),/Параметры проверки/);
+      assert.equal(await checkout.accept(await issueReport(buyer,level)),"orders/"+order.id);
+      assert.equal(buyerReport.summary.level,level);
+      const corrupted=kind==="mb"?[{boardPnpScans:1},{wheaEvents:1},{boardPnpEvents:1},{boardPnpErrors:1}]:
+        disk?[{readSec:0},{readUniqueMiB:0},{readCoveragePct:50},{extendedComplete:0},{readOps:1}]:
+        kind==="gpu"?[{dxMode:undefined},{renderSec:seconds/2-1}]:[{tempSamples:1}];
+      for(const changes of corrupted)assert(!validCycle({...sale,values:{...sale.values,...changes}}),kind+" "+JSON.stringify(changes));
+    }
+  }
+  console.log("Passed all 18 levels, encrypted reports, lock on buyer parameters, URI, download, expiry and incomplete evidence.");
 }

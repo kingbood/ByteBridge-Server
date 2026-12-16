@@ -4,7 +4,7 @@ import { Star, Copy, ChevronDown } from "lucide-react";
 import { assessCondition } from "./condition.js";
 import { metrics, checkedTime, passportId } from "./passport";
 import { duration } from "./tester-metrics";
-import { currentTester, bbLoadRows } from "./tester-profile.js";
+import { currentTester, bbLoadRows, bbLevelName, bbPlanTime } from "./tester-profile.js";
 
 function summaryRows(r,data){
   const values=Object.fromEntries(data.main);
@@ -33,7 +33,7 @@ function summaryRows(r,data){
       ({"Установленный процессор":"Процессор","Слоты RAM по SMBIOS":"Слоты ОЗУ","Опрошено устройств PnP":"Устройства PnP","Ошибки групп PnP":"Ошибки PnP"})[label]||label,value
     ]),["Проверка портов","Вручную"]];
     default: return [...rows,["Объём",volume>0?num(Math.round(volume/1e9))+" ГБ":"Нет данных"],
-      field("SMART"),field("Наработка"),peak,field("Интерфейс"),field("Чтение выборки"),field("Прочитано выборочно"),
+      field("SMART"),field("Наработка"),peak,field("Интерфейс"),field("Чтение выборки",r.level===3?"Полное чтение":"Чтение выборки"),field("Прочитано выборочно",r.level?"Уникально прочитано":"Прочитано выборочно"),
       ...(r.kind==="ssd"?[field("Использовано ресурса"),field("Ошибки носителя")]:
       [field("Переназначенные секторы","Переназначено"),["Ожидают / сбойные",num(r.values.pending)+" / "+num(r.values.uncorrectable)]])];
   }
@@ -72,6 +72,9 @@ function Readings({fields,r,detail,example,ok}){
     <Scores {...rating} label={<>Балл<br/>теста</>} control={control("condition")}/>
     {panel("condition","condition","Расчёт оценки состояния")}
     <div className="pp-fields">
+      {ok&&rating.score!=null&&!!r.level&&<button type="button" className="pp-field bb-level" {...control("all")}>
+        <span>Уровень проверки</span><b>{bbLevelName(r.level)} · {bbPlanTime(r)}</b><ChevronDown aria-hidden="true" size={14}/>
+      </button>}
       {fields.map(([name,value,topic],i)=><React.Fragment key={name}>
         <button type="button" className="pp-field" style={{order:2*i}} {...control(i)} aria-label={name+" · "+value}>
           <span>{name}</span><b>{value}</b><ChevronDown aria-hidden="true" size={14}/>

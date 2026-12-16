@@ -1,3 +1,4 @@
+import {bbJobLifetime} from "./tester-profile.js";
 // Only the initiating tab starts a receiver. Session storage survives a reload.
 // Localhost receives a job-specific proof, never the AES key or listing data.
 let stopReturn
@@ -26,7 +27,7 @@ export function receiveTesterResult(id,job){
   }
   function wake(){if(!document.hidden)poll()}
   function valid(){
-    return !stopped && Date.now()-job.issued<7200000 && sessionStorage.getItem(slot)===id &&
+    return !stopped && Date.now()-job.issued<bbJobLifetime(job.kind) && sessionStorage.getItem(slot)===id &&
       JSON.parse(localStorage.getItem(prefix+id))?.key===job.key
   }
   async function poll(){
