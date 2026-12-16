@@ -89,7 +89,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.4.3",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.4.4",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -152,7 +152,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       return row.id;
     });
   }
-  return {openResult:hash=>bbOpenResult(hash,accept),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
+  return {openResult:hash=>bbOpenResult(hash,accept),resume:()=>receiveTesterResult(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
 }
 function validate(r,job){
   const object=x=>x && typeof x==="object"&&!Array.isArray(x);

@@ -37,3 +37,40 @@ test('installer fallback, app focus, explicit retry, hidden tab and OS callback'
   tick()
   assert.deepEqual(files,Array(3).fill('job.exe'))
 })
+
+test('reopen a pending order and authenticate a profile request without consuming the result',async t=>{
+  const {createHmac}=await import('node:crypto')
+  const {receiveTesterResult}=await import('../app/tab-return.js')
+  const id='bc'.repeat(16),key='ad'.repeat(32)
+  const job={id,issued:Date.now(),kind:'gpu',key,buyer:true}
+  const mac=tag=>createHmac('sha256',Buffer.from(key,'hex')).update(tag+id).digest('hex')
+  const storage=new Map()
+  const original='#orders/'+id
+  globalThis.location={origin:'https://kingbood.github.io',hash:original}
+  globalThis.window=Object.assign(new EventTarget(),{location})
+  globalThis.window.top=window
+  globalThis.document=new EventTarget()
+  globalThis.localStorage={getItem:k=>k==='bytebridge.job.v1.'+id?JSON.stringify(job):null}
+  globalThis.sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}
+  t.mock.timers.enable({apis:['setTimeout']})
+  let next,answer='#bb-profile/'+mac('bb-tab-v1/')
+  const requests=[]
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    requests.push(options.headers['X-ByteBridge-Job'])
+    return {status:200,headers:new Headers(),async text(){next();return answer}}
+  })
+  const poll=async()=>{
+    const done=new Promise(resolve=>{next=resolve})
+    t.mock.timers.tick(4100)
+    await done
+    await new Promise(resolve=>setImmediate(resolve))
+  }
+  receiveTesterResult()
+  await poll()
+  assert.equal(location.hash,original)
+  answer='#bb-profile/'+mac('bb-profile-v1/')
+  await poll()
+  assert.equal(location.hash,'profile')
+  assert.equal(sessionStorage.getItem('bb.return.tab.v1'),id)
+  assert.deepEqual(requests,[mac('bb-tab-v1/'),mac('bb-tab-v1/')])
+})

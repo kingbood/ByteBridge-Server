@@ -8,7 +8,10 @@ export function receiveTesterResult(id,job){
   try{
     if(!id){
       if(location.hash.startsWith('#bb-result/'))return
-      id=sessionStorage.getItem(slot)
+      const route=/^#(product|orders)\/([a-f0-9-]{32,36})$/.exec(location.hash)
+      const candidate=route?.[2].replaceAll('-','')
+      const pending=candidate&&JSON.parse(localStorage.getItem(prefix+candidate))
+      id=pending&&Boolean(pending.buyer)===(route[1]==='orders')?candidate:sessionStorage.getItem(slot)
       if(!id)return
       job=JSON.parse(localStorage.getItem(prefix+id))
     }
@@ -19,7 +22,7 @@ export function receiveTesterResult(id,job){
   const port=40000+parseInt(id.slice(0,4),16)%8000
   const bytes=Uint8Array.from(job.key.match(/../g),n=>parseInt(n,16))
   const encode=text=>new TextEncoder().encode(text)
-  let timer,inFlight=false,stopped=false,proof
+  let timer,inFlight=false,stopped=false,proof,profile
   function stop(){
     stopped=true;clearTimeout(timer)
     window.removeEventListener('focus',poll)
@@ -38,6 +41,8 @@ export function receiveTesterResult(id,job){
       if(!proof){
         const k=await crypto.subtle.importKey('raw',bytes,{name:'HMAC',hash:'SHA-256'},false,['sign'])
         const mac=await crypto.subtle.sign('HMAC',k,encode('bb-tab-v1/'+id))
+        const command=await crypto.subtle.sign('HMAC',k,encode('bb-profile-v1/'+id))
+        profile='#bb-profile/'+Array.from(new Uint8Array(command),b=>b.toString(16).padStart(2,'0')).join('')
         proof=Array.from(new Uint8Array(mac),b=>b.toString(16).padStart(2,'0')).join('')
       }
       const res=await fetch('http://127.0.0.1:'+port+'/bytebridge/result',{
@@ -46,6 +51,10 @@ export function receiveTesterResult(id,job){
       })
       if(res.status!==200||!(Number(res.headers.get('Content-Length'))<=1900))return
       const hash=await res.text(),start='#bb-result/'+id+'.'
+      if(hash===profile&&valid()){
+        location.hash='profile'
+        return
+      }
       if(!hash.startsWith(start)||!/^[-_A-Za-z0-9]{40,1760}$/.test(hash.slice(start.length)))return
       // Authenticate before changing the URL. The normal return handler then
       // validates the report and re-reads the latest draft from local storage.
@@ -61,11 +70,11 @@ export function receiveTesterResult(id,job){
     }catch{ /* Tester may still be running, or permission was declined. */ }
     finally{
       inFlight=false
-      if(!stopped)timer=setTimeout(poll,document.hidden?25000:8000)
+      if(!stopped)timer=setTimeout(poll,document.hidden?8000:4000)
     }
   }
   stopReturn=stop
   window.addEventListener('focus',poll)
   document.addEventListener('visibilitychange',wake)
-  timer=setTimeout(poll,5000)
+  timer=setTimeout(poll,1500)
 }

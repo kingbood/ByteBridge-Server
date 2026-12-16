@@ -58,7 +58,7 @@ function Group({ title, children }) {
 const sections = {
   wallet: "BB Кошелёк", installments: "Покупки по графику", qr: "Оплата по QR",
   reservations: "Резерв до покупки", offers: "Бонус за доверие", notifications: "Уведомления и подборки",
-  delivery: "Маршрут доставки", sales: "Моя статистика", invite: "Позвать своих",
+  delivery: "Маршрут доставки", tests: "Мои тесты", sales: "Моя статистика", invite: "Позвать своих",
   received: "Рейтинг и доверие", reviews: "Мои отзывы", awaiting: "Ожидают отзыва", contacts: "Контакты и адреса",
   pro: "ByteBridge Pro", help: "Центр поддержки", identity: "Данные профиля",
 };
@@ -89,6 +89,29 @@ function ProfilePhoto({name,avatar,save,toast}){
   </label>
 }
 
+function bbMyTests(own,orders){
+  const entries=[];
+  for(const p of own){
+    if(p.hardwareCheck&&!p.invalidSignature)entries.push({id:p.id,report:p.hardwareCheck,order:false});
+  }
+  for(const o of orders){
+    if(o.buyerReport?.summary&&!o.invalidSignature)entries.push({id:o.id,report:o.buyerReport.summary,order:true,comparison:o.buyerReport.comparison});
+  }
+  return entries.sort((a,b)=>b.report.finished-a.report.finished);
+}
+function bbTestRows(tests,open,go,render,Row,icon){
+  if(!tests.length)return render("p",{children:"Здесь появятся результаты проверок из ваших объявлений и заказов."});
+  return render("div",{className:"account-group",children:tests.map(({id,report:r,order,comparison})=>{
+    const stamp=new Date(r.finished);
+    const date=Number.isFinite(stamp.getTime())?stamp.toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"}):"";
+    const outcome=r.state!=="completed"||r.errors?"Проверка не пройдена":order?
+      (comparison==="MATCH"?"Экземпляр совпадает":comparison==="MISMATCH"?"Есть расхождения":"Совпадение не подтверждено"):
+      r.imported?"JSON без подтверждения":r.signed?"Подписанный отчёт":"Локальный отчёт";
+    const text=[order?"Заказ":"Объявление",date,["","Basic","Standard","Pro"][r.level],r.elapsed>0?Math.round(r.elapsed/60)+" мин":"",outcome].filter(Boolean).join(" · ");
+    return render(Row,{icon,title:r.model||"Проверка оборудования",caption:text,onClick:()=>order?go("orders/"+id):open("lot",id)},(order?"order":"lot")+id);
+  })});
+}
+
 export default function Account({ db, update, products, go, open, save, busy, prefs, toast }) {
   const [view, setView] = useState("");
   const [data, setData, ready] = useAccount(db.me.id);
@@ -103,6 +126,7 @@ export default function Account({ db, update, products, go, open, save, busy, pr
   const buyerOrders = db.orders.filter((order) => order.buyer === db.me.id);
   const completed = buyerOrders.filter((order) => order.state === "done");
   const own = db.lots.filter((lot) => lot.seller === db.me.id);
+  const myTests=bbMyTests(own,buyerOrders);
   const sold = own.filter(lot => db.orders.some(o => o.lot===lot.id && o.state==="done"));
   const profile = db.me.profile;
   const ratingText = profile?.rating?.toLocaleString("ru-RU",{minimumFractionDigits:1, maximumFractionDigits:1});
@@ -170,6 +194,7 @@ export default function Account({ db, update, products, go, open, save, busy, pr
           <h2>Только то, что вам интересно</h2>{[["orders", "Изменения заказов и броней"], ["deals", "Акции для покупателей и продавцов"], ["newsletter", "Подборки железа и новости"]].map(([key, title]) => <label className="account-toggle" key={key}><span>{title}</span><input type="checkbox" checked={data.notifications[key]} onChange={(e) => patch({ notifications: { ...data.notifications, [key]: e.target.checked } })} /></label>)}<p>Предпочтения сохранены в браузере. Отправка писем, звонков и push-уведомлений пока не подключена.</p>
         </>}
         {view === "delivery" && <><Truck size={42} className="account-blue" /><h2>От продавца до вашего ПК</h2><p>После подключения доставки здесь будут посылки, трек-номера, сроки и пункты получения. Сейчас статус тестовых заказов можно посмотреть в покупках.</p><button className="primary" onClick={() => go("orders")}>Перейти к заказам</button></>}
+        {view === "tests" && bbTestRows(myTests,open,go,(type,props,key)=>React.createElement(type,{...props,key}),Row,ShieldCheck)}
         {view === "sales" && <><div className="account-stat-grid"><div><strong>{sold.length}</strong><span>Продано товаров</span></div><div><strong>{own.filter((p) => p.state === "published").length}</strong><span>Активных объявлений</span></div><div><strong>{money(sold.reduce((sum, p) => sum + p.price, 0))}</strong><span>Объём тестовых продаж</span></div></div><p>Счётчики рассчитаны по объявлениям этого профиля. Фактических денежных поступлений ещё нет.</p><button className="primary" onClick={() => go("seller")}>Мои объявления</button></>}
         {view === "invite" && <><Gift size={42} className="account-blue" /><h2>Соберите свою команду</h2><p>Пригласите друга в ByteBridge. Планируем начислить каждому 200 байт-баксов после первой подтверждённой сделки друга. Запуск и правила программы будут объявлены отдельно.</p><div className="account-record"><code>{referral}</code><button className="secondary" onClick={() => copy(referral)}>Скопировать код</button></div><p>Демонстрационный код. Учёт приглашений пока не подключён.</p></>}
         {view === "received" && !sampleProfile && <>
@@ -236,7 +261,7 @@ export default function Account({ db, update, products, go, open, save, busy, pr
           <Group title="Профиль и связь"><Row icon={UserRound} title="Данные профиля" caption="Данные, покупки и подтверждения" onClick={() => navigate("identity")} /><Row icon={Phone} title="Контакты и адреса" caption="Телефон, звонки, соцсети" onClick={() => navigate("contacts")} /><Row icon={Mail} title="Уведомления и подборки" onClick={() => navigate("notifications")} /></Group>
         </div>
         <div className="account-column">
-          <Group title="Мастерская продавца"><Row icon={LayoutDashboard} title="Мои объявления" value={own.length} onClick={() => go("seller")} /><Row icon={Sparkles} title="Бонус за доверие" caption="Предложения для обеих сторон" onClick={() => navigate("offers")} /><Row icon={Truck} title="Маршрут доставки" onClick={() => navigate("delivery")} /><Row icon={TrendingUp} title="Моя статистика" caption="Продажи и активные товары" onClick={() => navigate("sales")} /></Group>
+          <Group title="Мастерская продавца"><Row icon={LayoutDashboard} title="Мои объявления" value={own.length} onClick={() => go("seller")} /><Row icon={ShieldCheck} title="Мои тесты" value={myTests.length} onClick={() => navigate("tests")} /><Row icon={Sparkles} title="Бонус за доверие" caption="Предложения для обеих сторон" onClick={() => navigate("offers")} /><Row icon={Truck} title="Маршрут доставки" onClick={() => navigate("delivery")} /><Row icon={TrendingUp} title="Моя статистика" caption="Продажи и активные товары" onClick={() => navigate("sales")} /></Group>
           <button className="account-invite" onClick={() => navigate("invite")}><Gift /><span><strong>Позвать своих</strong><small>Бонусы за друзей и их первые сделки</small></span><ChevronRight size={19} /></button>
           <section className="account-section"><h2>Может пригодиться</h2><div className="account-group">{eligible.slice(0, 3).map((p) => <button className="account-recommendation" key={p.id} onClick={() => open("lot", p.id)}><span><strong>{p.name}</strong><small>{money(p.price)} · {p.city}</small></span><ChevronRight size={18} /></button>)}</div></section>
           <button className="account-pro" onClick={() => navigate("pro")}><span className="account-pro-label">BB PRO</span><strong>Работайте масштабнее.</strong><span>Для магазинов, мастеров и команд <ArrowUpRight size={16} /></span></button>
