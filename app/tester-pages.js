@@ -89,7 +89,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.4.4",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.4.5",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -152,7 +152,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       return row.id;
     });
   }
-  return {openResult:hash=>bbOpenResult(hash,accept),resume:()=>receiveTesterResult(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
+  return {archive:bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}),openResult:hash=>bbOpenResult(hash,accept),resume:()=>receiveTesterResult(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
 }
 function validate(r,job){
   const object=x=>x && typeof x==="object"&&!Array.isArray(x);
@@ -198,7 +198,7 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
     for(const k of ["PCI ID","VRAM, МиБ","Тип видеопамяти","VBIOS","Ядра","Потоки","Сокет","Модулей","ОЗУ, МиБ","Ёмкость, байт","Интерфейс","SMART","BIOS","Опрошено устройств PnP","Производитель","Шина памяти, бит","Термозащита GPU","Установлено модулей","Настроено 1, MT/s"]){
       if(typeof x.facts?.[k]==="string")facts[k]=x.facts[k].slice(0,156);
     }
-    const r={v:2,version:x.version,kind:p.kind,level:p.level??0,seconds:p.seconds,model:x.model,finished,state:x.state,
+    if(Date.now()>=finished+604800000)fail("Срок паспорта истёк. Нужна новая проверка.");const r={v:2,version:x.version,kind:p.kind,level:p.level??0,seconds:p.seconds,model:x.model,finished,state:x.state,
       elapsed:x.elapsed,errors:x.errors,passes:x.passes,reason:"",values,peaks,facts,absent:[],missingCount:x.missing.length,
       imported:true,signed:false,buyer:false,unit:null,truncated:true};
     return locked(()=>{
@@ -231,4 +231,106 @@ async function bbOpenResult(hash,accept){
   const id=await accept(hash);
   try{localStorage.setItem(key,JSON.stringify({id,signature}))}catch{}
   return id;
+}
+
+// The static demo has one local identity. Never accept a client summary as a server signature.
+function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}){
+  const ttl=7*86400000;
+  const fresh=r=>Number.isSafeInteger(r?.finished)&&r.finished<=Date.now()+60000&&Date.now()<r.finished+ttl;
+  const usable=r=>fresh(r)&&r.state==="completed"&&r.errors===0;
+  const exists=()=>one("SELECT name FROM sqlite_master WHERE type='table' AND name='bb_local_tests'",[])?.name==="bb_local_tests";
+  function list(){
+    if(!exists())return [];
+    const result=one("SELECT '[' || group_concat(data,',') || ']' AS entries FROM bb_local_tests WHERE owner='local-preview'",[]);
+    return JSON.parse(result.entries||"[]").sort((a,b)=>b.finished-a.finished);
+  }
+  function prepare(data,id){
+    const row=exists()&&one("SELECT data FROM bb_local_tests WHERE owner='local-preview' AND id=?",[id]);
+    if(!row||data.reportId)throw Error("Проверка недоступна.");
+    const r=JSON.parse(row.data);
+    if(!usable(r))throw Error("Паспорт недействителен. Пройдите новую проверку.");
+    if(r.kind!==data.cat)throw Error("Выберите паспорт того же типа комплектующего.");
+    validate(r,{kind:data.cat,issued:r.finished});
+    bbApplyModel(data,r.model,crypto.randomUUID());
+    data.hardwareCheck={...r,signed:false};
+  }
+  function attach(id,test){
+    return locked(()=>{
+      refresh();
+      const row=read(id);
+      if(!row)throw Error("Откройте свой черновик.");
+      const data=JSON.parse(row.data);
+      prepare(data,test);
+      run("UPDATE lots SET data=?,state='ready' WHERE id=? AND seller='local-preview' AND state='draft' AND created=?",[JSON.stringify(data),id,row.created]);
+      persist();
+      localStorage.removeItem(keyOf(id.replaceAll("-","")));
+    });
+  }
+  function renew(id){
+    return locked(()=>{
+      refresh();
+      const row=one("SELECT data FROM lots WHERE id=? AND seller='local-preview' AND state='ready'",[id]);
+      if(!row)throw Error("Обновите страницу объявления.");
+      const data=JSON.parse(row.data);
+      if(!data.hardwareCheck||data.reportId||fresh(data.hardwareCheck))throw Error("Паспорт ещё действует.");
+      delete data.hardwareCheck;
+      delete data.modelReview;
+      run("UPDATE lots SET data=?,state='draft' WHERE id=? AND seller='local-preview' AND state='ready'",[JSON.stringify(data),id]);
+      persist();
+    });
+  }
+  async function receive(hash){
+    const parts=/^#bb-history\/(gpu|cpu|ram|ssd|hdd|mb)\/([a-f0-9]{32})\/([a-f0-9]{64})$/.exec(hash);
+    if(!parts)throw Error("Некорректный адрес передачи.");
+    const [,kind,id,secret]=parts;
+    const bytes=Uint8Array.from(secret.match(/../g),v=>parseInt(v,16));
+    const encode=t=>new TextEncoder().encode(t);
+    const macKey=await crypto.subtle.importKey("raw",bytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const mac=await crypto.subtle.sign("HMAC",macKey,encode("bb-tab-v1/"+id));
+    const proof=Array.from(new Uint8Array(mac),b=>b.toString(16).padStart(2,"0")).join("");
+    const base="http://127.0.0.1:"+(40000+parseInt(id.slice(0,4),16)%8000)+"/bytebridge/";
+    const request=(path,token)=>fetch(base+path,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers:{"X-ByteBridge-Job":token},signal:AbortSignal.timeout(45000)});
+    const response=await request("result",proof);
+    if(!response.ok||Number(response.headers.get("Content-Length"))>1900)throw Error("Тестер не ответил.");
+    const fragment=await response.text(),prefix="#bb-result/"+id+".";
+    if(!fragment.startsWith(prefix)||!/^[-_A-Za-z0-9]{40,1760}$/.test(fragment.slice(prefix.length)))throw Error("Неверная сводка.");
+    const raw=Uint8Array.from(atob(fragment.slice(prefix.length).replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+    const key=await crypto.subtle.importKey("raw",bytes,"AES-GCM",false,["decrypt","encrypt"]);
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:encode("bb-history1/"+id+"/"+kind)},key,raw.slice(12));
+    const r=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await unpack(plain)));
+    expand(r);
+    validate(r,{kind,issued:r.finished});
+    if(r.buyer||!r.level||r.version!=="0.8.0")throw Error("Нужен отчёт отдельной проверки.");
+    const testId=kind+"-"+r.finished;
+    const normalized={historyId:testId,signed:false,buyer:false};
+    for(const k of ["v","version","kind","level","seconds","model","finished","state","elapsed","passes","errors","values","peaks","facts","reason","absent","missingCount","unit","truncated"])
+      if(Object.hasOwn(r,k))normalized[k]=r[k];
+    await locked(()=>{
+      refresh();
+      run("CREATE TABLE IF NOT EXISTS bb_local_tests(id TEXT PRIMARY KEY,owner TEXT NOT NULL,data TEXT NOT NULL)",[]);
+      run("INSERT OR IGNORE INTO bb_local_tests(id,owner,data) VALUES(?,'local-preview',?)",[testId,JSON.stringify(normalized)]);
+      persist();
+    });
+    try{
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:encode("bb-compare-v1/"+fragment)},key,encode('{"rows":[],"stored":true}'));
+      await request("comparison",btoa(String.fromCharCode(...iv,...new Uint8Array(encrypted))));
+    }catch{}
+  }
+  return {list,fresh,usable,prepare,attach,renew,receive};
+}
+export async function bbReceiveStandalone(bridge,hash){
+  const note=document.createElement("div");
+  note.className="bb-result-banner";
+  note.setAttribute("role","status");
+  note.textContent="Получаем сводку из тестера. Разрешите доступ к локальной сети.";
+  document.body.prepend(note);
+  try{
+    await bridge.archive.receive(hash);
+    note.textContent="Проверка сохранена в «Мои тесты» в этом браузере.";
+    setTimeout(()=>note.remove(),9000);
+  }catch{
+    note.setAttribute("role","alert");
+    note.textContent="Не удалось сохранить тест. Оставьте тестер открытым, разрешите доступ к локальной сети и повторите сохранение в программе.";
+  }
 }

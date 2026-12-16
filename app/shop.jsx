@@ -1157,7 +1157,7 @@ export default function Shop({ initialId = "" }) {
                 {cards(live.filter((p) => fav.includes(p.id)))}
               </>
             )}
-            {screen === "profile" && <Account db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
+            {screen === "profile" && <Account createFromTest={r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")}} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
             {screen === "sell" && !posting && !draft.id && (
               <section className="stack panel">
                 <h1>Публикация с компьютера</h1>
@@ -1187,10 +1187,11 @@ export default function Shop({ initialId = "" }) {
                       }
                     }}
                   >
+                    {bbChooseTest(React.createElement,draft,W)}
                     <label>
                       Категория
                       <select
-                        disabled={!!draft.id}
+                        disabled={!!draft.id||!!draft.testId}
                         value={draft.cat}
                         onChange={(e) =>
                           W({ ...draft, cat: e.target.value, name: "" })
@@ -1255,7 +1256,7 @@ export default function Shop({ initialId = "" }) {
                       />
                     </label>
                     <PhotoEditor draft={draft} change={W} toast={toast}/>
-                    {!draft.id&&usesTester(draft.cat)?<>
+                    {draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>
                       <button value="test-hardware" className="primary" disabled={busy}>Проверить комплектующее</button>
                       <small>Проверка доступна для GPU, CPU, ОЗУ, SSD, HDD и материнских плат. Сохраним черновик и попробуем открыть ByteBridge. Если приложение не откроется, начнётся загрузка установщика Windows x64. После проверки результат появится в объявлении.</small>
                       <button value="download-client" className="secondary" disabled={busy}>Скачать установщик</button>
@@ -1715,4 +1716,15 @@ function bbFresh(live,city,cityKey,sort){
   return [...live].sort((a,b)=>local(b)-local(a)||
     (sort==="asc"?a.price-b.price:sort==="desc"?b.price-a.price:0)||
     stamp(b)-stamp(a));
+}
+
+function bbChooseTest(h,draft,change){
+  const archive=globalThis.bbPages?.archive;
+  if(!archive||draft.id)return null;
+  const tests=archive.list().filter(r=>archive.usable(r));
+  if(!tests.length)return null;
+  return h("label",null,"Паспорт",h("select",{value:draft.testId||"",onChange:e=>{
+    const report=tests.find(r=>r.historyId===e.target.value);
+    change(report?{...draft,cat:report.kind,name:report.model,testId:report.historyId}:{...draft,testId:""});
+  }},h("option",{value:""},"Пройти проверку"),...tests.map(r=>h("option",{key:r.historyId,value:r.historyId},r.model+" · "+new Date(r.finished).toLocaleString("ru-RU")))));
 }

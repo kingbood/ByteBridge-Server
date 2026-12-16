@@ -89,8 +89,26 @@ function ProfilePhoto({name,avatar,save,toast}){
   </label>
 }
 
+function bbArchiveRows(r,render,create){
+  const archive=globalThis.bbPages.archive;
+  const duration=Math.round(r.elapsed/60);
+  const title=[r.model||"Проверка",["","Basic","Standard","Pro"][r.level],duration+" мин"].join(" · ");
+  const date=t=>new Date(t).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"});
+  const info=!archive.fresh(r)?"Срок истёк. Для публикации нужен новый тест.":!archive.usable(r)?"Проверка не пройдена. Публикация недоступна.":"Для публикации до "+date(r.finished+604800000);
+  const el=(type,props,...children)=>render(type,{...props,children:children.length===1?children[0]:children});
+  const metrics=[["Температура",r.peaks.temp," °C"],["Нагрузка",r.peaks.load,"%"],["Видеопамять",r.facts["VRAM, МиБ"]," МиБ"],["Разрешение",r.values.dxWidth?r.values.dxWidth+" × "+r.values.dxHeight:null,""],["Ошибки",r.errors,""]];
+  return render("section",{className:"bb-saved-test",children:[
+    el("strong",{},title),el("small",{},date(r.finished)+" · Локальный отчёт без подписи сервера"),
+    el("span",{},info),
+    el("details",{},el("summary",{},"Результаты проверки"),
+      r.reason&&el("p",{},r.reason),
+      ...metrics.filter(x=>x[1]!=null).map(([label,value,unit])=>el("div",{},label+" · "+value+unit)),
+      ...Object.entries(r.facts).filter(([k])=>k!=="VRAM, МиБ").map(([k,v])=>el("div",{},k+" · "+v))),
+    archive.usable(r)&&el("button",{className:"secondary",onClick:()=>create(r)},"Создать объявление")
+  ]},r.historyId);
+}
 function bbMyTests(own,orders){
-  const entries=[];
+  const entries=[];for(const report of globalThis.bbPages?.archive?.list()||[])entries.push({id:report.historyId,report,standalone:true});
   for(const p of own){
     if(p.hardwareCheck&&!p.invalidSignature)entries.push({id:p.id,report:p.hardwareCheck,order:false});
   }
@@ -99,9 +117,9 @@ function bbMyTests(own,orders){
   }
   return entries.sort((a,b)=>b.report.finished-a.report.finished);
 }
-function bbTestRows(tests,open,go,render,Row,icon){
+function bbTestRows(tests,open,go,render,Row,icon,create){
   if(!tests.length)return render("p",{children:"Здесь появятся результаты проверок из ваших объявлений и заказов."});
-  return render("div",{className:"account-group",children:tests.map(({id,report:r,order,comparison})=>{
+  return render("div",{className:"account-group",children:tests.map(({id,report:r,order,comparison,standalone})=>{if(standalone)return bbArchiveRows(r,render,create);
     const stamp=new Date(r.finished);
     const date=Number.isFinite(stamp.getTime())?stamp.toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"}):"";
     const outcome=r.state!=="completed"||r.errors?"Проверка не пройдена":order?
@@ -112,8 +130,8 @@ function bbTestRows(tests,open,go,render,Row,icon){
   })});
 }
 
-export default function Account({ db, update, products, go, open, save, busy, prefs, toast }) {
-  const [view, setView] = useState("");
+export default function Account({createFromTest, db, update, products, go, open, save, busy, prefs, toast }) {
+  const [view, setView] = useState(()=>{const b=globalThis.bbPages;if(!b?.showTests)return "";b.showTests=false;return "tests"});
   const [data, setData, ready] = useAccount(db.me.id);
   const [amount, setAmount] = useState("1000");
   const [installment, setInstallment] = useState("4000");
@@ -194,7 +212,7 @@ export default function Account({ db, update, products, go, open, save, busy, pr
           <h2>Только то, что вам интересно</h2>{[["orders", "Изменения заказов и броней"], ["deals", "Акции для покупателей и продавцов"], ["newsletter", "Подборки железа и новости"]].map(([key, title]) => <label className="account-toggle" key={key}><span>{title}</span><input type="checkbox" checked={data.notifications[key]} onChange={(e) => patch({ notifications: { ...data.notifications, [key]: e.target.checked } })} /></label>)}<p>Предпочтения сохранены в браузере. Отправка писем, звонков и push-уведомлений пока не подключена.</p>
         </>}
         {view === "delivery" && <><Truck size={42} className="account-blue" /><h2>От продавца до вашего ПК</h2><p>После подключения доставки здесь будут посылки, трек-номера, сроки и пункты получения. Сейчас статус тестовых заказов можно посмотреть в покупках.</p><button className="primary" onClick={() => go("orders")}>Перейти к заказам</button></>}
-        {view === "tests" && bbTestRows(myTests,open,go,(type,props,key)=>React.createElement(type,{...props,key}),Row,ShieldCheck)}
+        {view === "tests" && bbTestRows(myTests,open,go,(type,props,key)=>React.createElement(type,{...props,key}),Row,ShieldCheck,createFromTest)}
         {view === "sales" && <><div className="account-stat-grid"><div><strong>{sold.length}</strong><span>Продано товаров</span></div><div><strong>{own.filter((p) => p.state === "published").length}</strong><span>Активных объявлений</span></div><div><strong>{money(sold.reduce((sum, p) => sum + p.price, 0))}</strong><span>Объём тестовых продаж</span></div></div><p>Счётчики рассчитаны по объявлениям этого профиля. Фактических денежных поступлений ещё нет.</p><button className="primary" onClick={() => go("seller")}>Мои объявления</button></>}
         {view === "invite" && <><Gift size={42} className="account-blue" /><h2>Соберите свою команду</h2><p>Пригласите друга в ByteBridge. Планируем начислить каждому 200 байт-баксов после первой подтверждённой сделки друга. Запуск и правила программы будут объявлены отдельно.</p><div className="account-record"><code>{referral}</code><button className="secondary" onClick={() => copy(referral)}>Скопировать код</button></div><p>Демонстрационный код. Учёт приглашений пока не подключён.</p></>}
         {view === "received" && !sampleProfile && <>

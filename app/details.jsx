@@ -105,6 +105,16 @@ export function Detail({
       h("summary",{className:"bb-heart",title:"Действия с объявлением","aria-label":"Действия с объявлением"},glyph("more")),
       h("div",null,h("button",{disabled:busy,onClick:()=>{if(confirm("Снять объявление с публикации? Оно останется в вашем профиле."))update("withdraw",p.id)}},"Снять с публикации"),
       db.localDemo&&p.hardwareCheck&&h("button",{disabled:busy,onClick:()=>update("buy",p.id,{previewOrder:true})},"Создать демозаказ для сверки"))));
+  const archive=globalThis.bbPages?.archive;
+  const expired=archive&&mine&&p.state==="ready"&&p.hardwareCheck&&!archive.fresh(p.hardwareCheck);
+  const candidates=archive&&posting&&mine&&tester&&p.state==="draft"?archive.list().filter(r=>r.kind===p.cat&&archive.usable(r)):[];
+  async function changePassport(action){
+    try{await action();window.dispatchEvent(new Event("bb-refresh"))}catch(e){toast(e.message)}
+  }
+  const savedTests=expired?h("div",{className:"bb-import"},h("p",null,"Срок паспорта истёк. Для публикации нужен новый тест."),
+    h("button",{className:"secondary",disabled:busy,onClick:()=>changePassport(()=>archive.renew(p.id))},"Выбрать другой тест или проверить заново")):
+    candidates.length>0&&h("details",{className:"bb-saved-test"},h("summary",null,"Выбрать из моих тестов"),...candidates.map(r=>
+      h("button",{className:"secondary",key:r.historyId,disabled:busy,onClick:()=>changePassport(()=>archive.attach(p.id,r.historyId))},r.model+" · "+new Date(r.finished).toLocaleString("ru-RU"))));
   const picker=posting&&tester&&db.localDemo&&globalThis.bbPages?.importLocal&&h("div",{className:"bb-import"},
     h("button",{className:"secondary",disabled:busy,onClick:e=>e.currentTarget.nextElementSibling.click()},"Прикрепить JSON"),
     h("input",{hidden:true,type:"file",accept:".json,application/json",onChange:async e=>{
@@ -137,7 +147,7 @@ export function Detail({
             </div>
             <div className="bb-availability">{status} · {p.city}</div>
             {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
-            {picker}
+            {savedTests}{picker}
             {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}
             {posting && tester && <LaunchButtons p={p} busy={busy} toast={toast}/>}
             {posting && !tester && !globalThis.bbPages && !db.pilot && p.state === "draft" && mine && !(db.hardwareEnabled && p.cat === "gpu") && (
@@ -152,7 +162,7 @@ export function Detail({
             {posting && p.state === "ready" && mine && !p.invalidSignature && (
               <button
                 className="primary"
-                disabled={busy||!!p.modelReview}
+                disabled={busy||!!p.modelReview||expired}
                 onClick={() => update("publish", p.id)}
               >
                 Опубликовать объявление
@@ -267,7 +277,7 @@ export function About({open:l,catalog:D,sell:s}){
  ['О ByteBridge','ByteBridge помогает покупать и продавать б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
  ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.','После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
  ['Как продать','Добавь модель, фото, описание и цену. Запусти диагностику, проверь паспорт и подтверди публикацию.','Результаты измерений продавец не редактирует. Проверка и размещение товара доступны на компьютере с Windows.',s?link('Создать объявление',s):null],
- ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=1.4.4'),link('Найти по ID',()=>l('lookup'))]
+ ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=1.4.5'),link('Найти по ID',()=>l('lookup'))]
  ]
  return el('div',{},el('bb-story',{},
  ...pages.map(([title,a,b,action,extra],i)=>el('section',{key:i,id:'bb'+(i+1),className:'bb-step'},
@@ -275,7 +285,7 @@ export function About({open:l,catalog:D,sell:s}){
  el('div',{className:'bb-copy'},
  el('div',{className:'bb-meta'},'0'+(i+1)+' / 04',i?null:el('button',{className:'bb-pause'},'Ⅱ  Пауза')),
  el(i?'h2':'h1',{},i?el('img',{src:'./about/tag'+i+'.svg?v=courier2',alt:title}):title),
- el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=1.4.4#model/jet2060s'):null))))))
+ el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=1.4.5#model/jet2060s'):null))))))
 }
 
 function ModelReview({p,busy,update}){

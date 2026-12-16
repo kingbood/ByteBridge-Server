@@ -168,8 +168,8 @@ export async function handleRequest(req, env, user) {
           return fail("Проверь данные объявления и номер для связи");
         if ((env.BB_PILOT && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb"].includes(a.cat)))
           return fail("Пока доступны видеокарты, процессоры, ОЗУ, SSD, HDD и материнские платы.");
-        const data = { cat: a.cat, name: str(a.name), ...fields };
-        await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", uuid, id, JSON.stringify(data), "draft", now, a.photos ? a.photo : photo(a.photo));
+        const data = { cat: a.cat, name: str(a.name), ...fields };if(env.BB_PAGES&&a.testId){try{globalThis.bbPages.archive.prepare(data,a.testId)}catch(e){return fail(e.message)}}
+        await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", uuid, id, JSON.stringify(data), data.hardwareCheck?"ready":"draft", now, a.photos ? a.photo : photo(a.photo));
         next = uuid;
         break;
       }
@@ -244,7 +244,7 @@ export async function handleRequest(req, env, user) {
           (["hide", "restore"].includes(a.type) && !admin)
         )
           return fail("Недоступное действие");
-        if(to==="published"&&JSON.parse(lot.data).modelReview)return fail("Сначала подтвердите модель, которую определил тестер.");
+        if(a.type==="publish"&&env.BB_PAGES&&Date.now()>=Number(JSON.parse(lot.data).hardwareCheck?.finished)+604800000)return fail("Срок паспорта истёк. Пройдите проверку заново.");if(to==="published"&&JSON.parse(lot.data).modelReview)return fail("Сначала подтвердите модель, которую определил тестер.");
         if (to==="published" && env.BB_PAGES && JSON.parse(lot.data).hardwareCheck?.state!=="completed")
           return fail("Нужен завершённый отчёт тестера.");
         if (to === "published" && !await validOriginal(key)) return fail("Подпись не подтверждена");

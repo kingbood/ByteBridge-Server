@@ -28,7 +28,8 @@ import sqlite from "sql.js/dist/sql-asm.js";
 import { handleRequest } from "./app/api/service.js";
 import Shop from "./app/shop.jsx";
 import { canPost, publishing, desktopOnly } from "./app/publishing.js";
-import { testerPages } from "./app/tester-pages.js";
+import { testerPages, bbReceiveStandalone } from "./app/tester-pages.js";
+const standaloneHash=location.hash.startsWith("#bb-history/")?location.hash:"";if(standaloneHash)history.replaceState(null,"",location.pathname+location.search+"#profile");
 const callback = location.hash.startsWith("#bb-result/") ? location.hash : "";
 if(callback) history.replaceState(null,"",location.pathname+location.search+"#home");
 const storageKey = "bytebridge.local-demo.sqlite";
@@ -126,6 +127,7 @@ async function start() {
   const bridge=window.bbPages=testerPages({
     one:(sql,params)=>select(sql,params,true),run:(sql,params)=>db.run(sql,params),persist,refresh,locked
   });
+  if(standaloneHash){bridge.showTests=true;await bbReceiveStandalone(bridge,standaloneHash)}
   if(callback){
     const note=document.createElement("div");
     note.className="bb-result-banner";
@@ -147,7 +149,7 @@ async function start() {
     if(event.key===storageKey)window.dispatchEvent(new Event("bb-refresh"));
   });
   window.addEventListener("hashchange",()=>{
-    if(location.hash.startsWith("#bb-result/"))location.reload();
+    if(location.hash.startsWith("#bb-result/")||location.hash.startsWith("#bb-history/"))location.reload();
   });
   const product = location.hash.match(/^#product\\/([a-z0-9-]+)$/i)?.[1];
   createRoot(document.getElementById("bytebridge")).render(<Shop initialId={product} />);

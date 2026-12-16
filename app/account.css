@@ -104,3 +104,8 @@
   .account-bonus-pair > div { padding: 13px; }
   .account-detail .primary, .account-detail .secondary { font-size: 13px; }
 }
+
+.bb-saved-test{display:grid;gap:8px;padding:16px 4px;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.bb-saved-test small,.bb-saved-test details div{color:var(--muted);font-size:13px;line-height:1.55}
+.bb-saved-test summary{cursor:pointer;font-weight:700;padding:6px 0}
+.bb-saved-test button{margin-top:5px;width:100%}

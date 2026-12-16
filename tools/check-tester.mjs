@@ -30,7 +30,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.4.4");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.4.5");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -54,7 +54,7 @@ async function fixture(task,state="completed",values={},duration,level,raw=false
   if(raw)return {...r,started:new Date(r.finished-seconds*1000),finished:new Date(r.finished),plan:{kind:cat,seconds,level},samples:[r.peaks],results:r.values,missing:[]};
   const aes=await crypto.subtle.importKey("raw",Buffer.from(key,"hex"),"AES-GCM",false,["encrypt"]);
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Buffer.from((buyer?"bb-order1/":"bb1/")+short+"/"+cat)},aes,gzipSync(Buffer.from(JSON.stringify(r))));
+  const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Buffer.from((task.history?"bb-history1/":buyer?"bb-order1/":"bb1/")+short+"/"+cat)},aes,gzipSync(Buffer.from(JSON.stringify(r))));
   return "#bb-result/"+short+"."+Buffer.concat([iv,Buffer.from(result)]).toString("base64url");
 }
 const gpu=issue("gpu"),ram=issue("ram");
@@ -367,7 +367,7 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   const file=patch=>new Blob([JSON.stringify({...raw,...patch})]);
   localStorage.removeItem("bytebridge.job.v1."+job.short);
   globalThis.confirm=()=>true;
-  for(const patch of [{state:"fault"},{errors:1},{plan:{...raw.plan,scenario:true}},{results:{}},{plan:{...raw.plan,kind:"ram"}}]){
+  for(const patch of [{started:new Date(Date.now()-9*86400000),finished:new Date(Date.now()-8*86400000)},{state:"fault"},{errors:1},{plan:{...raw.plan,scenario:true}},{results:{}},{plan:{...raw.plan,kind:"ram"}}]){
     await assert.rejects(page.importLocal(job.id,file(patch)));
     assert.equal(rows.get(job.id).state,"draft");
   }
@@ -386,4 +386,42 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(writes,count);
   await assert.rejects(page.accept(link));
   console.log("Unsigned JSON recovery, cancellation, invalid files and repeat navigation passed.");
+}
+
+// Standalone summaries use a separate encryption context and never confer server trust.
+{
+  const job={...issue("gpu"),history:true};
+  const items=new Map();
+  const {archive}=testerPages({
+    refresh(){},locked:async fn=>fn(),persist(){},
+    one(sql,[id]){
+      if(sql.includes("sqlite_master"))return {name:"bb_local_tests"};
+      if(sql.includes("group_concat"))return {entries:JSON.stringify([...items.values()].map(JSON.parse))};
+      if(items.has(id))return {data:items.get(id)};
+    },
+    run(sql,[id,data]){if(sql.startsWith("INSERT")&&!items.has(id))items.set(id,data)}
+  });
+  const original=globalThis.fetch,now=Date.now;
+  const url="#bb-history/gpu/"+job.short+"/"+job.key;
+  let link=await fixture({...job,history:false},"completed",{},1200,1);
+  globalThis.fetch=async path=>new Response(path.endsWith("result")?link:"");
+  try{
+    await assert.rejects(archive.receive(url));
+    link=await fixture(job,"completed",{},1200,1);
+    await archive.receive(url);
+    await archive.receive(url);
+    const [report]=archive.list();
+    assert.equal(items.size,1);
+    assert.equal(report.signed,false);
+    const data={cat:"gpu",name:report.model};
+    assert.throws(()=>archive.prepare({cat:"cpu"},report.historyId));
+    Date.now=()=>report.finished+604800000-1;
+    archive.prepare(data,report.historyId);
+    assert.equal(data.hardwareCheck.signed,false);
+    Date.now=()=>report.finished+604800000;
+    assert.throws(()=>archive.prepare(data,report.historyId));
+    assert.equal(archive.list().length,1);
+    assert.equal(archive.usable(report),false);
+  }finally{globalThis.fetch=original;Date.now=now}
+  console.log("Standalone handoff, replay, category and seven-day validity passed.");
 }
