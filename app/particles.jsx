@@ -1,0 +1,285 @@
+import React,{useEffect,useRef,useState} from "react";
+const cues=[
+ ["Найдите сокет процессора на плате","Сверьте форму сокета и модель процессора","Проверьте тип памяти и длину видеокарты"],
+ ["Положите отключённый корпус на бок","Освободите крепления боковой панели","Поднимите панель и уберите её в сторону"],
+ ["Откройте рамку сокета. Найдите треугольник","Совместите угол с меткой и опустите процессор","Закройте рамку и зафиксируйте рычаг"],
+ ["Найдите разъём M.2 и стойку под длину SSD","Вставьте накопитель под углом около 30°","Опустите свободный край и закрепите его"],
+ ["Откройте защёлки A2 и B2 по схеме платы","Совместите вырез первой планки с ключом","Вставьте вторую планку. Проверьте защёлки"],
+ ["Снимите плёнку. Проверьте термопасту","Опустите кулер на процессор, закрепите крест-накрест","Подключите вентилятор к CPU_FAN"],
+ ["Оставьте стойки только под отверстиями платы","Совместите порты и опустите плату на стойки","Закрутите винты без чрезмерного усилия"],
+ ["Найдите отсек и вентиляционную решётку","Вставьте отключённый блок вентилятором к решётке","Закрепите блок четырьмя винтами сзади"],
+ ["Сверьте ключи и защёлки. Сеть отключена","Вставьте широкий ATX 24-pin до фиксации","Установите CPU 4+4 в гнездо питания процессора"],
+ ["Найдите PWR SW по схеме F_PANEL","Подключите кнопку включения к её паре контактов","К SATA-диску подведите данные и питание"],
+ ["Определите направление по стрелке на рамке","Спереди вентилятор втягивает прохладный воздух","Сзади вентилятор выводит нагретый воздух"],
+ ["Откройте фиксатор основного слота PCIe x16","Опустите карту до фиксации и прикрутите планку","Вставьте кабель от БП. Здесь показан PCIe 6+2"],
+ ["Проверьте крепления. Уберите инструменты","Подключите монитор к выходу видеокарты","Только теперь подайте питание и нажмите Power"],
+ ["При включении нажимайте Del или F2","Сверьте модель CPU и объём памяти","Проверьте диск, обороты и температуру"],
+ ["Подключите установочную флешку","В меню загрузки выберите UEFI USB","Сверьте целевой диск перед установкой"]
+];
+// Coordinates in the motherboard plane. Z points out of the board.
+function model(i){
+ let seed=714,group,parts=[];
+ function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+ function add(move=()=>[0,0,0],pivot=0){group={move,pivot,points:[]};parts.push(group)}
+ function dot(x,y,z,c){group.points.push(x,y,z,c*4+Math.floor(rand()*4))}
+ function box(x,y,z,w,h,d,c=0){
+ const count=Math.ceil((w*h+w*d+h*d)*.64);
+ for(let j=0;j<count;j++){
+ let a=rand(),b=rand(),e=rand(),s=rand()*(w*h+w*d+h*d);
+ if(s<w*h)e=1;else if(s<w*h+w*d)b=1;else a=0;
+ if(rand()<.16){if(e===1)b=Math.round(b);else e=Math.round(e)}
+ dot(x+w*a,y+h*b,z+d*e,c)
+ }}
+ function wire(a,b,c=1,r=2){
+ for(let j=0;j<Math.hypot(...a.map((x,k)=>x-b[k]))*r*3;j++){
+ const t=rand();dot(...a.map((x,k)=>x+(b[k]-x)*t+(rand()-.5)*r),c)
+ }}
+ function fan(x,y,z,r,flat=false){
+ for(let k=0;k<r*r*4;k++){
+ let a=rand()*6.283,l=Math.sqrt(rand()),u=Math.cos(a)*r*l,v=Math.sin(a)*r*l;
+ if(l>.25&&l<.94&&Math.sin(a*9+3*l)<-.34)continue;
+ dot(x+u,flat?y+v:y,flat?z:z+v,l<.24||l>.94?3:1)
+ }}
+ function board(full=true){
+ box(0,0,0,236,230,4);
+ for(const x of [6,224])for(const y of [6,218])box(x,y,4,6,6,1,3)
+ for(let j=0;j<120;j++)box(12+rand()*200,12+rand()*201,4,rand()*13+1,2,1,1);
+ box(0,12,4,24,90,25,3);box(47,20,4,76,76,6,3);box(52,25,10,66,66,2,i===2?2:0)
+ for(let j=0;j<7;j++)box(32+j*2,15,4,1,82,16,1)
+ for(let j=0;j<4;j++)box(145+j*13,12,4,6,117,6,i===4&&j%2?2:1)
+ box(24,152,4,163,8,7,i===11?2:1);box(24,196,4,156,7,6,1)
+ box(192,171,4,32,31,9,3);
+ box(217,28,4,13,85,11,i===8?2:0);box(45,0,4,32,12,11,i===8?2:0)
+ box(194,213,4,24,9,5,i===9?2:0)
+ if(full)box(53,26,12,64,64,4,3)
+ }
+ function gpu(){
+ box(8,141,25,231,15,90,0);box(4,132,6,5,39,116,3);
+ box(25,153,11,155,3,14,2);box(184,141,113,28,12,4,2)
+ for(let x of [66,173])fan(x,157,70,42)
+ for(let j=0;j<4;j++)box(4,141,35+j*18,2,15,8,1)
+ }
+ function plug(x,y,z,w,h=12,len=50){
+ box(x,y,z,w,h,17,1);box(x+w*.35,y+h,z+4,w*.3,3,10,3);
+ for(let j=0;j<8;j++){
+ const X=x+(j+.5)*w/8;
+ wire([X,y+6,z+17],[X,y+6,z+len],j%2?0:2,2.7)
+ }}
+ function shell(){
+ box(-15,-12,-12,292,273,5);box(-15,-12,-8,292,4,75);box(272,-12,-8,5,273,75)
+ for(let x of [7,225])for(let y of [7,219])box(x,y,-7,5,5,7,2)
+ }
+ function drop(height,p=0){add(t=>[0,0,height*(1-t[p])])}
+ add()
+ switch(i){
+ case 15:{
+ // Open side view. Origin of the board is (42,38) in the final viewport.
+ group.id=0; box(-28,-28,0,320,8,7,3);box(-28,300,0,320,8,7,3)
+ for(let x of [-28,284])box(x,-26,0,8,326,8,3)
+ add();group.id=1; board()
+ add();group.id=4; for(let j=0;j<2;j++){box(154+j*26,12,10,14,117,30,1);box(158+j*26,12,40,5,117,3,3)}
+ add();group.id=5; box(38,118,10,94,22,6,1);for(let x=45;x<124;x+=20)box(x,122,16,16,14,2)
+ add();group.id=6; box(-17,146,20,244,44,55,1);box(-15,148,75,240,7,2,3)
+ for(let x=0;x<218;x+=6)box(x,158,76,3,26,2)
+ add();group.id=7; box(-17,236,4,159,61,44);box(-13,240,48,149,52,2,1)
+ for(let j=0;j<8;j++)box(-6,245+5*j,51,95,2,1)
+ const atx={id:8,points:[],pivot:0,move:()=>[0,0,0]},power={...atx,id:6,points:[]};parts.push(atx,power); for(let j=0;j<6;j++){
+ group=atx; wire([126,260+j*4,56],[224+j*4,260+j*4,56],1,3)
+ wire([224+j*4,260+j*4,56],[225+j*4,63+j*4,56],1,3)
+ group=power; wire([184+j*4,153,80],[184+j*4,218+j*4,80],2,3)
+ wire([184+j*4,218+j*4,80],[108,218+j*4,80],2,3)
+ wire([108,218+j*4,80],[108,246,80],2,3)
+ }
+ box(181,146,80,27,13,6); group=atx;box(210,33,60,22,78,15,1)
+ add();group.id=9; for(let y of [5,98,191]){box(255,y,0,23,82,28,1);for(let j=0;j<7;j++)box(254,y+5+j*11,29,25,4,1,3)}
+ add();group.id=3; for(let j=0;j<8;j++)box(40,12+11*j,19,90,8,13,3)
+ add(); group.id=3;group.rotor=true;fan(85,56,35,45,true)
+ add();group.id=10;box(194,213,5,24,10,14,2)
+ for(let j=0;j<4;j++)wire([195+j*6,222,15],[271,233+j*2,15],3,2)
+ break}
+
+ case 0:case 2:
+ board(false);
+ if(i===2){box(51,25,12,9,8,2,2);drop(84);box(52,25,13,66,66,4,1);box(57,30,17,56,56,4,3);box(52,25,18,8,8,2,2)
+ add(t=>[0,0,0,1.34*(1-t[1])],48)
+ for(let x of [48,117])box(x,21,21,5,75,3,3)
+ for(let y of [21,91])box(48,y,21,74,5,3,3)
+ }else{add(t=>[0,0,48-35*t[0]]);box(52,25,0,66,66,5,3);drop(72,1);box(158,12,10,6,117,27,1);add();gpu()}
+ break;
+ case 1:shell();add(t=>[0,0,70*t[0]+35*t[1]]);box(-15,-12,70,292,273,3,1);break;
+ case 3:box(0,0,0,208,92,4);box(14,20,4,18,53,14,1);box(172,44,4,7,7,7,2);
+ add(t=>[30*(1-t[0]),0,0,.52*(1-t[1])],25)
+ box(25,26,11,151,42,3,1);box(25,26,11,10,42,3,2)
+ for(let x of [44,77,110,143])box(x,31,14,23,30,4)
+ drop(85,1);box(171,43,15,9,9,4,3);break;
+ case 4:board();for(let j of [0,1]){
+ drop(87,j);let x=158+j*26;box(x,12,21,6,117,27,1);
+ for(let y of [12,69])box(x,y,10,6,y===12?52:60,11,2)
+ for(let y=16;y<123;y+=14)box(x-2,y,24,2,10,19)
+ }break;
+ case 5:board();box(80,51,16,10,10,2,3);box(119,4,4,18,7,6,2)
+ drop(72);for(let z=18;z<76;z+=5)box(39,14,z,92,92,2,3)
+ box(39,14,76,92,92,6);fan(85,60,83,44,true)
+ drop(43,1);box(119,4,10,18,7,11,1);wire([128,8,21],[128,8,65],2);wire([128,8,65],[113,15,82],2);break;
+ case 6:shell();drop(90);board()
+ drop(126,1);for(let x of [6,224])for(let y of [6,218])box(x,y,5,7,7,5,3);break;
+ case 7:shell();for(let j=0;j<10;j++)box(3,120+j*12,-6,140,4,1,1)
+ add(t=>[75*(1-t[0]),0,0]);box(-10,113,-5,154,141,84);box(-14,155,17,4,43,28,3)
+ for(let j=0;j<12;j++)box(-12,117+j*11,0,2,3,72,1)
+ add(t=>[-50*(1-t[1]),0,0]);for(let y of [119,243])for(let z of [1,70])box(-19,y,z,8,6,6,2);break;
+ case 8:board();drop(85);box(216,28,15,14,85,18,1);for(let n=0;n<12;n++)wire([223,32+n*7,33],[223,32+n*7,72],n%2?0:2,3);drop(85,1);plug(45,0,15,32);break;
+ case 9:board();box(250,126,0,90,128,16,3);drop(80);plug(196,213,9,8,8)
+ add(t=>[0,48*(1-t[1]),0]);for(let [x,w] of [[256,20],[287,43]]){box(x,254,5,w,13,8,2);wire([x+8,267,9],[x+8,316,9],1,6)}break;
+ case 10:case 12:
+ for(let x of [0,246]){box(x,44,0,7,110,112);for(let j=0;j<5000;j++){
+ let a=rand()*6.28,r=rand()*53;dot(x-1,99+r*Math.sin(a),56+r*Math.cos(a),r<12||r>49?3:1)}}
+ box(0,44,-4,253,110,4)
+ if(i===10){for(let j=0;j<2;j++){add(t=>[-145*t[j],0,0]);for(let z of [30,58,86]){
+ let x=j?105:300;wire([x,99,z],[x-49,99,z],2,4);for(let k of [-1,1])wire([x-49,99,z],[x-37,99,z+k*9],2,3)}}}
+ else{gpu();add(t=>[-59*(1-t[0]),0,0]);box(-22,141,52,26,15,10,2);wire([-22,148,57],[-81,148,57],1,6);add(t=>[0,0,0]);box(241,150,90,10,4,10,2)}
+ break;
+ case 11:board();drop(76);gpu();add(t=>[0,0,76*(1-t[0])+60*(1-t[1])]);plug(184,141,117,28,12,43);break;
+ default:
+ box(0,2,0,230,10,150);box(8,13,9,214,1,132,1);box(102,0,-28,26,10,28);box(65,-5,-32,102,34,4)
+ for(let j=0;j<3;j++){box(26,15,107-j*35,65,2,14,3);box(110,15,107-j*35,65+j*8,2,14,0)}
+ add(t=>[0,0,-35*(t[0]+t[1])]);box(14,18,104,197,2,3,2)
+ if(i===14){add(t=>[-49*(1-t[0]),0,0]);box(-56,0,26,47,14,16,1);box(-9,2,29,9,10,10,3)}
+ }
+ return parts
+}
+function renderer(canvas,index){
+ const ctx=canvas.getContext("2d"),W=canvas.width,H=canvas.height;
+ const layer=ctx.createImageData(W,H),buffer=new Uint32Array(layer.data.buffer),depth=new Float32Array(W*H);
+ const groups=model(index),a=index>12?.09:index===10||index===12?.68:.41,b=index>12?.12:index===11?.44:.64;
+ const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+ const palette=nums=>nums.flatMap(hex=>[.61,.76,.9,1].map(m=>0xff000000|((hex&255)*m)<<16|((hex>>8&255)*m)<<8|(hex>>16)*m));
+ const dark=palette([0x92acdf,0x459cff,0xffbd3c,0xffffff]),light=palette([0x263953,0x1471dd,0xff9600,0x819ac3]);
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,k,dx,dy;
+ function render(p,measure=false,selected=-1,angle=0){
+ const ease=v=>v<0?0:v>1?1:v*v*(3-2*v);
+ const time=[ease((p-.08)/.37),ease((p-.55)/.37)];
+ const colors=canvas.closest(".dark")?dark:light;
+ if(!measure){buffer.fill(0);depth.fill(-Infinity)}
+ for(const {points:s,move,pivot,rotor,id} of groups){
+ const dim=selected>=0&&id!==selected;
+ if(index===15&&selected===2&&id===3)continue;
+ const cos=Math.cos(angle),sin=Math.sin(angle);
+ const [tx,ty,tz,r=0]=move(time),cr=Math.cos(r),sr=Math.sin(r);
+ for(let n=0;n<s.length;n+=4){
+ const x=pivot+(s[n]-pivot)*cr+tx,y=s[n+1]+ty,z=s[n+2]+tz+(s[n]-pivot)*sr;
+ const v=y*ca-x*sa;
+ let X=x*ca+y*sa,Y=v*sb-z*cb;
+ if(index===15){
+
+ X=42+(rotor?85+(x-85)*cos-(y-56)*sin:x);
+ Y=38+(rotor?56+(x-85)*sin+(y-56)*cos:y)
+ }
+ if(measure){x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);continue}
+ const d=index===15?z:v*cb+z*sb,at=((Y*k+dy)|0)*W+((X*k+dx)|0);
+ if(d<depth[at])continue;
+ let color=colors[s[n+3]];
+ if(index===15){
+ const cpu=selected===2&&id===1&&z>=10&&x>51&&x<119&&y>=24&&y<=92;
+ if(cpu)color=colors[z>15?15:10];
+ else if(dim)color=(color&0xffffff)|0x45000000;
+ else if(((id===6&&z>78&&z<82)||(id===8&&z>54&&z<58))&&s[n+3]<12&&((y+x-angle*18)%66+66)%66<6)color=colors[15]
+ }
+ depth[at]=d;buffer[at]=buffer[at+1]=buffer[at+W]=buffer[at+W+1]=color;
+ if(index===15||n%12===0||s[n+3]>>2===2)buffer[at+2]=buffer[at+W+2]=buffer[at+2*W]=buffer[at+2*W+1]=color
+ }}
+ if(!measure){
+ ctx.putImageData(layer,0,0)
+ if(index===13||index===14){
+ ctx.save();ctx.translate(dx+20*k,dy-112*k);ctx.rotate(-.011)
+ ctx.font="bold 31px monospace";ctx.fillStyle="#fff";
+ const labels=index===13?["DEL / F2","CPU + RAM","SSD • CPU_FAN"]:["USB","UEFI USB","SSD"]
+ labels.forEach((v,n)=>{ctx.fillStyle=n===(p<.26?0:p<.71?1:2)?"#ffa800":canvas.closest(".dark")?"white":"#091b39";ctx.fillText(v,0,n*35*k)})
+ ctx.restore()
+ }
+ }
+ }
+ if(index!==15)for(let p of [0,.5,1])render(p,true);
+ k=Math.min((W-60)/(x1-x0),(H-45)/(y1-y0));dx=(W-(x1+x0)*k)/2;dy=(H-(y1+y0)*k)/2;
+ if(index===15){k=3;dx=0;dy=0}
+ return (p,id,angle)=>render(p,false,id,angle)
+}
+export function Motion({index,children}){
+ const ref=useRef(null),[photo,setPhoto]=useState(false),[playing,play]=useState(true),[pos,set]=useState(0);
+ const value=useRef(0),draw=useRef(null),visible=useRef(false),raf=useRef(0);
+ function seek(p){value.current=p;set(p);if(visible.current)draw.current?.(p)}
+ useEffect(()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)play(false)},[]);
+ useEffect(()=>{
+ if(photo){draw.current=null;return}
+ const el=ref.current;
+ let last=0;
+ function tick(now){
+ if(!last)last=now;
+ if(now-last>42){seek(Math.min(1,value.current+Math.min(now-last,110)/9300));last=now}
+ if(value.current<1)raf.current=requestAnimationFrame(tick);else play(false)
+ }
+ const obs=new IntersectionObserver(([entry])=>{
+ visible.current=entry.isIntersecting&&entry.intersectionRatio>=.3;
+ cancelAnimationFrame(raf.current);
+ if(!visible.current){draw.current=null;last=0;return}
+ draw.current??=renderer(el,index);draw.current(value.current);
+ if(playing)raf.current=requestAnimationFrame(tick)
+ },{threshold:[0,.3]});
+ obs.observe(el);
+ const theme=new MutationObserver(()=>{if(visible.current)draw.current?.(value.current)});
+ const site=el.closest(".site");if(site)theme.observe(site,{attributes:true,attributeFilter:["class"]});
+ return ()=>{obs.disconnect();theme.disconnect();cancelAnimationFrame(raf.current);visible.current=false}
+ },[playing,photo,index]);
+ function select(p){play(false);seek(p)}
+ const step=pos<.26?0:pos<.71?1:2;
+ return <div className="jr-demo">
+ <div className="jr-tabs"><button aria-pressed={!photo} onClick={()=>setPhoto(false)}>Схема 3D</button><button aria-pressed={photo} onClick={()=>setPhoto(true)}>Фото деталей</button></div>
+ {photo?children:<>
+ <canvas ref={ref} width="840" height="580" role="img" aria-label={cues[index].join(". ")}/>
+ <div className="jr-player"><button onClick={()=>{if(pos>=1)seek(0);play(!playing)}}>{playing?"Ⅱ Пауза":pos>=1?"↻ Повторить":"▶︎ Смотреть"}</button>
+ <input type="range" min="0" max="100" aria-label="Ход анимации" value={Math.round(pos*100)} onChange={e=>select(Number(e.target.value)/100)}/></div>
+ <div className="jr-cues">{cues[index].map((c,n)=><button key={c} aria-pressed={n===step} onClick={()=>select(n/2)}><b>0{n+1}</b>{c}</button>)}</div>
+ </>}
+ </div>
+}
+const details=[
+ [25,16,1,"Корпус","Удерживает детали и направляет воздух. Плата прикручена к стойкам, чтобы её контакты не касались металла.","Подготовить корпус"],
+ [62,144,6,"Материнская плата","Связывает процессор, память, накопители и видеокарту. Порты слева выходят на заднюю стенку корпуса.","Показать крепление платы"],
+ [127,94,2,"Процессор","Под кулером в сокете находится процессор. Он выполняет команды программ. На увеличенной схеме охлаждение скрыто, чтобы было видно чип.","Показать установку процессора"],
+ [91,61,5,"Кулер","Основание отводит тепло от процессора к рёбрам радиатора. Вентилятор продувает их. Его провод идёт к CPU_FAN.","Показать установку кулера"],
+ [216,103,4,"Оперативная память","Две вертикальные планки справа от процессора хранят данные открытых программ, пока компьютер включён.","Показать установку памяти"],
+ [135,166,3,"SSD M.2","Тонкая плата лежит параллельно материнской плате. Здесь хранятся система и файлы даже после выключения.","Показать установку SSD"],
+ [154,210,11,"Видеокарта","Стоит в длинном разъёме PCIe и закреплена слева на корпусе. Обрабатывает графику и передаёт изображение на монитор. Золотым показано дополнительное питание.","Показать установку видеокарты"],
+ [104,301,7,"Блок питания","Преобразует сетевое напряжение и питает компоненты по отдельным кабелям. Не разбирайте его даже после отключения.","Показать монтаж блока питания"],
+ [269,95,8,"Питание платы","Широкий разъём ATX питает плату, отдельный кабель CPU подключается рядом с процессором. Устанавливайте их только при отключённой сети.","Разобрать подключение питания"],
+ [309,180,10,"Вентиляторы корпуса","В этой сборке воздух поступает через переднюю стенку справа и уходит через заднюю. Направление потока подскажут стрелки на рамках.","Показать движение воздуха"],
+ [243,254,9,"Передняя панель","Тонкие провода от кнопок и индикаторов идут к группе контактов внизу платы. Расположение зависит от модели.","Подключить кнопки корпуса"]
+];
+export function Complete({jump}){
+ const [id,pick]=useState(-1),ref=useRef(null),chosen=details[id],scene=useRef(null);
+ useEffect(()=>{
+ const el=ref.current;let frame,prev=0;function draw(...args){scene.current??=renderer(el,15);scene.current(...args)}
+ function tick(now){
+ if(now-prev>92){draw(1,id,now/380);prev=now}
+ frame=requestAnimationFrame(tick)
+ }
+ const obs=new IntersectionObserver(([entry])=>{
+ cancelAnimationFrame(frame);
+ if(entry.isIntersecting){draw(1,id,0);if([-1,3,6,8].includes(id)&&!matchMedia("(prefers-reduced-motion: reduce)").matches)frame=requestAnimationFrame(tick)}
+ });
+ obs.observe(el);
+ const theme=new MutationObserver(()=>draw(1,id,0));theme.observe(el.closest(".site"),{attributes:true,attributeFilter:["class"]})
+ return ()=>{obs.disconnect();theme.disconnect();cancelAnimationFrame(frame)}
+ },[id]);
+ return <div className="jr-complete" onKeyDown={e=>{if(e.key==="Escape")pick(-1)}}>
+ <div className="jr-pc">
+ <canvas width="1080" height="1080" ref={ref} aria-label="Собранный компьютер со снятой боковой панелью" role="img" style={{transform:chosen?"translate("+(50-chosen[0]/3.6)+"%,"+(50-chosen[1]/3.6)+"%) scale(2.15)":"none",transformOrigin:chosen?chosen[0]/3.6+"% "+chosen[1]/3.6+"%":"center"}}/>
+ {!chosen&&details.map(([x,y,,name],n)=><button key={name} className="jr-pin" style={{left:x/3.6+"%",top:y/3.6+"%"}} title={name} aria-label={name} onClick={()=>pick(n)}>+</button>)}
+ {chosen&&<button className="jr-out" onClick={()=>pick(-1)}>− Весь ПК</button>}
+ </div>
+ <div aria-live="polite"><span className="jr-label">ПК в сборе　/　Вид сбоку</span>
+ <h2>{chosen?chosen[3]:"Что внутри ПК"}</h2>
+ <p>{chosen?chosen[4]:"Нажмите на плюс, чтобы рассмотреть деталь, узнать, за что она отвечает, и посмотреть её установку."}</p>
+ <select aria-label="Деталь компьютера" value={id} onChange={e=>pick(+e.target.value)}><option value="-1">Весь компьютер</option>{details.map((d,n)=><option key={n} value={n}>{d[3]}</option>)}</select>
+ {chosen&&<button className="jr-primary" onClick={()=>jump(chosen[2])}>{chosen[5]} ↑</button>}</div>
+ </div>
+}

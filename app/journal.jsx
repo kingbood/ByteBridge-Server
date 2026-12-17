@@ -1,3 +1,4 @@
+import {Motion,Complete} from "./particles";
 import React,{useEffect,useRef,useState} from "react";
 import credits from "./photo-credits.json";
 import chapters from "./assembly.json";
@@ -55,7 +56,7 @@ export function Assembly({go}){
  const [done,setDone]=useState(saved),[active,setActive]=useState(0),[stored,setStored]=useState(true);
  const root=useRef(null),bar=useRef(null),refs=useRef([]),finish=useRef(null);
  const pending=chapters.findIndex((_,i)=>!done.includes(i));
- function jump(i){const el=refs.current[i]||finish.current;el.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});el.focus({preventScroll:true})}
+ function jump(i){const el=refs.current[i]||finish.current;window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-bar.current.offsetHeight,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});el.focus({preventScroll:true})}
  function toggle(i){
  const list=done.includes(i)?done.filter(x=>x!==i):[...done,i];setDone(list);
  try{localStorage.setItem(key,JSON.stringify(list));setStored(true)}catch{setStored(false)}
@@ -80,22 +81,23 @@ export function Assembly({go}){
  },[]);
  return <article ref={root} className="jr jr-guide">
  <button className="jr-back" onClick={()=>go("hub")}>← Журнал ByteBridge</button>
- <Cover guide start={()=>jump(pending<0?chapters.length:pending)} label={pending<0?"К итогам":done.length?"Продолжить с шага "+(pending+1):"Начать сборку"}/>
+ <Cover guide start={()=>jump(pending<0?chapters.length:pending)} label={pending<0?"ПК в сборе":done.length?"Продолжить с шага "+(pending+1):"Начать сборку"}/>
  <div className="jr-bar" ref={bar}>
  <button onClick={()=>go("hub")}>← Журнал</button>
  <select aria-label="Перейти к разделу" value={active} onChange={e=>jump(Number(e.target.value))}>
  {chapters.map((s,i)=><option key={i} value={i}>{done.includes(i)?"✓ ":""}{pad(i+1)}　{s.topic}</option>)}
- <option value={chapters.length}>Если что-то пошло не так</option></select>
+ <option value={chapters.length}>ПК в сборе и помощь</option></select>
  <span aria-live="polite">Готово {done.length} / {chapters.length}</span></div>
- <p className="jr-hint">{stored?"Отмечайте готовые шаги. Прогресс хранится в этом браузере.":"Хранилище недоступно. Отметки сохранятся только до закрытия страницы."} Нажмите на фото, чтобы рассмотреть детали.</p>
+ <p className="jr-hint">{stored?"Отмечайте готовые шаги. Прогресс хранится в этом браузере.":"Хранилище недоступно. Отметки сохранятся только до закрытия страницы."} Передвигайте ползунок или нажимайте на подписи, чтобы разобрать движение по шагам. Схемы условные. Сверяйте разъёмы и крепления с инструкцией к вашей модели.</p>
  {chapters.map(({topic,title,photos,lead,actions,check},i)=><section key={topic} className="jr-step" ref={el=>refs.current[i]=el} tabIndex={-1} aria-labelledby={"jr"+i}>
- <Photos items={photos}/>
+ <Motion index={i}><Photos items={photos}/></Motion>
  <div className="jr-text"><span className="jr-label">{pad(i+1)} / {chapters.length}　{topic}</span><h2 id={"jr"+i}>{title}</h2><p>{lead}</p>
  <ol>{actions.map(line=><li key={line}>{line}</li>)}</ol>
  <label className="jr-check"><input type="checkbox" checked={done.includes(i)} onChange={()=>toggle(i)}/>{check}</label>
- <button className="jr-next" onClick={()=>jump(i+1)}>{i===chapters.length-1?"К итогам":chapters[i+1].topic} ↓</button></div>
+ <button className="jr-next" onClick={()=>jump(i+1)}>{i===chapters.length-1?"ПК в сборе":chapters[i+1].topic} ↓</button></div>
  </section>)}
  <section tabIndex={-1} className="jr-finish" ref={finish}>
+ <Complete jump={jump}/><div className="jr-summary">
  <span className="jr-label">Проверка сборки　/　{done.length} из {chapters.length}</span>
  <h2>{pending<0?"Все шаги отмечены":"Что осталось проверить"}</h2>
  {pending>=0&&<button className="jr-back" onClick={()=>jump(pending)}>К шагу {pending+1} · {chapters[pending].topic} ↑</button>}
@@ -104,5 +106,5 @@ export function Assembly({go}){
  <details><summary>Источники фотографий</summary><p>Фотографии с Wikimedia Commons показывают примеры разных сборок. Ссылки под снимками ведут к оригиналам и условиям использования. Файлы преобразованы в WebP, для части снимков уменьшен размер. Лицензия каждого снимка сохранена.</p>
  {Object.keys(credits).map(id=><Credit id={id} key={id}/>)}</details>
  <div className="jr-end"><button className="jr-primary" onClick={()=>go("build")}>К конфигуратору ↗</button><button className="jr-back" onClick={()=>go("hub")}>Все материалы</button></div>
- </section></article>
+ </div></section></article>
 }
