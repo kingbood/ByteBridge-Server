@@ -55,3 +55,9 @@ https://github.com/simple-icons/simple-icons/tree/16.41.0
 - Apricorn — https://cdn11.bigcommerce.com/s-f03ct9juwu/images/stencil/250x50/apricorn_logo_blue314px_1571835593__62716.original.png
 - Avexir — https://avexir.com/wp-content/uploads/2022/08/logo-AVX.png
 - StarTech — https://www.startech.com/cdn/shop/files/startech-com-logo-official.svg?v=1795194467&width=130
+
+GPU board accents (Galaxy uses the GALAX palette)
+- Club 3D — https://www.club-3d.com/web/image/website/1/logo/Club3D?unique=9e1f99e
+- Diamond — https://www.diamondmm.com/wp-content/uploads/2026/11/diamond-logo-multimedia-larger.png
+- Leadtek — https://www.leadtek.com/images/LR_logo_blue.svg
+- OcUK — https://www.overclockers.co.uk/on/demandware.static/Sites-Overclockers-UK-Site/-/default/dw8c0e4ee4/images/logo.svg

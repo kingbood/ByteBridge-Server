@@ -26,13 +26,35 @@ function maker(text) {
   return "";
 }
 
-const partners = new Map([
-  ...["Sapphire","PowerColor","XFX","HIS","VisionTek","ATI"].map(b=>[b,"AMD"]),
-  ...["ZOTAC","EVGA","Palit","Gainward","Inno3D","GALAX","KFA2","PNY","Galaxy","BFG","Zogis"].map(b=>[b,"NVIDIA"]),
-  ["ONIX","Intel"]
+// Board makers have their own identity even if the driver reports only the GPU.
+const boardNames = new Map([
+  "MSI","Sapphire","Gigabyte","ASRock","ASUS","PNY","XFX","PowerColor","ZOTAC",
+  "ONIX","Lenovo","EVGA","Palit","Sparkle","Gainward","Inno3D","Acer","Yeston",
+  "GALAX","MAXSUN","VisionTek","HP","KFA2","Colorful","Corsair","Galaxy","Biostar",
+  "Diamond","Dell","HIS","SONNET","Matrox","Club 3D","BFG","ECS","Leadtek","Zogis",
+  "Jaton","OcUK"
+].map(b=>[normalize(b),b]));
+const boardAliases = new Map([
+  ["мси","MSI"],["эм эс ай","MSI"],["палит","Palit"],
+  ["сапфир","Sapphire"],["асус","ASUS"],["гигабайт","Gigabyte"],
+  ["micro star international","MSI"],["micro star","MSI"],["asustek","ASUS"],
+  ["inno 3d","Inno3D"],["power color","PowerColor"],["as rock","ASRock"],
+  ["aorus","Gigabyte"],["rog","ASUS"],["tuf gaming","ASUS"]
 ]);
+function boardMaker(text) {
+  const tokens=text.split(" ");
+  let alias="";
+  for(let i=0;i<tokens.length;i++){
+    for(let n=Math.min(3,tokens.length-i);n>0;n--){
+      const key=tokens.slice(i,i+n).join(" ");
+      if(boardNames.has(key))return boardNames.get(key);
+      alias ||= boardAliases.get(key);
+    }
+  }
+  return alias;
+}
 function graphics(text) {
-  // Prefer the actual family over the board partner (e.g. older XFX GeForce).
+  // A bare family name such as GeForce still needs the chip vendor.
   const family=text.match(/\b(ge\s*force|quadro|tesla|nvs|titan|t(?:400|600|1000)|(?:gtx|rtx|gts|gt|mx)(?=\s*\d{3,4}|\b)|radeon|firepro|firegl|vega|rx(?=\s*\d{3,4}|\b)|arc|iris|uhd graphics|hd graphics)(?=\b|\d|gt|rtx|rx)/);
   if(family){
     if(/^(radeon|fire|vega|rx)/.test(family[1]))return "AMD";
@@ -44,10 +66,10 @@ function graphics(text) {
 export function brandOf(name,cat,detected) {
   const text=normalize(name), measured=normalize(detected);
   if(cat==="gpu"){
-    const chip=graphics(measured)||graphics(text);
-    if(chip)return chip;
-    const vendor=maker(text)||maker(measured);
-    return partners.get(vendor)||vendor;
+    const board=boardMaker(text)||boardMaker(measured);
+    // Keep the requested Radeon branding for Sapphire graphics cards only.
+    if(board==="Sapphire")return "AMD";
+    return board||graphics(measured)||graphics(text)||maker(text)||maker(measured);
   }
   if(cat==="cpu"){
     for(const s of [measured,text]){
