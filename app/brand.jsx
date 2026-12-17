@@ -1,20 +1,19 @@
 import React, { useEffect, useRef } from "react";
 import { Box, Store, Info, ShieldCheck } from "lucide-react";
-import { swatches, colorFor } from "./parts";
+import {colorFor} from "./brand-identity.js";
 import marks from "./marks.json";
+import masks from "./brand-masks.json";
 
-export function brandOf(name) {
-  if (!name) return "";
-  const text = name.trim().toLowerCase();
-  return (
-    Object.keys(swatches).find(
-      (x) => text === x.toLowerCase() || text.startsWith(x.toLowerCase() + " "),
-    ) || name.split(" ")[0]
-  );
-}
 function LogoMark({ name }) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "");
   const path = marks[slug];
+  const mask = masks[slug];
+  if (mask) {
+    const [ratio, bytes] = mask;
+    const image = "url(data:image/webp;base64," + bytes + ") center / contain no-repeat";
+    return <div key={name} className="watermark" role="img" aria-label={name} title={name}
+      style={{width:Math.min(140,ratio*40),height:40,backgroundColor:"currentColor",mask:image,WebkitMask:image}} />;
+  }
   const standalone = [
     "asus",
     "samsung",
@@ -25,9 +24,11 @@ function LogoMark({ name }) {
     "sony",
     "seagate",
     "dell",
+    "3m", "avm", "cisco", "fujitsu", "hitachi", "linksys", "nec", "netgear",
+    "panasonic", "qnap", "supermicro", "synology",
   ].includes(slug);
   return (
-    <div key={name} className="watermark" aria-label={name}>
+    <div key={name} className="watermark" role="img" aria-label={name} title={name}>
       {path && (
         <svg
           aria-hidden="true"

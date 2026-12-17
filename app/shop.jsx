@@ -12,7 +12,8 @@ import { Support, TestProfiles, DiagnosticFilters, ListingContact, Correspondenc
 import { matchesDiagnostics, compareListings } from "./catalog";
 import { PublicPassport, ReportFacts, TestConnection } from "./hardware";
 import { Following, SellerPage, OrderSeller, ListingDescription, Detail, Passport, Lookup, About } from "./details";
-import { BrandHeader, brandOf } from "./brand";
+import { BrandHeader } from "./brand";
+import {stripBrand} from "./brand-identity.js";
 import Account from "./account";
 import { Promotions } from "./promotions";
 import { passportId } from "./passport";
@@ -486,17 +487,7 @@ export default function Shop({ initialId = "" }) {
   const issues = problems(build),
     total = slots.reduce((t, k) => t + (inventory[k][build[k]]?.[1] || 0), 0),
     complete = slots.every((k) => inventory[k][build[k]]);
-  const brand =
-    screen === "lot"
-      ? current?.name
-      : screen === "catalog"
-        ? brands.at(-1) || (results.length === 1 ? results[0].name : "")
-        : screen === "sell"
-          ? draft.name
-          : modal === "choose"
-            ? inventory[pick][build[pick]]?.[0]
-            : "";
-  const mark = brandOf(brand);
+  const mark = stripBrand({screen,current,draft,brands,models,results,cat,modal,pick,inventory,build});
   const color = colorFor(mark);
   const feed = bbFresh(live,db.me.city||city,cityKey,homeSort);
   const detail = current && screen === "lot";
