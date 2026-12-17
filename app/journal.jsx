@@ -88,7 +88,7 @@ export function Assembly({go}){
  {chapters.map((s,i)=><option key={i} value={i}>{done.includes(i)?"✓ ":""}{pad(i+1)}　{s.topic}</option>)}
  <option value={chapters.length}>ПК в сборе и помощь</option></select>
  <span aria-live="polite">Готово {done.length} / {chapters.length}</span></div>
- <p className="jr-hint">{stored?"Отмечайте готовые шаги. Прогресс хранится в этом браузере.":"Хранилище недоступно. Отметки сохранятся только до закрытия страницы."} Передвигайте ползунок или нажимайте на подписи, чтобы разобрать движение по шагам. Схемы условные. Сверяйте разъёмы и крепления с инструкцией к вашей модели.</p>
+ <p className="jr-hint">{stored?"Отмечайте готовые шаги. Прогресс хранится в этом браузере.":"Хранилище недоступно. Отметки сохранятся только до закрытия страницы."} Нажимайте на подписи под схемой, чтобы посмотреть нужное действие. Схемы условные. Сверяйте разъёмы и крепления с инструкцией к вашей модели.</p>
  {chapters.map(({topic,title,photos,lead,actions,check},i)=><section key={topic} className="jr-step" ref={el=>refs.current[i]=el} tabIndex={-1} aria-labelledby={"jr"+i}>
  <Motion index={i}><Photos items={photos}/></Motion>
  <div className="jr-text"><span className="jr-label">{pad(i+1)} / {chapters.length}　{topic}</span><h2 id={"jr"+i}>{title}</h2><p>{lead}</p>

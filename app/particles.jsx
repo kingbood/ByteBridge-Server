@@ -271,8 +271,8 @@ export function Motion({index,children}){
  let last=0;
  function tick(now){
  if(!last)last=now;
- if(now-last>42){seek(Math.min(1,value.current+Math.min(now-last,110)/9300));last=now}
- if(value.current<1)raf.current=requestAnimationFrame(tick);else play(false)
+ if(now-last>42){seek((value.current+Math.min(now-last,110)/9300)%1);last=now}
+ raf.current=requestAnimationFrame(tick)
  }
  const obs=new IntersectionObserver(([entry])=>{
  visible.current=entry.isIntersecting&&entry.intersectionRatio>=.3;
@@ -286,14 +286,12 @@ export function Motion({index,children}){
  const site=el.closest(".site");if(site)theme.observe(site,{attributes:true,attributeFilter:["class"]});
  return ()=>{obs.disconnect();theme.disconnect();cancelAnimationFrame(raf.current);visible.current=false}
  },[playing,photo,index]);
- function select(p){play(false);seek(p)}
+ function select(p){seek(p)}
  const step=pos<.26?0:pos<.71?1:2;
  return <div className="jr-demo">
  <div className="jr-tabs"><button aria-pressed={!photo} onClick={()=>setPhoto(false)}>Схема 3D</button><button aria-pressed={photo} onClick={()=>setPhoto(true)}>Фото деталей</button></div>
  {photo?children:<>
  <canvas ref={ref} width="840" height="580" role="img" aria-label={cues[index].join(". ")}/>
- <div className="jr-player"><button onClick={()=>{if(pos>=1)seek(0);play(!playing)}}>{playing?"Ⅱ Пауза":pos>=1?"↻ Повторить":"▶︎ Смотреть"}</button>
- <input type="range" min="0" max="100" aria-label="Ход анимации" value={Math.round(pos*100)} onChange={e=>select(Number(e.target.value)/100)}/></div>
  <div className="jr-cues">{cues[index].map((c,n)=><button key={c} aria-pressed={n===step} onClick={()=>select(n/2)}><b>0{n+1}</b>{c}</button>)}</div>
  </>}
  </div>
