@@ -1,4 +1,4 @@
-import {Motion,Complete,Constellation,GuideArt} from "./particles";
+import {Motion,Complete,Constellation,GuideArt,AssemblyCover} from "./particles";
 import React,{useEffect,useRef,useState} from "react";
 import credits from "./photo-credits.json";
 import chapters from "./assembly.json";
@@ -17,7 +17,7 @@ function Cover({start,guide=false,label}){
   {guide?<h1>Как собрать<br/>свой ПК</h1>:<h2>Как собрать<br/>свой ПК</h2>}
   <p>От пустого корпуса до первого запуска. Разберёмся, куда вставить каждую деталь, как отличить похожие кабели и что проверить до включения.</p>
   <button className="jr-primary" onClick={start}>{label} <span aria-hidden="true">{guide?"↓":"↗"}</span></button></div>
-  {guide?<Constellation/>:<div className="jr-cover-image"><img src={photo(248)} alt="Собранный настольный компьютер с подсветкой внутри корпуса"/><Credit id={248}/></div>}
+  {guide?<Constellation/>:<AssemblyCover/>}
  </div>
 }
 const guides=[

@@ -354,24 +354,69 @@ const captions=[
  "Вентиляторы забирают воздух снаружи и направляют его внутрь корпуса.",
  "Импульс от кнопки включения поступает на контакты платы."
 ];
-function flight(canvas){
+// Each group leaves the chassis along its own path, around its mounting point.
+// Offset XYZ, pitch and roll, followed by its insertion delay in seconds.
+const spread=[
+ [0,0,0,0,0,0],[-162,-54,5,.06,-.14,.15],
+ [-67,-132,16,.22,.21,.76],[127,-122,10,.26,.23,1.53],
+ [105,-36,12,.09,.75,1.17],[-198,80,5,.28,-.38,1.08],
+ [-92,136,18,.54,.17,2.1],[183,66,-10,.18,-.21,.52],
+ [0,0,0,0,0,2.52],[161,-2,0,.03,.04,1.84],[0,0,0,0,0,2.64]
+];
+function assemblyPose(group,origin,s,phase){
+ const [x,y,z,rx,rz,delay]=spread[group.id];
+ const ease=u=>{u=Math.min(1,Math.max(0,u));return u*u*(3-2*u)};
+ const amount=1-ease((phase-.48-delay)/1.9)+ease((phase-7.85+delay*.35)/1.78);
+ const a=rx*amount,b=rz*amount,arc=Math.sin(amount*Math.PI);
+ const fade=group.id===0?.85:group.power||group.id===8||group.id===10?1:.13;
+ return {amount,origin,light:1-fade*amount,
+ dx:x*amount,dy:y*amount+amount*6*Math.sin(s*1.6+group.id),dz:z*amount+arc*48,
+ ca:Math.cos(a),sa:Math.sin(a),cb:Math.cos(b),sb:Math.sin(b),scatter:arc*arc*13}
+}
+export function AssemblyCover(){
+ const ref=useRef(null);
+ useEffect(()=>{
+ const canvas=ref.current,media=matchMedia("(prefers-reduced-motion: reduce)");
+ let visible=false,frame,clock=0,previous=null,draw;
+ function tick(now){
+ if(!visible||document.hidden)return;
+ if(previous===null||now-previous>=38){
+ if(previous!==null)clock+=Math.min(now-previous,140);
+ previous=now;
+ draw??=flight(canvas,true);
+ draw(clock,-1,media.matches,{matrix:null})
+ }
+ if(!media.matches)frame=requestAnimationFrame(tick)
+ }
+ function resume(){cancelAnimationFrame(frame);previous=null;if(visible&&!document.hidden)frame=requestAnimationFrame(tick)}
+ function lost(e){e.preventDefault();cancelAnimationFrame(frame)}
+ function restored(){draw=null;resume()}
+ const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});
+ observer.observe(canvas);
+ canvas.addEventListener("webglcontextlost",lost);canvas.addEventListener("webglcontextrestored",restored);
+ document.addEventListener("visibilitychange",resume);media.addEventListener("change",resume);
+ return ()=>{observer.disconnect();cancelAnimationFrame(frame);canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",restored);document.removeEventListener("visibilitychange",resume);media.removeEventListener("change",resume);draw?.dispose()}
+ },[]);
+ return <canvas className="jr-assembly-art" width="864" height="648" ref={ref} role="img" aria-label="Детали компьютера собираются в корпус и разлетаются в стороны"/>
+}
+function flight(canvas,cover=false){
  const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
  const driver=gl?gpu(canvas,gl):null,basic=!driver;
  const ctx=basic?canvas.getContext("2d"):null;
- const size=canvas.width,frame=ctx?.createImageData(size,size);
+ const size=canvas.width,height=canvas.height,frame=ctx?.createImageData(size,height);
  // Software mode writes a single image per frame, avoiding thousands of CSS color parses.
  function paint(points,pointSize,time){
  if(driver){
  driver.set(points);
- driver.draw({w:size,h:size,pixel:1,cx:size/2,cy:size/2,scale:1,time,burst:0,pitch:0,yaw:0,roll:0,power:0,mx:0,my:0,radius:100,lagX:0,lagY:0,pointSize});
+ driver.draw({w:size,h:height,pixel:1,cx:size/2,cy:height/2,scale:1,time,burst:0,pitch:0,yaw:0,roll:0,power:0,mx:0,my:0,radius:100,lagX:0,lagY:0,pointSize});
  return
  }
  const a=frame.data;
  a.fill(0);
  for(let i=0;i<points.length;i+=8){
- const x=Math.floor(points[i]+size/2),y=Math.floor(size/2-points[i+1]);
+ const x=Math.floor(points[i]+size/2),y=Math.floor(height/2-points[i+1]);
  const r=Math.max(1,Math.floor(pointSize*(.43+.58*points[i+7])));
- if(x<r||y<r||x>=size-r||y>=size-r)continue;
+ if(x<r||y<r||x>=size-r||y>=height-r)continue;
  for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
  const alpha=1-(u*u+v*v)/(r*r);
  if(alpha<=0)continue;
@@ -392,12 +437,18 @@ function flight(canvas){
  [174,70,26,2.4],[86,129,15,3.05],[105,174,57,1.08],[62,265,36,1.72],
  [184,166,58,1.15],[265,138,45,1.09],[237,222,16,3.12]
  ];
- return function draw(now,id,reduce,rotation){
+ function draw(now,id,reduce,rotation){
  if(last!==id){
  from=current;to=[...(views[id]||overview),...views.map((_,j)=>Number(j===id))];start=now;last=id
  }
  const t=reduce?1:Math.min(1,(now-start)/1480),mix=t*t*(3-2*t);
  current=to.map((v,j)=>from[j]+(v-from[j])*mix);
+ const phase=reduce?6:(now/1000)%10;
+ if(cover){
+ const smooth=v=>.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,v)));
+ const joined=smooth((phase-2.5)/2.3)-smooth((phase-6.64)/1.94);
+ current=[139,146,36,.38+.195*joined,.12+.08*joined,.14+.24*joined,.055*Math.sin(phase*Math.PI/5),...home.slice(7)]
+ }
  const matrix=rotation.matrix;
  const inspect=matrix?(reduce?1:Math.min(1,Math.max(0,(now-rotation.started)/260))):0;
  const [cx,cy,cz,zoom,pitch,yaw,roll]=inspect?current.map((v,k)=>k<4?v+(framing[id][k]-v)*inspect:v):current;
@@ -426,6 +477,7 @@ function flight(canvas){
  }
  for(const g of groups){
  const {id:j,points:s,assets}=g;
+ const pose=cover?assemblyPose(g,framing[j],sec,phase):null;
  const focus=current[7+j];
  let light=.36+.64*overviewWeight+1.05*focus;
  if(j===1||j===3||j===7||j===8)light+=focus*.64;
@@ -435,11 +487,17 @@ function flight(canvas){
  if(j===9)light+=current[7]*.65;
  if(inspect&&(j!==id||g.power))light*=1-inspect;
  if(g.card)light*=g.back?rear:1-.88*rear;
+ if(pose){
+ light*=pose.light;
+ if(j===2)light*=.09+.91*assemblyPose({id:3},null,sec,phase).amount;
+ if(j===3||j===4||j===2||j===9)light*=.78;
+ }
  if(light<.01)continue;
  const spin=sec*(j===6?1.95:j===3?2.45:1.55),cos=Math.cos(spin),sin=Math.sin(spin);
  for(let n=0;n<s.length;n+=basic?12:4){
  let x=s[n],y=s[n+1],z=s[n+2];
  const h=s[n+3],orig=h<0,seed=orig?assets[-h-1]:(n*.618033989)%1;
+ if(cover&&!basic&&orig&&(n%20>=12||((j===2||j===3||g.card)&&n%20>=8)))continue;
  if(seed>Math.min(1,light*1.25)||(!orig&&seed>.7&&h<8))continue;
  const axis=g.axes?.[n/4];
  if(axis){
@@ -450,6 +508,18 @@ function flight(canvas){
  const v=y;y=174-v*.45+z*.893;z=57+v*.893+z*.45;x+=105
  }else if(g.rotor){x=85+(x-56)*.91;y=56+y*.91;z=32+z*.5}
  else if(g.front){const u=x;x=265+z*.4;y=g.front+y*.78;z=45+(u-56)*.78}
+ if(cover&&j===0)x+=(x+28)*.047;
+ if(cover&&j===9)x-=7;
+ if(pose&&pose.amount>0){
+ const [ox,oy,oz]=pose.origin;
+ const u=x-ox,v=(y-oy)*pose.ca-(z-oz)*pose.sa;
+ z=oz+(y-oy)*pose.sa+(z-oz)*pose.ca+pose.dz;
+ x=ox+u*pose.cb-v*pose.sb+pose.dx;
+ y=oy+u*pose.sb+v*pose.cb+pose.dy;
+ if(seed<.19){
+ x+=pose.scatter*((n%67)/16-2);y+=pose.scatter*((n%83)/21-2)
+ }
+ }
  if(!project(x,y,z))continue;
  let pulse=0;
  if(focus>.01||g.power||j===8){
@@ -474,8 +544,10 @@ function flight(canvas){
  const glow=airflow*Math.sin(u*Math.PI);
  buf[out++]=.29*glow;buf[out++]=.85*glow;buf[out++]=glow;buf[out++]=i%10/10
  }
- paint(buf.subarray(0,out),(2.58+1.28*(zoom-1)+.72*(1-overviewWeight))*size/1080*(basic?1.32:1),sec)
+ paint(buf.subarray(0,out),(cover?1.82:(2.58+1.28*(zoom-1)+.72*(1-overviewWeight))*size/1080)*(basic?1.32:1),sec)
  }
+ draw.dispose=()=>driver?.dispose();
+ return draw
 }
 export function Complete({jump}){
  const [id,pick]=useState(-1),ref=useRef(null),chosen=details[id],scene=useRef(null);

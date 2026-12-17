@@ -697,7 +697,6 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .jr button.jr-primary{display:inline-flex;align-items:center;justify-content:center;gap:18px;font-size:16px;line-height:1.3;font-weight:800;background:#1868b4;color:white;border-radius:32px;padding:15px 24px;margin-top:26px;transition:background .2s}
 .dark .jr button.jr-primary{background:var(--ink);color:var(--bg)}
 .jr button.jr-primary:hover{background:#145896;color:white}
-.jr-cover-image img{display:block;width:100%;height:clamp(350px,34vw,480px);object-fit:cover;object-position:50% 49%;border-radius:20px}
 .jr .jr-credit{display:block;color:var(--muted);font-size:12px;margin:8px 0 0;line-height:1.5;text-align:left}
 .jr-credit a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .jr h2.jr-heading{margin:18px 0 24px;font-size:30px}
@@ -753,7 +752,6 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
  .jr .jr-cover,.jr .jr-step,.jr-cards{grid-template-columns:minmax(0,1fr);gap:26px}
  .jr .jr-cover{padding:26px 0}
  .jr-cover :is(h1,h2){font-size:clamp(50px,11vw,74px);margin:12px 0 16px}
- .jr-cover-image img{height:auto;aspect-ratio:1.48}
  .jr .jr-photos{position:static;order:0!important}
  .jr-photo img{height:auto;max-height:52vh}
  .jr .jr-step{padding:36px 0}
@@ -806,3 +804,5 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .jr-art canvas{display:block;width:100%;height:auto;pointer-events:none}
 .jr-art canvas{filter:brightness(.48) saturate(1.45)}
 .dark .jr-art canvas{filter:none}
+.jr-assembly-art{display:block;width:100%;height:auto;filter:brightness(.5) saturate(1.45)}
+.dark .jr-assembly-art{filter:none}
