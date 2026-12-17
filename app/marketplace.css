@@ -797,3 +797,7 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .dark .jr-guide .jr-cover:before{background:radial-gradient(ellipse at 64% 50%,#ffffff0b,transparent 60%);pointer-events:none}
 .jr-complete .jr-explain{border-left:2px solid var(--jr-blue);padding-left:14px;margin-top:18px;font-size:15px}
 .jr-explain small{display:block;color:var(--muted);margin-top:5px}
+.jr-pc canvas.jr-turn{cursor:grab;touch-action:pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline-offset:-4px}
+.jr-pc canvas.jr-grabbing{cursor:grabbing}
+.jr .jr-reset{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;background:var(--bg);color:var(--ink);border:1px solid var(--line);font:26px/1 system-ui}
+.jr .jr-reset:hover,.jr .jr-reset:focus-visible{color:var(--jr-blue);border-color:currentColor}

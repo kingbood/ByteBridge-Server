@@ -142,6 +142,18 @@ function model(i){
  add();group.id=4;for(let j of [0,1])asset(2,.34,(u,v,z)=>v>0?[161+j*26+(v-34)*.32,70+(u-10)*.52,29+(z+16)*.5]:null)
  add();group.id=5;asset(4,.42,(x,y,z)=>[86-x*.40,129+y*.33,13+z*.5])
  add();group.id=6;group.card=true;asset(0,1.35,(x,y,z)=>[x,y,z])
+ // The rear plate is visible when inspection turns the card away from the viewer.
+ add();group.id=6;group.card=true;group.back=true;
+ box(-114,-51,-18,228,102,2,0)
+ for(const x of [-111,110])wire([x,-49,-19],[x,49,-19],1,2)
+ for(const y of [-49,49])wire([-111,y,-19],[110,y,-19],1,2)
+ for(const x of [-105,-74,-22,35,102])for(const y of [-42,42])box(x,y,-20,4,4,1,3)
+ for(let k=0;k<11;k++)wire([46+k*5,-27,-20],[60+k*5,25,-20],k%3?1:3,2)
+ for(let k=0;k<6;k++){
+ wire([-104,-31+k*5,-19],[-52,-31+k*5,-19],1,1.7)
+ wire([-52,-31+k*5,-19],[-26,-5+k*5,-19],2,1.5)
+ }
+ for(const x of [-22,22])for(const y of [-22,22])box(x,y,-21,5,5,2,2)
  add();group.id=7; box(-17,236,4,159,61,44);box(-13,240,48,149,52,2,1)
  for(let j=0;j<8;j++)box(-6,245+5*j,51,95,2,1,3)
  for(let j=0;j<4;j++)box(102+j*9,247,52,6,37,5,2)
@@ -374,22 +386,41 @@ function flight(canvas){
  const palette=[[.09,.22,.52],[.21,.49,1],[1,.59,.19],[.77,.88,1]];
  const home=[...overview,...views.map(()=>0)];
  let from=home,to=home,current=home,start=0,last=-2;
- return function draw(now,id,reduce){
+ // Inspection centers and scales keep the whole part in view during a turn.
+ const framing=[
+ [132,140,43,.65],[110,114,10,.94],[85,58,18,3.15],[85,56,32,3.05],
+ [174,70,26,2.4],[86,129,15,3.05],[105,174,57,1.08],[62,265,36,1.72],
+ [184,166,58,1.15],[265,138,45,1.09],[237,222,16,3.12]
+ ];
+ return function draw(now,id,reduce,rotation){
  if(last!==id){
  from=current;to=[...(views[id]||overview),...views.map((_,j)=>Number(j===id))];start=now;last=id
  }
  const t=reduce?1:Math.min(1,(now-start)/1480),mix=t*t*(3-2*t);
  current=to.map((v,j)=>from[j]+(v-from[j])*mix);
- const [cx,cy,cz,zoom,pitch,yaw,roll]=current;
+ const matrix=rotation.matrix;
+ const inspect=matrix?(reduce?1:Math.min(1,Math.max(0,(now-rotation.started)/260))):0;
+ const [cx,cy,cz,zoom,pitch,yaw,roll]=inspect?current.map((v,k)=>k<4?v+(framing[id][k]-v)*inspect:v):current;
  const sec=reduce?0:now/1000,cp=Math.cos(pitch),sp=Math.sin(pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cr=Math.cos(roll),sr=Math.sin(roll);
  const overviewWeight=1-current.slice(7).reduce((a,b)=>a+b,0);
  const scale=canvas.width/360*zoom;
+ // Project the card normal to fade the far side of the transparent point cloud.
+ const nx=.45*sa,ny=.893*cp-.45*ca*sp,nz=.893*sp+.45*ca*cp;
+ const facing=matrix?(nx*cr-ny*sr)*matrix[2]+(nx*sr+ny*cr)*matrix[6]+nz*matrix[10]:nz;
+ const rear=inspect*Math.min(1,Math.max(0,.5-2*facing));
  let out=0;
  function project(x,y,z){
  x-=cx;y-=cy;z-=cz;
  const u=x*ca+z*sa,v=y*cp-(z*ca-x*sa)*sp;
- const f=scale*760/(760-y*sp-(z*ca-x*sa)*cp);
- const px=(u*cr-v*sr)*f,py=(u*sr+v*cr)*f;
+ let X=u*cr-v*sr,Y=u*sr+v*cr,Z=y*sp+(z*ca-x*sa)*cp;
+ if(matrix){
+ const a=X,b=Y;
+ X=a*matrix[0]+b*matrix[4]+Z*matrix[8];
+ Y=a*matrix[1]+b*matrix[5]+Z*matrix[9];
+ Z=a*matrix[2]+b*matrix[6]+Z*matrix[10]
+ }
+ const f=scale*760/(760-Z);
+ const px=X*f,py=Y*f;
  if(Math.abs(px)>canvas.width/2+5||Math.abs(py)>canvas.height/2+5)return false;
  buf[out++]=px;buf[out++]=-py;buf[out++]=0;buf[out++]=0;return true
  }
@@ -402,6 +433,8 @@ function flight(canvas){
  if(j===3)light*=1-current[9];
  if(j===8||g.power)light+=current[14]*.63;
  if(j===9)light+=current[7]*.65;
+ if(inspect&&(j!==id||g.power))light*=1-inspect;
+ if(g.card)light*=g.back?rear:1-.88*rear;
  if(light<.01)continue;
  const spin=sec*(j===6?1.95:j===3?2.45:1.55),cos=Math.cos(spin),sin=Math.sin(spin);
  for(let n=0;n<s.length;n+=basic?12:4){
@@ -448,11 +481,51 @@ export function Complete({jump}){
  const [id,pick]=useState(-1),ref=useRef(null),chosen=details[id],scene=useRef(null);
  useEffect(()=>{
  const el=ref.current,media=matchMedia("(prefers-reduced-motion: reduce)");
+ const rotation={matrix:null,started:0};
+ let drag=null;
+ function rotate(dx,dy){
+ const distance=Math.hypot(dx,dy);
+ if(!distance)return;
+ if(!rotation.matrix)rotation.started=performance.now();
+ // Compose about screen axes so dragging stays intuitive even upside down.
+ const delta=new DOMMatrix().rotateAxisAngleSelf(-dy,dx,0,distance);
+ rotation.matrix=delta.multiply(new DOMMatrix(rotation.matrix||undefined)).toFloat64Array();
+ if(media.matches)refresh()
+ }
+ function down(e){
+ if(id<0||drag||!e.isPrimary||e.button!==0)return;
+ el.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+ el.classList.add("jr-grabbing")
+ }
+ function move(e){
+ if(!drag||drag.id!==e.pointerId)return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ const sensitivity=360/el.clientWidth;
+ rotate(dx*sensitivity,dy*sensitivity);
+ drag.x=e.clientX;drag.y=e.clientY
+ }
+ function stop(e){
+ if(!drag||(e&&drag.id!==e.pointerId))return;
+ const pointer=drag.id;drag=null;
+ if(el.hasPointerCapture(pointer))el.releasePointerCapture(pointer);
+ el.classList.remove("jr-grabbing")
+ }
+ function reset(){stop();rotation.matrix=null;refresh()}
+ function keys(e){
+ const dir={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,-15],ArrowDown:[0,15]}[e.key];
+ if(id<0||(!dir&&e.key!=="Home"))return;
+ e.preventDefault();if(dir)rotate(...dir);else reset()
+ }
+ const events={pointerdown:down,pointermove:move,pointerup:stop,pointercancel:stop,lostpointercapture:stop,keydown:keys};
+ const resetButton=el.parentElement.querySelector(".jr-reset");
+ resetButton?.addEventListener("click",reset);
+ for(const [name,handler] of Object.entries(events))el.addEventListener(name,handler);
  let frame,prev=-1000,visible=false;
  function tick(now){
  if(!visible)return;
  if(now-prev>31||media.matches){
- scene.current??=flight(el);scene.current(now,id,media.matches);prev=now
+ scene.current??=flight(el);scene.current(now,id,media.matches,rotation);prev=now
  }
  if(!media.matches)frame=requestAnimationFrame(tick)
  }
@@ -462,15 +535,18 @@ export function Complete({jump}){
  function restored(){scene.current=null;refresh()}
  el.addEventListener("webglcontextlost",lost);el.addEventListener("webglcontextrestored",restored);
  obs.observe(el);media.addEventListener("change",refresh);
- return ()=>{visible=false;obs.disconnect();el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restored);media.removeEventListener("change",refresh);cancelAnimationFrame(frame)}
+ return ()=>{stop();resetButton?.removeEventListener("click",reset);
+ for(const [name,handler] of Object.entries(events))el.removeEventListener(name,handler);
+ visible=false;obs.disconnect();el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restored);media.removeEventListener("change",refresh);cancelAnimationFrame(frame)}
  },[id]);
  return <div className="jr-complete" onKeyDown={e=>{if(e.key==="Escape")pick(-1)}}>
  <div className="jr-pc">
- <canvas width="900" height="900" ref={ref} aria-label="Собранный компьютер со снятой боковой панелью" role="img"/>
+ <canvas width="900" height="900" ref={ref} className={chosen?"jr-turn":""} tabIndex={chosen?0:undefined} aria-label={chosen?chosen[3]+". Вращайте перетаскиванием или стрелками. Home сбрасывает ракурс.":"Собранный компьютер со снятой боковой панелью"} role="img"/>
  {!chosen&&details.map(([x,y,,name],n)=><button key={name} className="jr-pin" style={{left:x/3.6+"%",top:y/3.6+"%"}} title={name} aria-label={name} onClick={()=>pick(n)}>+</button>)}
+ {chosen&&<button className="jr-reset" aria-label="Сбросить ракурс" title="Сбросить ракурс">↺</button>}
  {chosen&&<button className="jr-out" onClick={()=>pick(-1)}>− Весь ПК</button>}
  </div>
- <div aria-live="polite"><span className="jr-label">ПК в сборе　/　Вид сбоку</span>
+ <div aria-live="polite"><span className="jr-label">{chosen?"Обзор 360°　/　Потяните для вращения":"ПК в сборе　/　Вид сбоку"}</span>
  <h2>{chosen?chosen[3]:"Что внутри ПК"}</h2>
  <p>{chosen?chosen[4]:"Нажмите на плюс, чтобы рассмотреть деталь, узнать, за что она отвечает, и посмотреть её установку."}</p>
  {chosen&&<p className="jr-explain">{captions[id]} <small>Условная схема работы</small></p>}
