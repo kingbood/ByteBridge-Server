@@ -1,5 +1,6 @@
+import {Journal} from "./journal";
 import React from "react";
-import { ArrowRight, BookOpen, ChevronRight, Cpu, Newspaper, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookOpen, Cpu, Newspaper, ShieldCheck } from "lucide-react";
 
 const steps = [
   {
@@ -47,32 +48,8 @@ const stories = [
   },
 ];
 
-export function ContentHub({ go }) {
-  return (
-    <section className="editorial">
-      <h1>Журнал ByteBridge</h1>
-      <button className="guide-feature" onClick={() => go("gpu-guide")}>
-        <img src="/guides/slot.webp" alt="" />
-        <span className="stack">
-          <span className="eyebrow"><BookOpen size={17} /> Гайд по сборке</span>
-          <strong>Как установить видеокарту</strong>
-          <span>Слот PCIe x16, защёлка и кабели питания.</span>
-          <span className="link">Открыть гайд <ArrowRight size={18} /></span>
-        </span>
-      </button>
-      <h2>Новости и статьи</h2>
-      <div className="editorial-grid">
-        {stories.map(({ id, Icon, tag, title, summary }) => (
-          <button className="panel stack story" key={id} onClick={() => go(id)}>
-            <span className="eyebrow"><Icon size={17} /> {tag}</span>
-            <strong>{title}</strong>
-            <span>{summary}</span>
-            <ChevronRight className="story-arrow" size={18} />
-          </button>
-        ))}
-      </div>
-    </section>
-  );
+export function ContentHub({go}) {
+  return <Journal go={go} stories={stories}/>;
 }
 
 export function Story({ screen, go }) {

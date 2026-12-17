@@ -16,6 +16,7 @@ import { BrandHeader, brandOf } from "./brand";
 import Account from "./account";
 import { Promotions } from "./promotions";
 import { passportId } from "./passport";
+import { Assembly } from "./journal";
 import { ContentHub, GpuGuide, Story } from "./content";
 import { Cart, CityPicker, cityKey, useMarketPreferences } from "./market";
 
@@ -807,6 +808,7 @@ export default function Shop({ initialId = "" }) {
               <Cart ids={cart} products={all} member={db.me.id} remove={(id) => setCart((ids) => ids.filter((item) => item !== id))} open={open} catalog={() => catalog()} Photo={(props) => <Photo {...props} dark={dark} />} />
             )}
             {screen === "passport" && <PublicPassport key={focus} id={focus} Passport={Passport} toast={toast} open={open} />}
+            {screen === "pc-guide" && <Assembly go={go} />}
             {screen === "hub" && <ContentHub go={go} />}
             {screen === "gpu-guide" && <GpuGuide gpu={inventory.gpu[build.gpu]?.[0]} go={go} />}
             {["news", "passport-notes"].includes(screen) && <Story screen={screen} go={go} />}

@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const pilot=process.argv.includes("--pilot");
 const mime = { webp: "image/webp", mp4: "video/mp4", ttf: "font/ttf", txt: "text/plain" };
 const embedded = {};
-for (const name of ["hero.webp", "new-year-bb.webp", "holiday-offers.webp", "manrope.ttf", "data/parts-license.txt", ...(await readdir(join(root, "public"))).filter((file) => /^p[0-9]+\.webp$/.test(file)), ...await mediaList("parts"), ...await mediaList("guides"), ...await mediaList("fonts")]) {
+for (const name of ["hero.webp", "new-year-bb.webp", "holiday-offers.webp", "manrope.ttf", "data/parts-license.txt", ...(await readdir(join(root, "public"))).filter((file) => /^p[0-9]+\.webp$/.test(file)), ...await mediaList("parts"), ...await mediaList("guides"), ...await mediaList("journal"), ...await mediaList("fonts")]) {
   const format = name.split(".").at(-1);
   embedded["/" + name] = `data:${mime[format]};base64,${(await readFile(join(root, "public", name))).toString("base64")}`;
 }
