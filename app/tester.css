@@ -232,3 +232,10 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .bb-advice summary{font-weight:650;cursor:pointer;padding:12px 0 4px}
 .bb-advice summary:hover{text-decoration:underline;text-underline-offset:3px}
 .bb-advice ul{padding-left:19px;margin:0}
+
+.bb-pass-column{min-width:0;width:100%}
+@media(min-width:1000px){
+  .product-detail .bb-pass-column{display:contents}
+  .site[data-screen=lot] .product-detail:has(.bb-advice) .description{grid-area:2/1;min-width:0;padding-top:17px}
+  .product-detail .bb-advice{grid-area:2/2;margin-top:0}
+}

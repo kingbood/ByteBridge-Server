@@ -314,6 +314,7 @@ export function Detail({
             {p.index!=null && slots.includes(p.cat) && <button className="link bb-build" onClick={add}><Box size={18}/>В сборку</button>}
           </section>
         </div>
+        <div className="bb-pass-column">
         <div className="rightcol" tabIndex={-1}>
           {p.invalidSignature ? <div role="alert" className="notice warn">Подпись отчёта не подтверждена. Сделка недоступна.</div> :
            !posting && mine && p.state === "draft" && !p.hardwareCheck ? null : tester || p.hardwareCheck ? <TesterCard p={p} toast={toast}/> : p.state === "draft" ? (
@@ -329,6 +330,7 @@ export function Detail({
               {p.report && <ReportFacts report={p.report} />}
             </>
           )}
+        </div>
           {bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
         </div>
 
