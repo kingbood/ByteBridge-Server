@@ -74,6 +74,7 @@ function model(i){
  const a=source(id,density);group.assets??=[];
  for(let n=0;n<a.length;n+=8){
  const p=place(a[n],a[n+1],a[n+2]);if(!p)continue;
+ if(i===15){group.axes??=[];group.axes.push(a[n+3])}
  group.assets.push(a[n+4],a[n+5],a[n+6],a[n+7]);
  group.points.push(...p,-group.assets.length)
  }
@@ -130,24 +131,44 @@ function model(i){
  // Open side view. Origin of the board is (42,38) in the final viewport.
  group.id=0; box(-28,-28,0,320,8,7,3);box(-28,300,0,320,8,7,3)
  for(let x of [-28,284])box(x,-26,0,8,326,8,3)
- add();group.id=1; board()
- add();group.id=4;for(let j of [0,1])asset(2,.21,(u,v,z)=>v>0?[161+j*26+(v-34)*.32,70+(u-10)*.52,29+(z+16)*.5]:null)
- add();group.id=5;asset(4,.18,(x,y,z)=>[86-x*.40,129+y*.33,13+z*.5])
- add();group.id=6;asset(0,.29,(x,y,z)=>[105+x,174-y*.46+z*.12,57+z])
+ for(let x of [-23,288])for(let y of [-22,303]){box(x,y,4,4,4,83,1);box(x-1,y-1,86,6,6,3,2)}
+ for(let y of [-22,303])box(-23,y,86,312,4,3,1)
+ add();group.id=1; board(false)
+ for(let j=0;j<12;j++){
+ wire([87,68+j*2,6],[110+j,100+j*2,6],1,1.4)
+ wire([110+j,100+j*2,6],[196,100+j*2,6],1,1.4)
+ }
+ add();group.id=2;asset(1,.52,(x,y,z)=>[85+x*.44,58-y*.44,14+z*.32])
+ add();group.id=4;for(let j of [0,1])asset(2,.34,(u,v,z)=>v>0?[161+j*26+(v-34)*.32,70+(u-10)*.52,29+(z+16)*.5]:null)
+ add();group.id=5;asset(4,.42,(x,y,z)=>[86-x*.40,129+y*.33,13+z*.5])
+ add();group.id=6;group.card=true;asset(0,1.35,(x,y,z)=>[x,y,z])
  add();group.id=7; box(-17,236,4,159,61,44);box(-13,240,48,149,52,2,1)
- for(let j=0;j<8;j++)box(-6,245+5*j,51,95,2,1)
- const atx={id:8,points:[],pivot:0,move:()=>[0,0,0]},power={...atx,id:6,points:[]};parts.push(atx,power); for(let j=0;j<6;j++){
+ for(let j=0;j<8;j++)box(-6,245+5*j,51,95,2,1,3)
+ for(let j=0;j<4;j++)box(102+j*9,247,52,6,37,5,2)
+ for(let x of [-12,133])for(let y of [239,289])box(x,y,53,4,4,3,3)
+ const atx={id:8,points:[],pivot:0,move:()=>[0,0,0]},power={...atx,power:true,id:6,points:[]};parts.push(atx,power); for(let j=0;j<6;j++){
  group=atx; wire([126,260+j*4,56],[224+j*4,260+j*4,56],1,3)
  wire([224+j*4,260+j*4,56],[225+j*4,63+j*4,56],1,3)
- group=power; wire([184+j*4,153,80],[184+j*4,218+j*4,80],2,3)
- wire([184+j*4,218+j*4,80],[108,218+j*4,80],2,3)
- wire([108,218+j*4,80],[108,246,80],2,3)
+ group=power; wire([206+j*3,153,99],[206+j*3,251+j*3,40],2,3)
+ wire([206+j*3,251+j*3,40],[108,251+j*3,40],2,3)
+ wire([108,251+j*3,40],[108,261,53],2,3)
  }
- box(181,146,80,27,13,6); group=atx;box(210,33,60,22,78,15,1)
- add();group.id=9; for(let y of [5,98,191]){box(255,y,0,23,82,28,1);for(let j=0;j<7;j++)box(254,y+5+j*11,29,25,4,1,3)}
+ box(204,146,98,22,13,6); group=atx;box(210,33,60,22,78,15,1)
+ for(let j=0;j<12;j++)for(let k=0;k<2;k++){
+ box(211+k*11,34+j*6,75,9,5,3,3);box(213+k*11,35+j*6,78,5,3,1,2)
+ }
+ for(let j=0;j<6;j++)wire([225+j*4,63+j*4,56],[221,63+j*4,77],1,3)
+ for(let y of [46,139,232]){
+ add();group.id=9;group.front=y;
+ asset(0,.52,(x,y,z)=>Math.hypot(x-56,y)<50&&z>10?[x,y,z]:null)
+ add();group.id=9;for(let side of [-40,40])box(253,y+side,5,21,2,80,1)
+ }
  add();group.id=3; for(let j=0;j<8;j++)box(40,12+11*j,19,90,2,9,0)
- add(); group.id=3;group.rotor=true;asset(0,.62,(x,y,z)=>Math.hypot(x-56,y)<50&&z>10?[85+(x-56)*.91,56+y*.91,32+z*.5]:null)
- add();group.id=10;box(194,213,5,24,10,14,2)
+ add(); group.id=3;group.rotor=true;asset(0,1.6,(x,y,z)=>Math.hypot(x-56,y)<50&&z>10?[x,y,z]:null)
+ add();group.id=10;box(194,213,5,24,10,14,1)
+ for(let j=0;j<5;j++)for(let k=0;k<2;k++)box(195+j*5,214+k*5,19,2,2,7,2)
+ box(265,220,1,19,24,13,1)
+ for(let j=0;j<2200;j++){const a=rand()*6.283;dot(274+8*Math.cos(a),232+8*Math.sin(a),15,3)}
  for(let j=0;j<4;j++)wire([195+j*6,222,15],[271,233+j*2,15],3,2)
  break}
 
@@ -213,31 +234,21 @@ function renderer(canvas,index){
  const output=new Float32Array(groups.reduce((sum,g)=>sum+g.points.length*2,0));
  const palette=[[.09,.22,.52],[.21,.49,1],[1,.59,.19],[.77,.88,1]];
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,k,dx,dy;
- function render(p,measure=false,selected=-1,angle=0){
+ function render(p,measure=false){
  const ease=v=>v<0?0:v>1?1:v*v*(3-2*v);
  const time=[ease((p-.08)/.37),ease((p-.55)/.37)];
  let out=0;
- for(const {points:s,move,pivot,rotor,id,assets} of groups){
- const dim=selected>=0&&id!==selected;
- if(index===15&&selected===2&&id===3)continue;
- const cos=Math.cos(angle),sin=Math.sin(angle);
+ for(const {points:s,move,pivot,assets} of groups){
  const [tx,ty,tz,r=0]=move(time),cr=Math.cos(r),sr=Math.sin(r);
  for(let n=0;n<s.length;n+=4){
  const x=pivot+(s[n]-pivot)*cr+tx,y=s[n+1]+ty,z=s[n+2]+tz+(s[n]-pivot)*sr;
  const v=y*ca-x*sa;
  let X=x*ca+y*sa,Y=v*sb-z*cb;
- if(index===15){
-
- X=42+(rotor?85+(x-85)*cos-(y-56)*sin:x);
- Y=38+(rotor?56+(x-85)*sin+(y-56)*cos:y)
- }
  if(measure){x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);continue}
  const h=s[n+3],orig=h<0,seed=orig?assets[-h-1]:(n*.618033989)%1;
- const cpu=selected===2&&id===1&&z>=10&&x>51&&x<119&&y>=24&&y<=92;
- if(dim&&!cpu&&seed>.18)continue;
  if(basic&&n%12!==0)continue;
  if(!orig&&seed>.68&&h<8)continue;
- const l=dim&&!cpu?.26:orig?1:(.31+.075*(h%4)+.44*seed);
+ const l=orig?1:(.31+.075*(h%4)+.44*seed);
  const c=palette[h>>2];
  output[out++]=X*k+dx-W*.5;output[out++]=H*.5-(Y*k+dy);output[out++]=0;output[out++]=0;
  for(let j=0;j<3;j++)output[out++]=(orig?assets[-h-4+j]:c[j])*l;
@@ -245,7 +256,7 @@ function renderer(canvas,index){
  }}
  if(!measure){
  ctx.clearRect(0,0,W,H);
- stamp(ctx,output.subarray(0,out),{pointSize:index===15?2.85:2.4,time:index===15?angle*.38:p*9})
+ stamp(ctx,output.subarray(0,out),{pointSize:2.4,time:p*9})
  if(index===13||index===14){
  ctx.save();ctx.translate(dx+20*k,dy-112*k);ctx.rotate(-.011)
  ctx.font="bold 31px monospace";ctx.fillStyle="#fff";
@@ -255,10 +266,9 @@ function renderer(canvas,index){
  }
  }
  }
- if(index!==15)for(let p of [0,.5,1])render(p,true);
+ for(let p of [0,.5,1])render(p,true);
  k=Math.min((W-60)/(x1-x0),(H-45)/(y1-y0));dx=(W-(x1+x0)*k)/2;dy=(H-(y1+y0)*k)/2;
- if(index===15){k=3;dx=0;dy=0}
- return (p,id,angle)=>render(p,false,id,angle)
+ return p=>render(p,false)
 }
 export function Motion({index,children}){
  const ref=useRef(null),[photo,setPhoto]=useState(false),[playing,play]=useState(true),[pos,set]=useState(0);
@@ -309,31 +319,161 @@ const details=[
  [309,180,10,"Вентиляторы корпуса","В этой сборке воздух поступает через переднюю стенку справа и уходит через заднюю. Направление потока подскажут стрелки на рамках.","Показать движение воздуха"],
  [243,254,9,"Передняя панель","Тонкие провода от кнопок и индикаторов идут к группе контактов внизу платы. Расположение зависит от модели.","Подключить кнопки корпуса"]
 ];
+// Look-at point, magnification, pitch, yaw and roll in board coordinates.
+const overview=[138,142,32,1,0,0,0];
+const views=[
+ [130,138,26,1.02,.37,.45,-.04],[109,95,6,1.5,.27,-.32,-.13],
+ [85,58,18,4.5,.37,.31,-.17],[85,56,35,3.35,.42,-.22,.11],
+ [174,70,26,2.58,.22,-.43,.78],[86,129,15,3.24,.42,.18,-.31],
+ [105,174,64,1.54,.87,-.16,.11],[62,265,36,1.92,.34,.31,-.14],
+ [225,138,58,1.59,.23,-.52,.17],[265,138,45,1.26,.05,1.09,-.09],
+ [233,222,16,3.1,.51,-.24,-.21]
+];
+const captions=[
+ "Голубые частицы показывают путь воздуха от передней панели к задней.",
+ "Световые импульсы показывают обмен данными между процессором, памятью и слотами платы.",
+ "Подсветка показывает, как разные участки чипа участвуют в вычислениях.",
+ "Лопасти прогоняют воздух через рёбра радиатора и отводят тепло.",
+ "Подсветка микросхем показывает обращение к разным участкам памяти.",
+ "Импульсы идут от контроллера к микросхемам памяти и обратно.",
+ "Два вентилятора обдувают радиатор, который отводит тепло от графического чипа.",
+ "Световые импульсы показывают, как питание расходится по кабелям.",
+ "Проследите путь питания от блока внизу к широкому разъёму платы.",
+ "Вентиляторы забирают воздух снаружи и направляют его внутрь корпуса.",
+ "Импульс от кнопки включения поступает на контакты платы."
+];
+function flight(canvas){
+ const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
+ const driver=gl?gpu(canvas,gl):null,basic=!driver;
+ const ctx=basic?canvas.getContext("2d"):null;
+ const size=canvas.width,frame=ctx?.createImageData(size,size);
+ // Software mode writes a single image per frame, avoiding thousands of CSS color parses.
+ function paint(points,pointSize,time){
+ if(driver){
+ driver.set(points);
+ driver.draw({w:size,h:size,pixel:1,cx:size/2,cy:size/2,scale:1,time,burst:0,pitch:0,yaw:0,roll:0,power:0,mx:0,my:0,radius:100,lagX:0,lagY:0,pointSize});
+ return
+ }
+ const a=frame.data;
+ a.fill(0);
+ for(let i=0;i<points.length;i+=8){
+ const x=Math.floor(points[i]+size/2),y=Math.floor(size/2-points[i+1]);
+ const r=Math.max(1,Math.floor(pointSize*(.43+.58*points[i+7])));
+ if(x<r||y<r||x>=size-r||y>=size-r)continue;
+ for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
+ const alpha=1-(u*u+v*v)/(r*r);
+ if(alpha<=0)continue;
+ const n=4*((y+v)*size+x+u);
+ for(let c=0;c<3;c++)a[n+c]+=points[i+4+c]*224*alpha;
+ a[n+3]+=alpha*240
+ }}
+ ctx.putImageData(frame,0,0)
+ }
+ const groups=model(15);
+ const buf=new Float32Array(groups.reduce((a,g)=>a+g.points.length*2,30000));
+ const palette=[[.09,.22,.52],[.21,.49,1],[1,.59,.19],[.77,.88,1]];
+ const home=[...overview,...views.map(()=>0)];
+ let from=home,to=home,current=home,start=0,last=-2;
+ return function draw(now,id,reduce){
+ if(last!==id){
+ from=current;to=[...(views[id]||overview),...views.map((_,j)=>Number(j===id))];start=now;last=id
+ }
+ const t=reduce?1:Math.min(1,(now-start)/1480),mix=t*t*(3-2*t);
+ current=to.map((v,j)=>from[j]+(v-from[j])*mix);
+ const [cx,cy,cz,zoom,pitch,yaw,roll]=current;
+ const sec=reduce?0:now/1000,cp=Math.cos(pitch),sp=Math.sin(pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cr=Math.cos(roll),sr=Math.sin(roll);
+ const overviewWeight=1-current.slice(7).reduce((a,b)=>a+b,0);
+ const scale=canvas.width/360*zoom;
+ let out=0;
+ function project(x,y,z){
+ x-=cx;y-=cy;z-=cz;
+ const u=x*ca+z*sa,v=y*cp-(z*ca-x*sa)*sp;
+ const f=scale*760/(760-y*sp-(z*ca-x*sa)*cp);
+ const px=(u*cr-v*sr)*f,py=(u*sr+v*cr)*f;
+ if(Math.abs(px)>canvas.width/2+5||Math.abs(py)>canvas.height/2+5)return false;
+ buf[out++]=px;buf[out++]=-py;buf[out++]=0;buf[out++]=0;return true
+ }
+ for(const g of groups){
+ const {id:j,points:s,assets}=g;
+ const focus=current[7+j];
+ let light=.36+.64*overviewWeight+1.05*focus;
+ if(j===1||j===3||j===7||j===8)light+=focus*.64;
+ if(j===1)light+=.31*current[7];
+ if(j===3)light*=1-current[9];
+ if(j===8||g.power)light+=current[14]*.63;
+ if(j===9)light+=current[7]*.65;
+ if(light<.01)continue;
+ const spin=sec*(j===6?1.95:j===3?2.45:1.55),cos=Math.cos(spin),sin=Math.sin(spin);
+ for(let n=0;n<s.length;n+=basic?12:4){
+ let x=s[n],y=s[n+1],z=s[n+2];
+ const h=s[n+3],orig=h<0,seed=orig?assets[-h-1]:(n*.618033989)%1;
+ if(seed>Math.min(1,light*1.25)||(!orig&&seed>.7&&h<8))continue;
+ const axis=g.axes?.[n/4];
+ if(axis){
+ const dx=x-axis;
+ x=axis+dx*cos-y*sin;y=y*cos+dx*sin
+ }
+ if(g.card){
+ const v=y;y=174-v*.45+z*.893;z=57+v*.893+z*.45;x+=105
+ }else if(g.rotor){x=85+(x-56)*.91;y=56+y*.91;z=32+z*.5}
+ else if(g.front){const u=x;x=265+z*.4;y=g.front+y*.78;z=45+(u-56)*.78}
+ if(!project(x,y,z))continue;
+ let pulse=0;
+ if(focus>.01||g.power||j===8){
+ let phase;
+ if(j===1)phase=Math.hypot(x-85,y-58)/86-sec*.73;
+ if(j===2)phase=Math.floor((x-65)/18)*.47+Math.floor((y-38)/18)*.24-sec*.62;
+ if(j===4)phase=Math.floor(y/14)/8+(x>175?.45:0)-sec*.7;
+ if(j===5)phase=(x-38)/100-(.5-.5*Math.cos(sec*2.7));
+ if(j===7)phase=x/148-sec*.68;
+ if(j===8||g.power)phase=(x-y)/127-sec*.89;
+ if(j===10)phase=(271-x)/114-sec*.67;
+ if(phase!==undefined)pulse=Math.max(0,1-7*Math.abs(phase-Math.round(phase)))*(focus+(j===8||g.power?.25+current[14]:0))
+ }
+ const l=light*(orig?1:.31+.075*(h%4)+.44*seed);
+ for(let c=0;c<3;c++)buf[out++]=(orig?assets[-h-4+c]:palette[h>>2][c])*l+pulse*(c===0?.97:c===1?.59:.12);
+ buf[out++]=seed
+ }}
+ const airflow=current[7]+current[16];
+ if(airflow>.01)for(let i=0;i<2000;i++){
+ const u=(sec*.35+i*.6180339)%1;
+ if(!project(302-u*334,44+(i%3)*87+12*Math.sin(i+u*7)-u*35,44+27*Math.cos(i*13+u*4)))continue;
+ const glow=airflow*Math.sin(u*Math.PI);
+ buf[out++]=.29*glow;buf[out++]=.85*glow;buf[out++]=glow;buf[out++]=i%10/10
+ }
+ paint(buf.subarray(0,out),(2.58+1.28*(zoom-1)+.72*(1-overviewWeight))*size/1080*(basic?1.32:1),sec)
+ }
+}
 export function Complete({jump}){
  const [id,pick]=useState(-1),ref=useRef(null),chosen=details[id],scene=useRef(null);
  useEffect(()=>{
- const el=ref.current;let frame,prev=0;function draw(...args){scene.current??=renderer(el,15);scene.current(...args)}
+ const el=ref.current,media=matchMedia("(prefers-reduced-motion: reduce)");
+ let frame,prev=-1000,visible=false;
  function tick(now){
- if(now-prev>(engine().basic?176:92)){draw(1,id,now/380);prev=now}
- frame=requestAnimationFrame(tick)
+ if(!visible)return;
+ if(now-prev>31||media.matches){
+ scene.current??=flight(el);scene.current(now,id,media.matches);prev=now
  }
- const obs=new IntersectionObserver(([entry])=>{
- cancelAnimationFrame(frame);
- if(entry.isIntersecting){draw(1,id,0);if([-1,3,6,8].includes(id)&&!matchMedia("(prefers-reduced-motion: reduce)").matches)frame=requestAnimationFrame(tick)}
- });
- obs.observe(el);
- const theme=new MutationObserver(()=>draw(1,id,0));theme.observe(el.closest(".site"),{attributes:true,attributeFilter:["class"]})
- return ()=>{obs.disconnect();theme.disconnect();cancelAnimationFrame(frame)}
+ if(!media.matches)frame=requestAnimationFrame(tick)
+ }
+ function refresh(){cancelAnimationFrame(frame);prev=-1000;if(visible)frame=requestAnimationFrame(tick)}
+ const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;refresh()});
+ function lost(e){e.preventDefault();cancelAnimationFrame(frame)}
+ function restored(){scene.current=null;refresh()}
+ el.addEventListener("webglcontextlost",lost);el.addEventListener("webglcontextrestored",restored);
+ obs.observe(el);media.addEventListener("change",refresh);
+ return ()=>{visible=false;obs.disconnect();el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restored);media.removeEventListener("change",refresh);cancelAnimationFrame(frame)}
  },[id]);
  return <div className="jr-complete" onKeyDown={e=>{if(e.key==="Escape")pick(-1)}}>
  <div className="jr-pc">
- <canvas width="1080" height="1080" ref={ref} aria-label="Собранный компьютер со снятой боковой панелью" role="img" style={{transform:chosen?"translate("+(50-chosen[0]/3.6)+"%,"+(50-chosen[1]/3.6)+"%) scale(2.15)":"none",transformOrigin:chosen?chosen[0]/3.6+"% "+chosen[1]/3.6+"%":"center"}}/>
+ <canvas width="900" height="900" ref={ref} aria-label="Собранный компьютер со снятой боковой панелью" role="img"/>
  {!chosen&&details.map(([x,y,,name],n)=><button key={name} className="jr-pin" style={{left:x/3.6+"%",top:y/3.6+"%"}} title={name} aria-label={name} onClick={()=>pick(n)}>+</button>)}
  {chosen&&<button className="jr-out" onClick={()=>pick(-1)}>− Весь ПК</button>}
  </div>
  <div aria-live="polite"><span className="jr-label">ПК в сборе　/　Вид сбоку</span>
  <h2>{chosen?chosen[3]:"Что внутри ПК"}</h2>
  <p>{chosen?chosen[4]:"Нажмите на плюс, чтобы рассмотреть деталь, узнать, за что она отвечает, и посмотреть её установку."}</p>
+ {chosen&&<p className="jr-explain">{captions[id]} <small>Условная схема работы</small></p>}
  <select aria-label="Деталь компьютера" value={id} onChange={e=>pick(+e.target.value)}><option value="-1">Весь компьютер</option>{details.map((d,n)=><option key={n} value={n}>{d[3]}</option>)}</select>
  {chosen&&<button className="jr-primary" onClick={()=>jump(chosen[2])}>{chosen[5]} ↑</button>}</div>
  </div>

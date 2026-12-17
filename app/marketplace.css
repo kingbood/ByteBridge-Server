@@ -795,3 +795,5 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .jr-guide .jr-cover{position:relative}
 .jr-guide .jr-cover:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 68% 50%,#337ccb15,transparent 59%);mask-image:linear-gradient(90deg,transparent,#000 20% 76%,transparent)}
 .dark .jr-guide .jr-cover:before{background:radial-gradient(ellipse at 64% 50%,#ffffff0b,transparent 60%);pointer-events:none}
+.jr-complete .jr-explain{border-left:2px solid var(--jr-blue);padding-left:14px;margin-top:18px;font-size:15px}
+.jr-explain small{display:block;color:var(--muted);margin-top:5px}
