@@ -16,6 +16,85 @@ import {
 import { passportId } from "./passport";
 import { PassportFace } from "./passport-face";
 import { cats, money, slots } from "./parts";
+import { assessCondition as bbAdviceScore } from "./condition.js";
+import { bbLoadSummary as bbAdviceLoad } from "./tester-profile.js";
+// Display only. The existing condition and load rules remain authoritative.
+function bbBuyerAdvice(p,scoreReport,loadReport,now=Date.now()){
+  const r=p.hardwareCheck,k=p.cat,v=r?.values||{},f=r?.facts||{},t=r?.peaks||{};
+  const tips={
+    gpu:"Сверьте модель и объём памяти с объявлением. Если в игре появляются полосы, мерцание или вылеты, отложите покупку.",
+    cpu:"Уточните модель своей материнской платы и проверьте список поддерживаемых процессоров на сайте производителя. Иногда требуется обновить BIOS.",
+    ram:"Проверьте тип памяти, например DDR4 или DDR5. Убедитесь, что все планки вместе определяются и компьютер видит весь объём.",
+    ssd:"Проверьте, подходит ли разъём вашего компьютера. Попросите свежие данные о состоянии диска и уточните, сколько данных уже записано.",
+    hdd:"Попросите полную проверку чтения и свежий отчёт о состоянии диска. Если диск щёлкает или пропадает из системы, отложите покупку.",
+    mb:"Попросите фото контактов процессора крупным планом. При получении проверьте слоты памяти, USB, сеть и звук.",
+    psu:"Сверьте модель, мощность и комплект кабелей. Не вскрывайте блок питания. Если есть сомнения, обратитесь в сервис."
+  };
+  const mobile=k==="gpu"&&/\b(?:(?:GT|GTX)\s*\d{3}M(?:X)?|Laptop GPU|Max-Q)\b/i.test(r?.model||p.name);
+  const tip=mobile?"Это мобильная видеокарта. Уточните, что продаётся вместе с ней. Для обычного настольного компьютера она не подходит.":tips[k]||"Сверьте модель, комплект и состояние с фотографиями. Уточните совместимость с вашим компьютером.";
+  function result(tone,title,reason,action=tip,details=[]){return {tone,title,reason,action,details}}
+  if(p.invalidSignature)return result("bad","Отложите покупку","Подлинность отчёта подтвердить не удалось.","Попросите продавца заново пройти проверку через объявление.");
+  if(p.modelReview||r&&r.kind!==k)return result("bad","Сначала уточните модель","Данные объявления и проверки расходятся.","Попросите фото маркировки и паспорт именно этого товара.");
+  if(!r)return result("check","Нужна проверка товара",p.report?"Для этого отчёта нет разбора показателей. Проверьте его вручную.":"Здесь нет результатов теста этого экземпляра. По примеру паспорта оценить товар нельзя.",tip);
+  const num=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:1});
+  const disk=k==="ssd"||k==="hdd";
+  const issue=[
+    [v.vramErrors>0,"Видеопамять вернула неверные данные."],
+    [v.dxErrors>0,"При построении изображения возникли ошибки."],
+    [v.ramErrors>0,"В оперативной памяти обнаружены ошибки."],
+    [disk&&[v.pending,v.uncorrectable,v.reallocated,v.mediaErrors,v.readErrors,v.criticalWarning].some(n=>n>0),"Есть предупреждения о состоянии накопителя. Возможны проблемы с чтением данных."],
+    [k==="ssd"&&v.percentageUsed>=100,"По оценке накопителя расчётный ресурс записи уже израсходован."],
+    [r.state==="fault"||r.errors>0||r.severity==="critical","Проверка выявила ошибку. По одному тесту нельзя установить её причину."]
+  ].find(pair=>pair[0]);
+  if(issue)return result("bad","Отложите покупку",issue[1],"Попросите продавца выяснить причину и показать повторный тест без ошибок.",[tip]);
+  if(r.state!=="completed"||r.errors!==0||r.severity==="review")return result("check","Нужна повторная проверка","Нет подтверждения, что товар прошёл весь тест без ошибок.","Попросите полный тест до оплаты.",[tip]);
+  let score,high=false;
+  try{score=scoreReport(r)?.score;if(k==="gpu")high=loadReport(r)?.status==="Подтверждена"}catch{score=null}
+  if(!Number.isFinite(score))return result("check","Недостаточно данных","По этому отчёту нельзя надёжно оценить состояние товара.","Запросите свежий полный тест.",[tip]);
+  const notes=[],details=[];
+  const add=(reason,action)=>notes.push({reason,action});
+  if(k==="cpu"||k==="gpu"||disk||k==="ram"){
+    const margins=[[v.stopC,t.temp,"по основному датчику"]];
+    if(k==="gpu")margins.push([v.hotspotStopC??92,t.hotspot,"в самой горячей точке чипа"],[v.vramStopC??88,t.memoryC,"по видеопамяти"]);
+    if(k==="ram")margins.push([65,t.memoryC,"по модулям памяти"]);
+    const m=margins.filter(([a,b])=>Number.isFinite(a)&&Number.isFinite(b)).sort(([a,b],[c,d])=>a-b-c+d)[0];
+    if(m&&m[0]-m[1]<10)add("Температура "+m[2]+" достигла "+num(m[1])+" °C. Порог тестера — "+num(m[0])+" °C.","Уточните, как охлаждали устройство. Попросите повторить проверку в обычных условиях.");
+  }
+  if((k==="gpu"||k==="cpu")&&v.rateChangePct< -10)add("К концу теста скорость снизилась на "+num(-v.rateChangePct)+" %. Причина пока неизвестна.","Уточните, повторяется ли замедление после прогрева.");
+  if(mobile)add("Судя по названию модели, это видеокарта для ноутбуков. Она не подходит для установки в обычный настольный компьютер.","Уточните, что именно продаётся. Если на фото отдельная карта, попросите снимок её маркировки и сверьте название модели.");
+  if(k==="gpu"&&!high)add((Number.isFinite(v.dxLoad)?"В среднем видеокарта была загружена на "+num(v.dxLoad)+" %. ":"")+"Длительная работа при нагрузке от 90 % не подтверждена.","Если берёте карту для игр, попросите показать её в нужной игре с вашим разрешением экрана.");
+  if(k==="gpu"||k==="ram"){
+    const size=k==="gpu"?v.vramBufferMiB:v.bufferMiB,capacity=Number(f[k==="gpu"?"VRAM, МиБ":"ОЗУ, МиБ"]);
+    if(size>0&&capacity>0&&size/capacity<.1)add("Тестер работал с блоком "+num(size)+" МиБ из "+num(capacity)+" МиБ. По размеру блока нельзя определить, сколько памяти проверено всего.","Попросите отдельную проверку памяти с указанием общего проверенного объёма.");
+    if(k==="ram"&&t.memoryC==null)details.push("Температура самих планок памяти неизвестна.");
+  }
+  if(k==="mb")add("Windows видит подключённые устройства, но тест не проверяет каждый разъём и контакт.",tip);
+  if(k==="ssd"&&v.percentageUsed==null)add("Остаток ресурса записи неизвестен.",tip);
+  if(k==="ssd"&&v.percentageUsed!=null){
+    const text="По оценке диска израсходовано "+num(v.percentageUsed)+" % ресурса записи. Точный срок службы по этому числу определить нельзя.";
+    if(v.percentageUsed>=50)add(text,"Сравните цену с новым диском и уточните остаток гарантии.");else details.push(text);
+  }
+  if(disk&&!(v.readCoveragePct>=100))add("Полное чтение всего накопителя не подтверждено. На других участках могут быть ошибки.",tip);
+  if(!Number.isFinite(r.finished)||now-r.finished>=604800000||r.finished>now+60000)add("Свежесть проверки за последние семь дней не подтверждена.","Попросите новый тест перед оплатой.");
+  if(score<60)add("Устройство получило низкую оценку по методике тестера.","Попросите продавца объяснить причины снижения балла и повторить проверку.");
+  if(!r.signed)add("У отчёта нет подписи сервера. Независимо подтвердить его происхождение нельзя.","При получении запустите сверку из заказа до подтверждения покупки.");
+  if(r.truncated||r.missingCount>0)details.push("Часть показателей отсутствует. Прочерк в паспорте не означает, что показатель в норме.");
+  if(notes.length){
+    const [main,...other]=notes;
+    return result("check","Сначала уточните детали",main.reason,main.action,[...other.map(n=>n.reason+" "+n.action),...details,...(notes.some(n=>n.action===tip)||mobile?[]:[tip])]);
+  }
+  return result("ok","Можно рассмотреть покупку","Тест завершён без ошибок. Это результат одной проверки, гарантий дальнейшей работы он не даёт.",tip,details);
+}
+function bbBuyerPanel(h,p,score,load){
+  if(p.state==="draft"&&!p.hardwareCheck)return null;
+  const a=bbBuyerAdvice(p,score,load);
+  return h("aside",{className:"bb-advice "+a.tone,"aria-label":"На что обратить внимание"},
+    h("h3",null,"На что обратить внимание"),
+    h("strong",null,a.title),h("p",null,a.reason),
+    h("p",null,a.action),
+    a.details.length>0&&h("details",null,h("summary",null,"Что ещё проверить"),h("ul",null,...a.details.map((item,key)=>h("li",{key},item)))));
+}
+
 export function Passport({ p, toast }) {
   if(p.hardwareCheck)return <TesterCard p={p} toast={toast}/>;
   if(p.seller==="demo"&&p.id==="gpu0")return <TesterCard p={p} example={exampleCard()} toast={toast}/>;
@@ -201,6 +280,7 @@ export function Detail({
               {p.report && <ReportFacts report={p.report} />}
             </>
           )}
+          {bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
         </div>
 
       </div>
