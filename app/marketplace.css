@@ -802,3 +802,7 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .jr-pc canvas.jr-grabbing{cursor:grabbing}
 .jr .jr-reset{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;background:var(--bg);color:var(--ink);border:1px solid var(--line);font:26px/1 system-ui}
 .jr .jr-reset:hover,.jr .jr-reset:focus-visible{color:var(--jr-blue);border-color:currentColor}
+.jr-cards .jr-art{display:block;width:100%;aspect-ratio:24/13;overflow:hidden}
+.jr-art canvas{display:block;width:100%;height:auto;pointer-events:none}
+.jr-art canvas{filter:brightness(.48) saturate(1.45)}
+.dark .jr-art canvas{filter:none}

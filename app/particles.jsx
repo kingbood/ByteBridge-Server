@@ -554,3 +554,88 @@ export function Complete({jump}){
  {chosen&&<button className="jr-primary" onClick={()=>jump(chosen[2])}>{chosen[5]} ↑</button>}</div>
  </div>
 }
+
+// Sample the passport typography into the same point format as the hardware meshes.
+function passportCloud(basic){
+ const paper=document.createElement("canvas");
+ paper.width=520;paper.height=460;
+ const ctx=paper.getContext("2d",{willReadFrequently:true});
+ const points=[],blue="#368cff",ice="#b6ddff",gold="#ffac39";
+ function box(x,y,w,h,r,color,width){
+ ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.stroke()
+ }
+ function layer(z,amount){
+ const pixels=ctx.getImageData(0,0,520,460).data;
+ for(let i=0;i<pixels.length;i+=4){
+ if(pixels[i+3]<90||Math.random()>amount)continue;
+ const x=i/4%520,y=Math.floor(i/2080);
+ const spread=Math.random()<.04?7:.8;
+ const l=(.4+Math.random()*.86)/255;
+ points.push((x-260)/2+(Math.random()-.5)*spread,(230-y)/2+(Math.random()-.5)*spread,z+Math.random(),0,pixels[i]*l,pixels[i+1]*l,pixels[i+2]*l,Math.random())
+ }
+ ctx.clearRect(0,0,520,460)
+ }
+ for(let z=-10;z<0;z+=3){box(12,12,496,436,35,blue,4);layer(z,basic?.09:.19)}
+ box(12,12,496,436,35,ice,5);box(22,22,476,416,27,blue,3);
+ box(45,235,430,89,16,blue,4);
+ for(let i=0;i<2;i++)for(let row=0;row<2;row++){
+ const x=51+i*220,y=347+row*42;
+ ctx.fillStyle=blue;ctx.fillRect(x,y,82+row*26,6);
+ ctx.fillStyle=ice;ctx.fillRect(x,y+14,175-i*38,8)
+ }
+ layer(1,basic?.22:.42);
+ ctx.fillStyle=ice;ctx.font="117px Anton, sans-serif";ctx.fillText("HARDWARE",42,154,414);
+ ctx.fillStyle=gold;ctx.font='700 67px "Pixelify Sans", monospace';ctx.fillText("Passport",192,207,277);
+ ctx.fillStyle=ice;ctx.font="57px Anton, sans-serif";ctx.fillText("A",66,304);ctx.fillText("96",145,304);
+ for(let star=0;star<5;star++){
+ ctx.beginPath();
+ for(let j=0;j<10;j++){const a=j*Math.PI/5-Math.PI/2,r=j%2?10:21;ctx.lineTo(253+45*star+r*Math.cos(a),280+r*Math.sin(a))}
+ ctx.fillStyle=gold;ctx.fill()
+ }
+ layer(4,basic?.24:.5);
+ return new Float32Array(points)
+}
+export function GuideArt({passport}){
+ const host=useRef(null);
+ useEffect(()=>{
+ const node=host.current,reduce=matchMedia("(prefers-reduced-motion: reduce)");
+ let visible=false,frame,last=-1000,driver,canvas,basic,disposed=false,ready=!passport;
+ function init(fallback=false){
+ canvas=document.createElement("canvas");node.replaceChildren(canvas);
+ canvas.width=960;canvas.height=520;
+ if(!fallback)try{
+ const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
+ if(gl)driver=gpu(canvas,gl)
+ }catch{driver=null}
+ basic=!driver;
+ if(basic){
+ canvas=document.createElement("canvas");node.replaceChildren(canvas);
+ canvas.width=640;canvas.height=347;driver=software(canvas)
+ }else canvas.onwebglcontextlost=()=>{
+ if(disposed)return;
+ driver=null;init(true);restart()
+ };
+ driver.set(passport?passportCloud(basic):source(0,basic?.35:.84))
+ }
+ function draw(now){
+ if(!visible||disposed||!ready||document.hidden)return;
+ if(!driver)init();
+ if(now-last>=(basic?95:32)){
+ last=now;
+ const t=reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
+ driver.draw({w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
+ pitch:passport?.13+.07*Math.sin(t):.35+.06*Math.sin(t*.8),
+ yaw:passport?-.31+.25*Math.sin(t*.79):-.34+.12*Math.sin(t*.86),
+ roll:passport?.105+.035*Math.cos(t):.16+.025*Math.cos(t),
+ time:t*2.35,pointSize:basic?1.98:2.55,burst:0,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
+ }
+ if(!reduce.matches)frame=requestAnimationFrame(draw)
+ }
+ function restart(){cancelAnimationFrame(frame);last=-1000;if(!disposed&&visible&&ready)frame=requestAnimationFrame(draw)}
+ if(passport)Promise.allSettled([document.fonts.load("117px Anton"),document.fonts.load('700 67px "Pixelify Sans"')]).then(()=>{ready=true;restart()});
+ const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()});
+ obs.observe(node);reduce.addEventListener("change",restart);document.addEventListener("visibilitychange",restart);
+ return ()=>{disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
+ },[passport]);
+ return <span className="jr-art" ref={host} aria-hidden="true"/>
+}

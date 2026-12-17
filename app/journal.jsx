@@ -1,4 +1,4 @@
-import {Motion,Complete,Constellation} from "./particles";
+import {Motion,Complete,Constellation,GuideArt} from "./particles";
 import React,{useEffect,useRef,useState} from "react";
 import credits from "./photo-credits.json";
 import chapters from "./assembly.json";
@@ -21,15 +21,16 @@ function Cover({start,guide=false,label}){
  </div>
 }
 const guides=[
- {href:"./method.html?v=1.4.6",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Разберитесь, что означают звёзды и класс состояния, как рассчитан балл и каких данных может не хватать.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
+ {passport:true,href:"./method.html?v=1.4.6",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Разберитесь, что означают звёзды и класс состояния, как рассчитан балл и каких данных может не хватать.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
  {href:"./ByteBridge-3D.html?v=1.4.6#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
 ];
 export function Journal({go}){
  return <section className="jr"><div className="jr-mast"><h1>Журнал ByteBridge</h1><span>Сборка и диагностика</span></div>
  <Cover start={()=>go("pc-guide")} label="Открыть инструкцию"/>
  <h2 className="jr-heading">Ещё в журнале</h2>
- <div className="jr-cards">{guides.map(({href,tag,title,summary,icon})=>
+ <div className="jr-cards">{guides.map(({href,tag,title,summary,icon,passport})=>
  <a key={href} href={href} target="_blank" rel="noopener noreferrer">
+ <GuideArt passport={passport}/>
  <span className="jr-label"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={icon}/></svg>{tag}</span>
  <strong>{title} <span aria-hidden="true"><svg width="0.8em" height="0.8em" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg></span></strong><span>{summary}</span>
  </a>)}</div></section>
