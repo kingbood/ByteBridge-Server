@@ -1,3 +1,54 @@
+import {model as source,poses,gpu,software} from "../public/about/cloud.js";
+let pool;
+function engine(){
+ if(pool)return pool;
+ let el=document.createElement("canvas"),driver;
+ try{
+ const gl=el.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
+ if(gl)driver=gpu(el,gl)
+ }catch{}
+ const basic=!driver;
+ if(basic){el=document.createElement("canvas");driver=software(el)}
+ el.onwebglcontextlost=()=>{pool=null};
+ pool={el,driver,basic};return pool
+}
+function stamp(ctx,points,options){
+ const {el,driver,basic}=engine();
+ const w=ctx.canvas.width,h=ctx.canvas.height;
+ if(el.width!==w||el.height!==h){el.width=w;el.height=h}
+ driver.set(points);
+ driver.draw({w,h,pixel:1,cx:w/2,cy:h/2,scale:1,time:0,burst:0,pitch:0,yaw:0,roll:0,power:0,mx:0,my:0,radius:100,lagX:0,lagY:0,...options,pointSize:options.pointSize*(basic?1.27:1)});
+ ctx.drawImage(el,0,0)
+}
+export function Constellation(){
+ const ref=useRef(null);
+ useEffect(()=>{
+ const canvas=ref.current,ctx=canvas.getContext("2d"),reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const parts=[[4,.16,.244,.31],[1,.566,.147,.25],[5,.887,.234,.29],[0,.556,.554,.58],[3,.208,.817,.32],[2,.838,.88,.36]];
+ const basic=engine().basic;
+ const data=parts.map(([id,,,size])=>source(id,(basic?.15:.52)*size*1.35));
+ let frame,last=-500,x=-300,y=-300,shown=false;
+ const move=e=>{const box=canvas.getBoundingClientRect();x=(e.clientX-box.left)*840/box.width;y=(e.clientY-box.top)*840/box.height};
+ const leave=()=>{x=y=-300};
+ function tick(ms){
+ if(!shown)return;
+ if(ms-last>(basic?105:45)||reduce){
+ last=ms;
+ const time=reduce?0:ms*.001;
+ ctx.clearRect(0,0,840,840);ctx.globalCompositeOperation="lighter";
+ parts.forEach(([id,u,v,size],i)=>{
+ const [pitch,yaw,roll,width]=poses[id];
+ stamp(ctx,data[i],{time,pitch:pitch+.052*Math.sin(time*.71+i),yaw:yaw+.08*Math.sin(time*.48+i),roll:roll+.028*Math.sin(time*.5),scale:840*size/width,cx:840*u,cy:840*v,pointSize:2.1,power:reduce?0:1,mx:x,my:y,radius:130})
+ })
+ }
+ if(!reduce)frame=requestAnimationFrame(tick)
+ }
+ const obs=new IntersectionObserver(([entry])=>{shown=entry.isIntersecting;cancelAnimationFrame(frame);if(shown)tick(performance.now())});
+ obs.observe(canvas);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerleave",leave);
+ return ()=>{obs.disconnect();cancelAnimationFrame(frame);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerleave",leave)}
+ },[]);
+ return <canvas className="jr-sky" width="840" height="840" ref={ref} aria-label="Видеокарта, процессор, плата, память, SSD и жёсткий диск из частиц" role="img"/>
+}
 import React,{useEffect,useRef,useState} from "react";
 const cues=[
  ["Найдите сокет процессора на плате","Сверьте форму сокета и модель процессора","Проверьте тип памяти и длину видеокарты"],
@@ -19,6 +70,14 @@ const cues=[
 // Coordinates in the motherboard plane. Z points out of the board.
 function model(i){
  let seed=714,group,parts=[];
+ function asset(id,density,place){
+ const a=source(id,density);group.assets??=[];
+ for(let n=0;n<a.length;n+=8){
+ const p=place(a[n],a[n+1],a[n+2]);if(!p)continue;
+ group.assets.push(a[n+4],a[n+5],a[n+6],a[n+7]);
+ group.points.push(...p,-group.assets.length)
+ }
+ }
  function rand(){seed=seed*16807%2147483647;return seed/2147483647}
  function add(move=()=>[0,0,0],pivot=0){group={move,pivot,points:[]};parts.push(group)}
  function dot(x,y,z,c){group.points.push(x,y,z,c*4+Math.floor(rand()*4))}
@@ -41,23 +100,18 @@ function model(i){
  dot(x+u,flat?y+v:y,flat?z:z+v,l<.24||l>.94?3:1)
  }}
  function board(full=true){
- box(0,0,0,236,230,4);
- for(const x of [6,224])for(const y of [6,218])box(x,y,4,6,6,1,3)
- for(let j=0;j<120;j++)box(12+rand()*200,12+rand()*201,4,rand()*13+1,2,1,1);
- box(0,12,4,24,90,25,3);box(47,20,4,76,76,6,3);box(52,25,10,66,66,2,i===2?2:0)
- for(let j=0;j<7;j++)box(32+j*2,15,4,1,82,16,1)
- for(let j=0;j<4;j++)box(145+j*13,12,4,6,117,6,i===4&&j%2?2:1)
- box(24,152,4,163,8,7,i===11?2:1);box(24,196,4,156,7,6,1)
- box(192,171,4,32,31,9,3);
- box(217,28,4,13,85,11,i===8?2:0);box(45,0,4,32,12,11,i===8?2:0)
- box(194,213,4,24,9,5,i===9?2:0)
- if(full)box(53,26,12,64,64,4,3)
+ asset(3,i===15?.26:.41,(x,y,z)=>[x*1.36+110,115-y*1.17,z*.64+3]);
+ for(let x of [6,224])for(let y of [6,218])box(x,y,4,6,6,1,3)
+ if(i===2)box(52,25,10,66,66,2,2);
+ if(i===4)for(let j of [1,3])box(145+j*13,12,4,6,117,6,2)
+ if(i===11)box(24,152,4,163,8,7,2)
+ if(i===8){box(217,28,4,13,85,11,2);box(45,0,4,32,12,11,2)}
+ if(i===9)box(194,213,4,24,9,5,2)
+ if(full)asset(1,.084,(x,y,z)=>[85+x*.44,58-y*.44,14+z*.22])
  }
  function gpu(){
- box(8,141,25,231,15,90,0);box(4,132,6,5,39,116,3);
- box(25,153,11,155,3,14,2);box(184,141,113,28,12,4,2)
- for(let x of [66,173])fan(x,157,70,42)
- for(let j=0;j<4;j++)box(4,141,35+j*18,2,15,8,1)
+ asset(0,.60,(x,y,z)=>[121+x,169+z,69+y*.89]);
+ box(184,143,116,28,12,4,2)
  }
  function plug(x,y,z,w,h=12,len=50){
  box(x,y,z,w,h,17,1);box(x+w*.35,y+h,z+4,w*.3,3,10,3);
@@ -77,10 +131,9 @@ function model(i){
  group.id=0; box(-28,-28,0,320,8,7,3);box(-28,300,0,320,8,7,3)
  for(let x of [-28,284])box(x,-26,0,8,326,8,3)
  add();group.id=1; board()
- add();group.id=4; for(let j=0;j<2;j++){box(154+j*26,12,10,14,117,30,1);box(158+j*26,12,40,5,117,3,3)}
- add();group.id=5; box(38,118,10,94,22,6,1);for(let x=45;x<124;x+=20)box(x,122,16,16,14,2)
- add();group.id=6; box(-17,146,20,244,44,55,1);box(-15,148,75,240,7,2,3)
- for(let x=0;x<218;x+=6)box(x,158,76,3,26,2)
+ add();group.id=4;for(let j of [0,1])asset(2,.21,(u,v,z)=>v>0?[161+j*26+(v-34)*.32,70+(u-10)*.52,29+(z+16)*.5]:null)
+ add();group.id=5;asset(4,.18,(x,y,z)=>[86-x*.40,129+y*.33,13+z*.5])
+ add();group.id=6;asset(0,.29,(x,y,z)=>[105+x,174-y*.46+z*.12,57+z])
  add();group.id=7; box(-17,236,4,159,61,44);box(-13,240,48,149,52,2,1)
  for(let j=0;j<8;j++)box(-6,245+5*j,51,95,2,1)
  const atx={id:8,points:[],pivot:0,move:()=>[0,0,0]},power={...atx,id:6,points:[]};parts.push(atx,power); for(let j=0;j<6;j++){
@@ -92,15 +145,15 @@ function model(i){
  }
  box(181,146,80,27,13,6); group=atx;box(210,33,60,22,78,15,1)
  add();group.id=9; for(let y of [5,98,191]){box(255,y,0,23,82,28,1);for(let j=0;j<7;j++)box(254,y+5+j*11,29,25,4,1,3)}
- add();group.id=3; for(let j=0;j<8;j++)box(40,12+11*j,19,90,8,13,3)
- add(); group.id=3;group.rotor=true;fan(85,56,35,45,true)
+ add();group.id=3; for(let j=0;j<8;j++)box(40,12+11*j,19,90,2,9,0)
+ add(); group.id=3;group.rotor=true;asset(0,.62,(x,y,z)=>Math.hypot(x-56,y)<50&&z>10?[85+(x-56)*.91,56+y*.91,32+z*.5]:null)
  add();group.id=10;box(194,213,5,24,10,14,2)
  for(let j=0;j<4;j++)wire([195+j*6,222,15],[271,233+j*2,15],3,2)
  break}
 
  case 0:case 2:
  board(false);
- if(i===2){box(51,25,12,9,8,2,2);drop(84);box(52,25,13,66,66,4,1);box(57,30,17,56,56,4,3);box(52,25,18,8,8,2,2)
+ if(i===2){box(51,25,12,9,8,2,2);drop(84);asset(1,.22,(x,y,z)=>[85+x*.44,58-y*.44,14+z*.28]);box(52,25,18,8,8,2,2)
  add(t=>[0,0,0,1.34*(1-t[1])],48)
  for(let x of [48,117])box(x,21,21,5,75,3,3)
  for(let y of [21,91])box(48,y,21,74,5,3,3)
@@ -109,17 +162,14 @@ function model(i){
  case 1:shell();add(t=>[0,0,70*t[0]+35*t[1]]);box(-15,-12,70,292,273,3,1);break;
  case 3:box(0,0,0,208,92,4);box(14,20,4,18,53,14,1);box(172,44,4,7,7,7,2);
  add(t=>[30*(1-t[0]),0,0,.52*(1-t[1])],25)
- box(25,26,11,151,42,3,1);box(25,26,11,10,42,3,2)
- for(let x of [44,77,110,143])box(x,31,14,23,30,4)
+ asset(4,.59,(x,y,z)=>[103-x*.65,47+y*.60,13+z*.54])
  drop(85,1);box(171,43,15,9,9,4,3);break;
  case 4:board();for(let j of [0,1]){
- drop(87,j);let x=158+j*26;box(x,12,21,6,117,27,1);
- for(let y of [12,69])box(x,y,10,6,y===12?52:60,11,2)
- for(let y=16;y<123;y+=14)box(x-2,y,24,2,10,19)
+ drop(87,j);let x=158+j*26;asset(2,.23,(u,v,z)=>v>0?[x+3-(z+16)*.5,70+(u-10)*.52,25+(v-34)*.57]:null)
  }break;
  case 5:board();box(80,51,16,10,10,2,3);box(119,4,4,18,7,6,2)
  drop(72);for(let z=18;z<76;z+=5)box(39,14,z,92,92,2,3)
- box(39,14,76,92,92,6);fan(85,60,83,44,true)
+ box(39,14,76,92,92,6);asset(0,.52,(x,y,z)=>Math.hypot(x-56,y)<50&&z>10?[85+(x-56)*.91,60+y*.91,82+z*.5]:null)
  drop(43,1);box(119,4,10,18,7,11,1);wire([128,8,21],[128,8,65],2);wire([128,8,65],[113,15,82],2);break;
  case 6:shell();drop(90);board()
  drop(126,1);for(let x of [6,224])for(let y of [6,218])box(x,y,5,7,7,5,3);break;
@@ -138,7 +188,14 @@ function model(i){
  let x=j?105:300;wire([x,99,z],[x-49,99,z],2,4);for(let k of [-1,1])wire([x-49,99,z],[x-37,99,z+k*9],2,3)}}}
  else{gpu();add(t=>[-59*(1-t[0]),0,0]);box(-22,141,52,26,15,10,2);wire([-22,148,57],[-81,148,57],1,6);add(t=>[0,0,0]);box(241,150,90,10,4,10,2)}
  break;
- case 11:board();drop(76);gpu();add(t=>[0,0,76*(1-t[0])+60*(1-t[1])]);plug(184,141,117,28,12,43);break;
+ case 11:board();drop(76);gpu();add(t=>[0,0,76*(1-t[0])+60*(1-t[1])]);plug(184,145,117,28,12,43);
+ for(let j=0;j<8;j++){
+ const x=186+j*3.5;
+ for(let m=0;m<14;m++){
+ const path=q=>[x+105*q,151+q*33,160+38*q-95*q*q];
+ wire(path(m/14),path((m+1)/14),j%2?1:2,1.5)
+ }}
+ break;
  default:
  box(0,2,0,230,10,150);box(8,13,9,214,1,132,1);box(102,0,-28,26,10,28);box(65,-5,-32,102,34,4)
  for(let j=0;j<3;j++){box(26,15,107-j*35,65,2,14,3);box(110,15,107-j*35,65+j*8,2,14,0)}
@@ -149,18 +206,18 @@ function model(i){
 }
 function renderer(canvas,index){
  const ctx=canvas.getContext("2d"),W=canvas.width,H=canvas.height;
- const layer=ctx.createImageData(W,H),buffer=new Uint32Array(layer.data.buffer),depth=new Float32Array(W*H);
+
  const groups=model(index),a=index>12?.09:index===10||index===12?.68:.41,b=index>12?.12:index===11?.44:.64;
  const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
- const palette=nums=>nums.flatMap(hex=>[.61,.76,.9,1].map(m=>0xff000000|((hex&255)*m)<<16|((hex>>8&255)*m)<<8|(hex>>16)*m));
- const dark=palette([0x92acdf,0x459cff,0xffbd3c,0xffffff]),light=palette([0x263953,0x1471dd,0xff9600,0x819ac3]);
+ const basic=engine().basic;
+ const output=new Float32Array(groups.reduce((sum,g)=>sum+g.points.length*2,0));
+ const palette=[[.09,.22,.52],[.21,.49,1],[1,.59,.19],[.77,.88,1]];
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,k,dx,dy;
  function render(p,measure=false,selected=-1,angle=0){
  const ease=v=>v<0?0:v>1?1:v*v*(3-2*v);
  const time=[ease((p-.08)/.37),ease((p-.55)/.37)];
- const colors=canvas.closest(".dark")?dark:light;
- if(!measure){buffer.fill(0);depth.fill(-Infinity)}
- for(const {points:s,move,pivot,rotor,id} of groups){
+ let out=0;
+ for(const {points:s,move,pivot,rotor,id,assets} of groups){
  const dim=selected>=0&&id!==selected;
  if(index===15&&selected===2&&id===3)continue;
  const cos=Math.cos(angle),sin=Math.sin(angle);
@@ -175,20 +232,20 @@ function renderer(canvas,index){
  Y=38+(rotor?56+(x-85)*sin+(y-56)*cos:y)
  }
  if(measure){x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y);continue}
- const d=index===15?z:v*cb+z*sb,at=((Y*k+dy)|0)*W+((X*k+dx)|0);
- if(d<depth[at])continue;
- let color=colors[s[n+3]];
- if(index===15){
+ const h=s[n+3],orig=h<0,seed=orig?assets[-h-1]:(n*.618033989)%1;
  const cpu=selected===2&&id===1&&z>=10&&x>51&&x<119&&y>=24&&y<=92;
- if(cpu)color=colors[z>15?15:10];
- else if(dim)color=(color&0xffffff)|0x45000000;
- else if(((id===6&&z>78&&z<82)||(id===8&&z>54&&z<58))&&s[n+3]<12&&((y+x-angle*18)%66+66)%66<6)color=colors[15]
- }
- depth[at]=d;buffer[at]=buffer[at+1]=buffer[at+W]=buffer[at+W+1]=color;
- if(index===15||n%12===0||s[n+3]>>2===2)buffer[at+2]=buffer[at+W+2]=buffer[at+2*W]=buffer[at+2*W+1]=color
+ if(dim&&!cpu&&seed>.18)continue;
+ if(basic&&n%12!==0)continue;
+ if(!orig&&seed>.68&&h<8)continue;
+ const l=dim&&!cpu?.26:orig?1:(.31+.075*(h%4)+.44*seed);
+ const c=palette[h>>2];
+ output[out++]=X*k+dx-W*.5;output[out++]=H*.5-(Y*k+dy);output[out++]=0;output[out++]=0;
+ for(let j=0;j<3;j++)output[out++]=(orig?assets[-h-4+j]:c[j])*l;
+ output[out++]=seed;
  }}
  if(!measure){
- ctx.putImageData(layer,0,0)
+ ctx.clearRect(0,0,W,H);
+ stamp(ctx,output.subarray(0,out),{pointSize:index===15?2.85:2.4,time:index===15?angle*.38:p*9})
  if(index===13||index===14){
  ctx.save();ctx.translate(dx+20*k,dy-112*k);ctx.rotate(-.011)
  ctx.font="bold 31px monospace";ctx.fillStyle="#fff";
@@ -259,7 +316,7 @@ export function Complete({jump}){
  useEffect(()=>{
  const el=ref.current;let frame,prev=0;function draw(...args){scene.current??=renderer(el,15);scene.current(...args)}
  function tick(now){
- if(now-prev>92){draw(1,id,now/380);prev=now}
+ if(now-prev>(engine().basic?176:92)){draw(1,id,now/380);prev=now}
  frame=requestAnimationFrame(tick)
  }
  const obs=new IntersectionObserver(([entry])=>{
