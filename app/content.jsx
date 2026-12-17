@@ -49,7 +49,7 @@ const stories = [
 ];
 
 export function ContentHub({go}) {
-  return <Journal go={go} stories={stories}/>;
+  return <Journal go={go}/>;
 }
 
 export function Story({ screen, go }) {
