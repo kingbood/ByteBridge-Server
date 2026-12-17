@@ -1,3 +1,4 @@
+import {bbIsExample,bbExampleMetrics} from "./buyer-examples.js";
 import { exampleCard } from "./passport-example.js";
 import { assessCondition, gradeFor } from "./condition.js";
 import { evidence } from "./tester-evidence.js";
@@ -37,7 +38,7 @@ export function passportId(p) {
   const year = new Date(stamp || p.created).getUTCFullYear();
   const key =
     p.seller === "demo"
-      ? String(19283 + p.index * 179).padStart(6, "0")
+      ? String(19283 + p.index * 179 + (bbIsExample(p)?10000:0)).padStart(6, "0")
       : p.id.replaceAll("-", "").slice(0, 12).toUpperCase();
   return prefixes[p.cat] + "-" + year + "-" + key;
 }
@@ -48,6 +49,10 @@ const demoTelemetry = {
 };
 
 export function metrics(p) {
+  const values=baseMetrics(p);
+  return bbIsExample(p)?bbExampleMetrics(p,values):values;
+}
+function baseMetrics(p) {
   if(p.hardwareCheck){
     const r=p.hardwareCheck;
     const {score,stars,grade}=assessCondition(!p.invalidSignature&&p.cat===r.kind?r:null);

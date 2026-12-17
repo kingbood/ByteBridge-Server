@@ -1,3 +1,4 @@
+import {bbIsExample,bbExamples} from "./buyer-examples.js";
 "use client";
 import ListingCity from "./listing-city";
 import {Gallery,PhotoEditor} from "./gallery";
@@ -39,7 +40,6 @@ import {
   Trash2,
   Package,
   TriangleAlert,
-  BadgeCheck,
   Cpu,
   ShoppingCart,
   MapPin,
@@ -530,9 +530,7 @@ export default function Shop({ initialId = "" }) {
             />
             <div className="picture">
               <Photo dark={dark} p={p} />
-              <span className="grade">
-                {p.grade ? <><BadgeCheck size={16} />Класс {p.grade}</> : p.hardwareCheck ? (p.hardwareCheck.signed?"Паспорт сервера":"Локальный отчёт") : p.report ? "Отчёт" : "Нет оценки"}
-              </span>
+              {p.grade && <span className="bb-letter" aria-label={"Класс "+p.grade}>{p.grade}</span>}
               <button
                 aria-label="В избранное"
                 className={"heart " + (fav.includes(p.id) ? "liked" : "")}
@@ -544,7 +542,7 @@ export default function Shop({ initialId = "" }) {
             <strong>{money(p.price)}</strong>
             <h3>{p.name}</h3>
             <small>{p.spec || cats[p.cat]}</small>
-            <small className="town">{p.city}{p.demo && " · Демо"}</small>
+            <small className="town">{bbIsExample(p)?"Демо · "+bbExamples[p.id][1]:p.city+(p.demo?" · Демо":"")}</small>
           </article>
         ))}
       </div>

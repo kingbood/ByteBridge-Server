@@ -1,3 +1,4 @@
+import {bbAddExamples} from "./buyer-examples.js";
 import extended from "./extended.json" with { type: "json" };
 export const cats = {
   gpu: "Видеокарты",
@@ -254,6 +255,7 @@ const ordered = [
   "mb1",
   "ram0",
   "ssd0",
+  "demo-vram","demo-heat","demo-ram","demo-wear","demo-read",
   "gpu2",
   "cpu1",
   "psu0",
@@ -276,6 +278,7 @@ export const seeds = Object.entries(inventory).flatMap(([cat, list]) =>
     demo: true,
   })),
 );
+bbAddExamples(seeds);
 seeds.sort(
   (a, b) =>
     (ordered.includes(a.id) ? ordered.indexOf(a.id) : 99) -

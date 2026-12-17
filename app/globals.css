@@ -1753,3 +1753,6 @@ dd {
     width: 38px;
   }
 }
+
+.card .bb-letter{position:absolute;top:11px;left:13px;font-size:17px;font-weight:750;line-height:1.2;color:var(--accent);pointer-events:none}
+.dark .card .bb-letter{color:var(--cream)}
