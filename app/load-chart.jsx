@@ -8,15 +8,11 @@ function SceneFps({values:v}){
   const valid=n=>Number.isFinite(n)&&n>=0;
   const mean=valid(v.sceneAvg)?v.sceneAvg:
     valid(v.sceneFrames)&&Number.isFinite(v.sceneElapsed)&&v.sceneElapsed>0?v.sceneFrames/v.sceneElapsed:null;
-  const readings=[["Средний",mean],["Минимум",v.sceneMin],["Максимум",v.sceneMax]];
-  if(!readings.some(([,n])=>valid(n)))return <p>FPS сцены DirectX 11 в отчёте не сохранён.</p>;
-  return <section className="pp-fps" aria-label="FPS сцены DirectX 11">
-    <strong>FPS сцены DirectX 11</strong>
-    <div>{readings.map(([label,n])=><div key={label}>
-      <span>{label}</span>
-      <b>{valid(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2}):"—"}</b>
-    </div>)}</div>
-  </section>;
+  const readings=[["Средний","ср.",mean],["Минимум","мин.",v.sceneMin],["Максимум","макс.",v.sceneMax]];
+  if(!readings.some(([,,n])=>valid(n)))return <>Нет данных</>;
+  return <span className="pp-fps">{readings.map(([label,short,n])=>
+    <span key={label}><abbr title={label}>{short}</abbr> <strong>{valid(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2}):"—"}</strong></span>
+  )}</span>;
 }
 
 export function LoadChart({r}){
@@ -39,7 +35,7 @@ export function LoadChart({r}){
   const time=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
   const pct=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %";
 
-  const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
+  const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["FPS",<SceneFps values={v}/>],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
     ["Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
     ["Время с замерами",Number.isFinite(total)&&time(total)],
     ["В цели",Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
@@ -72,9 +68,8 @@ export function LoadChart({r}){
       <label className="pp-restore">Выбрать JSON тестера<input type="file" accept=".json,application/json" onChange={restore}/></label>
       {error&&<p role="alert">{error}</p>}
     </>:<p>В этом отчёте нет поминутных замеров.</p>}
-    <SceneFps values={v}/>
     {avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
-    <div className="pp-table">{metrics.map(([k,n])=><div key={k}><span>{k}</span><b>{n}</b></div>)}</div>
+    <div className="pp-table">{metrics.map(([k,n])=><div key={k}><span>{k}</span>{k==="FPS"?n:<b>{n}</b>}</div>)}</div>
   </>;
 }
 
