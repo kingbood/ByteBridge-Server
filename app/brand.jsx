@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Box, Store, Info, ShieldCheck } from "lucide-react";
+import { BookOpen, Box, Store, Info, ShieldCheck } from "lucide-react";
 import {colorFor} from "./brand-identity.js";
 import marks from "./marks.json";
 import masks from "./brand-masks.json";
@@ -169,12 +169,14 @@ export function BrandHeader({ brand, go, screen, open }) {
           {[
             [Store, "Объявления", "home"],
             [Box, "Конфигуратор", "build"],
+            [BookOpen, "Журнал", "hub"],
             [Info, "О ByteBridge", "about"],
           ].map(([Icon, title, key]) => (
             <button
               key={key}
               className={
                 screen === key ||
+                (key === "hub" && ["pc-guide", "notebook-guide", "gpu-guide"].includes(screen)) ||
                 (key === "home" && ["catalog", "lot"].includes(screen))
                   ? "active"
                   : ""

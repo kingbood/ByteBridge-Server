@@ -891,3 +891,14 @@ nav .nav-actions sup { top: 0; right: 0; }
   nav .nav-actions { --action-size: 32px; gap: 2px; }
   nav .nav-actions sup { top: -4px; right: -3px; }
 }
+
+@media (max-width: 440px) {
+  .brandstrip .stripnav { gap: clamp(7px, 2.4vw, 10px); }
+  .brandstrip .watermark { min-width: 0; overflow: hidden; }
+  .brandstrip:not(.neutral) .stripnav button { font-size: 11px; }
+}
+@media (max-width: 350px) {
+  .brandstrip > .wrap { width: 96%; }
+  .brandstrip .stripnav { gap: 7px; letter-spacing: -.2px; }
+  .stripnav button { letter-spacing: inherit; }
+}
