@@ -65,9 +65,11 @@ export function normalizeLaptop(r,id,now=Date.now()){
  });
  let cooling;
  if(r.cooling!=null){
-  const {peakCpu,peakGpu}=r.cooling;
-  check(Number.isFinite(peakCpu)&&peakCpu>=5&&peakCpu<60&&Number.isFinite(peakGpu)&&peakGpu>=5&&peakGpu<65);
-  cooling={peakCpu,peakGpu};
+  const {peakCpu,peakGpu,cpuStop,gpuStop}=r.cooling;
+  const legacy=cpuStop==null&&gpuStop==null;
+  if(!legacy)check(Number.isInteger(cpuStop)&&cpuStop>=60&&cpuStop<=70&&Number.isInteger(gpuStop)&&gpuStop>=19&&gpuStop<=65);
+  check(Number.isFinite(peakCpu)&&peakCpu>=5&&peakCpu<(legacy?60:cpuStop)&&Number.isFinite(peakGpu)&&peakGpu>=5&&peakGpu<(legacy?65:gpuStop));
+  cooling=legacy?{peakCpu,peakGpu}:{peakCpu,peakGpu,cpuStop,gpuStop};
  }
  return {...(cooling?{cooling}:{}),schema,ticket:id.replaceAll("-",""),started,finished,info:{maker,model,family,batteries,online:true,...(info.fingerprint?{fingerprint:text(info.fingerprint,64)}:{})},manual,stages,complete:true};
 }

@@ -59,6 +59,7 @@ export function notebookData(p){
   add("Проба CPU + GPU",Math.round(peakCpu)+" / "+Math.round(peakGpu)+" °C","cooling");
   panels.cooling=[["Пик процессора",peakCpu.toFixed(1)+" °C"],["Пик графики",peakGpu.toFixed(1)+" °C"],
    ["Условия","Короткая совместная проба до 10 секунд. Не влияет на класс и не показывает нагрев в долгой игре."]];
+  if(r.cooling.cpuStop&&r.cooling.gpuStop)panels.cooling.splice(2,0,["Пороги остановки CPU / GPU",r.cooling.cpuStop+" / "+r.cooling.gpuStop+" °C"]);
   panels.all.push(...panels.cooling.slice(0,2).map(([label,v])=>[label+" · вместе",v]));
  }else if(r)panels.all.push(["Совместная проба","Нет результата · не влияет на класс"]);
  for(const [i,s] of stages.entries()){
