@@ -359,8 +359,8 @@ export default function Shop({ initialId = "" }) {
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    if(db.me.id)try{localStorage.setItem("bytebridge.guide.theme",dark?"dark":"light")}catch{}
-  }, [dark,db.me.id]);
+    if(loaded.current)try{localStorage.setItem("bytebridge.guide.theme",dark?"dark":"light")}catch{}
+  }, [dark,prefs]);
   useEffect(() => {
     document.body.style.overflow = modal || mobile ? "hidden" : "";
   }, [modal, mobile]);

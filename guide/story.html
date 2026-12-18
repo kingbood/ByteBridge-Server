@@ -5,17 +5,42 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 
 <meta name="theme-color" content="#060911">
+<script>
+// Use the site's last loaded preference before the first paint, including in a new tab.
+(() => {
+  const key = 'bytebridge.guide.theme'
+  const root = document.documentElement
+  const bar = document.querySelector('meta[name="theme-color"]')
+  function syncTheme() {
+    let light = false
+    try { light = localStorage.getItem(key) === 'light' } catch {}
+    root.classList.toggle('dark', !light)
+    bar.content = light ? '#ffffff' : '#060911'
+  }
+  syncTheme()
+  addEventListener('pageshow', syncTheme)
+  addEventListener('storage', event => {
+    if (event.key === key || event.key === null) syncTheme()
+  })
+})()
+</script>
 <title>Как читать паспорт · ByteBridge</title>
 <!--STYLE--><!--GUIDE-->
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMTIgMTEyIj48cmVjdCB3aWR0aD0iMTEyIiBoZWlnaHQ9IjExMiIgcng9IjE4IiBmaWxsPSIjZmZmIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNiAxOSkiIGZpbGw9IiMxZjczYzIiPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKC01MSAwKSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNTIgMUg3N0EyMCAyMCAwIDAgMSA5MCAzNkEyMSAyMSAwIDAgMSA3NyA3M0g1MlpNNjIgMTFWMzFINzdBMTAgMTAgMCAwIDAgNzcgMTFaTTYyIDQyVjYzSDc3QTEwLjUgMTAuNSAwIDAgMCA3NyA0MloiLz48cGF0aCB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIDApIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik01MiAxSDc3QTIwIDIwIDAgMCAxIDkwIDM2QTIxIDIxIDAgMCAxIDc3IDczSDUyWk02MiAxMVYzMUg3N0ExMCAxMCAwIDAgMCA3NyAxMVpNNjIgNDJWNjNINzdBMTAuNSAxMC41IDAgMCAwIDc3IDQyWiIvPjwvZz48L3N2Zz4="></head>
 <body>
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+ <defs><filter id="bb-paper-ink" colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
+            <feColorMatrix values="0 -.27 -.16 0 .47   1 0 -1 0 0   0 0 0 0 0   0 0 0 1 0" />
+            <feColorMatrix values="1 .83 0 0 0   1 .31 0 0 .012   1 -.28 0 0 .035   0 0 0 1 0" />
+          </filter></defs>
+</svg>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div class="g-top" role="banner">
-  <a class="g-brand" href="./?v=0.8.0#home"><span id="brandmark"></span>ByteBridge</a>
+  <a class="g-brand" href="./#home"><span id="brandmark"></span>ByteBridge</a>
   <div class="g-tools">
     <button id="motion" aria-label="Остановить анимацию"><i data-icon="pause"></i><i data-icon="play" hidden></i></button>
     <button class="g-menu" aria-label="Содержание" data-sheet="contents"><i data-icon="list"></i>Содержание</button>
-    <a class="g-exit" href="./?v=0.8.0#home">На сайт <i data-icon="exit"></i></a>
+    <a class="g-exit" href="./#home">На сайт <i data-icon="exit"></i></a>
   </div>
 </div>
 <main id="story">
@@ -172,7 +197,7 @@
       <label><input type="checkbox"><i data-icon="check"></i><span><b>Сверить данные</b>Сравните модель, объём, дату и фотографии с описанием. Уточните у продавца, что осталось без проверки.</span></label>
       <label><input type="checkbox"><i data-icon="check"></i><span><b>Проверить источник</b>Локальный отчёт хранится в браузере. Серверная подпись подтверждает сохранность отчёта, но данные поступают с компьютера продавца.</span></label>
       <label><input type="checkbox"><i data-icon="check"></i><span><b>После получения</b>Повторите тест из заказа. Если отпечаток недоступен, сверьте маркировку и фотографии вручную.</span></label>
-      <a class="g-start" href="./?v=0.8.0#home">Перейти на ByteBridge <i data-icon="exit"></i></a>
+      <a class="g-start" href="./#home">Перейти на ByteBridge <i data-icon="exit"></i></a>
     </div>
   </div>
 </section>
@@ -285,7 +310,7 @@
 </div>
 <div class="sheet" id="safety">
   <div class="sheet-top"><h2>Когда тест останавливается</h2><button aria-label="Закрыть" data-close><i data-icon="x"></i></button></div>
-  <div class="sheet-body"><p>В версии 1.4.0 доступны три уровня проверки. <b>Standard выбран по умолчанию.</b> Basic занимает меньше времени, Pro даёт больше времени на проверку. Для успешного результата нужно выполнить все обязательные этапы, получить показания датчиков и завершить проверку без ошибок.</p>
+  <div class="sheet-body"><p>В тестере доступны три уровня проверки. <b>Standard выбран по умолчанию.</b> Basic занимает меньше времени, Pro даёт больше времени на проверку. Для успешного результата нужно выполнить все обязательные этапы, получить показания датчиков и завершить проверку без ошибок.</p>
 <p>В паспорте видно, сколько времени загрузка GPU составляла от 90 %. Длительная нагрузка подтверждается при завершённом тесте без ошибок, если данные есть за 90 % этапа DirectX и высокая загрузка сохранялась хотя бы 80 % этапа, включая минуту подряд. Учитываются соседние замеры с интервалом до двух секунд. Для Basic требуется не менее 8 минут высокой загрузки, для Standard — 18 минут, для Pro — 36 минут. Отметка не влияет на балл.</p>
 <p>Для самостоятельной диагностики запустите программу из меню «Пуск» и откройте «Конструктор». Можно выбрать до шести проверок общей длительностью до 60 минут с паузами на охлаждение. Они идут по очереди. В конструкторе длительность задаётся отдельно для каждого этапа. Показания датчиков платы зависят от прошивки и доступных источников Windows. Локальные сценарии и снимки датчиков не публикуются. Для сравнения в заказе используется проверка с сайта.</p>
 <ul><li>В версии 1.2.1 тестер выбирает пороги для конкретной карты по данным драйвера Windows, NVML и справочника настольных моделей NVIDIA. Для ядра, Hotspot и видеопамяти действуют отдельные предельные значения. На стационарном ПК это до 80, 92 и 88 °C, на ноутбуке до 75, 86 и 82 °C. Без данных о начале ограничения частот или рабочем пределе ядра используем до 76 °C на ПК и 73 °C на ноутбуке. При запасе 12 °C и меньше снижаем нагрузку. Точные пороги указаны в отчёте. При остановке по температуре оценка не выставляется.</li>
