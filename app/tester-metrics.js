@@ -3,6 +3,7 @@ const peaks={
   watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
 };
 const result={
+  resumeCount:"Продолжений после перерыва",
   readUniqueMiB:"Уникально прочитано, МиБ",readSec:"Время чтения, с",
   boardObservationSec:"Наблюдение за платой, с",boardPnpScans:"Опросы PnP",boardPnpDevices:"Устройства PnP при последнем опросе",
   boardPnpAdded:"Подключения устройств",boardPnpRemoved:"Отключения устройств",boardPnpErrors:"Ошибки устройств PnP · максимум",

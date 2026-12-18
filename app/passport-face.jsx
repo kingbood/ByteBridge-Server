@@ -203,6 +203,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
         </button>
         <span>{legacy?(p.report?"Проверено ":"Демо от "):""}{date}</span>
       </div>
+      {r?.values?.resumeCount>0&&<small className="passport-disclosure">Проверка с перерывами. Время простоя исключено из длительности нагрузки.</small>}
       {!r&&<Scores grade={p.report?grade:p.grade} score={score} stars={stars} label={p.report?"Балл стенда":"Демо-балл"}/>}
       {r?<Readings notebook={notebook} fields={fields} r={r} detail={detail} example={example} ok={ok}/>:<>
       <dl>
