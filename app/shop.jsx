@@ -1084,7 +1084,7 @@ export default function Shop({ initialId = "" }) {
                     <label>
                       Бренд и модель
                       <input
-                        readOnly={!!draft.id&&!draft.renameNotebook}
+                        readOnly={(!!draft.id&&!draft.renameNotebook)||(!!draft.testId&&draft.cat==="laptop")}
                         list="model"
                         placeholder={draft.cat === "laptop" ? "Например, Lenovo Legion 5 Pro 16ACH6H" : "Например, NVIDIA GeForce GTX 1660 SUPER"}
                         required
@@ -1133,7 +1133,7 @@ export default function Shop({ initialId = "" }) {
                       />
                     </label>
                     <PhotoEditor draft={draft} change={W} toast={toast}/>
-                    {!draft.id&&draft.cat==="laptop"?<>
+                    {!draft.id&&!draft.testId&&draft.cat==="laptop"?<>
                       <button value="test-laptop" className="primary" disabled={busy}>Проверить ноутбук</button>
                       <small>Черновик сохранится. Оставьте вкладку открытой для получения паспорта.</small>
                       <button value="save" className="link" disabled={busy}>Сохранить черновик</button>

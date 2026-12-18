@@ -1,3 +1,4 @@
+import {devices,inspection,laptopAdvice} from "./laptop";
 import {TestModel} from "./test-model";
 import {Pro,ProfileBanner} from "./pro";
 import {Diagnostics} from "./operations"
@@ -95,11 +96,12 @@ const testDate=t=>new Date(t).toLocaleString("ru-RU",{dateStyle:"medium",timeSty
 function ArchiveCard({report:r,create,dark}){
   const archive=globalThis.bbPages.archive;
   const usable=archive.usable(r);
+  const notebook=r.notebook;
   const info=!archive.fresh(r)?"Срок истёк. Для публикации нужен новый тест.":!usable?"Проверка не пройдена. Публикация недоступна.":"Для публикации до "+testDate(r.finished+604800000);
   const metrics=[["Температура",r.peaks?.temp," °C"],["Нагрузка",r.peaks?.load,"%"],["Видеопамять",r.facts?.["VRAM, МиБ"]," МиБ"],["Разрешение",r.values?.dxWidth?r.values.dxWidth+" × "+r.values.dxHeight:null,""],["Ошибки",r.errors,""]];
   return <article className="card">
     <TestModel report={r} dark={dark}/>
-    <div className="seller-card-status" data-state={usable?"passed":"warn"}>{!archive.fresh(r)?"Срок истёк":usable?"Проверка пройдена":"Не пройдена"}</div>
+    <div className="seller-card-status" data-state={usable?"passed":"warn"}>{!archive.fresh(r)?"Срок истёк":usable?(notebook?"Паспорт готов":"Проверка пройдена"):"Не пройдена"}</div>
     <h3>{r.model||"Проверка"}</h3>
     <div className="bb-saved-test">
       <small>{["","Basic","Standard","Pro"][r.level]} · {Math.round(r.elapsed/60)} мин</small>
@@ -107,6 +109,12 @@ function ArchiveCard({report:r,create,dark}){
       <span>{info}</span>
       <details><summary>Результаты проверки</summary>
         <small>Локальный отчёт без подписи сервера</small>
+        {notebook&&<>
+          {notebook.stages.map(s=><div key={s.kind}>{devices[s.kind]} · {s.model}{s.peaks.temp!=null?" · "+s.peaks.temp+" °C":""}</div>)}
+          <b>Осмотр продавцом</b>
+          {Object.entries(inspection).map(([k,label])=><div key={k}>{label} · {{ok:"Работает",unknown:"Не проверено",issue:"Есть проблема"}[notebook.manual[k]]}</div>)}
+          <b>{laptopAdvice(notebook).verdict}</b>
+        </>}
         {r.reason&&<p>{r.reason}</p>}
         {metrics.filter(x=>x[1]!=null).map(([label,value,unit])=><div key={label}>{label} · {value}{unit}</div>)}
         {Object.entries(r.facts||{}).filter(([k])=>k!=="VRAM, МиБ").map(([k,v])=><div key={k}>{k} · {v}</div>)}
@@ -117,6 +125,7 @@ function ArchiveCard({report:r,create,dark}){
 }
 function bbMyTests(own,orders,products){
   const entries=(globalThis.bbPages?.archive?.list()||[]).map(report=>({id:report.historyId,report,standalone:true}));
+  const linked=new Set(own.filter(p=>p.laptopReport&&!p.invalidSignature).map(p=>p.id.replaceAll("-","")));
   for(const p of own){
     const report=p.hardwareCheck||p.laptopReport;
     if(report&&!p.invalidSignature)entries.push({id:p.id,report,p});
@@ -126,7 +135,7 @@ function bbMyTests(own,orders,products){
     const report=o.buyerReport?.summary||o.notebookCheck;
     if(report&&!o.invalidSignature)entries.push({id:o.id,report,p,order:true,comparison:o.buyerReport?.comparison||o.notebookCheck?.comparison});
   }
-  return entries.sort((a,b)=>b.report.finished-a.report.finished);
+  return entries.filter(e=>!e.standalone||!linked.has(e.report.notebook?.ticket)).sort((a,b)=>b.report.finished-a.report.finished);
 }
 function TestCards({tests,open,go,create,dark,ProductCard}){
   if(!tests.length)return <p>Здесь появятся результаты из тестера, объявлений и заказов.</p>;

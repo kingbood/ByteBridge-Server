@@ -1,3 +1,5 @@
+import {normalizeLaptop} from "./laptop.js";
+import {checkIdentity,readPacket} from "./notebook-identity.js";
 import {bbApplyModel} from "./model-review.js";
 import {bbOrderSuffix,bbSendCard,bbSamePlan} from "./order-profile.js";
 import {receiveTesterResult} from "./tab-return.js";
@@ -89,7 +91,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.5.5",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.5.6",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -249,12 +251,25 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
     const result=one("SELECT '[' || group_concat(data,',') || ']' AS entries FROM bb_local_tests WHERE owner='local-preview'",[]);
     return JSON.parse(result.entries||"[]").sort((a,b)=>b.finished-a.finished);
   }
-  function prepare(data,id){
+  function prepare(data,id,creating=false){
     const row=exists()&&one("SELECT data FROM bb_local_tests WHERE owner='local-preview' AND id=?",[id]);
     if(!row||data.reportId)throw Error("Проверка недоступна.");
     const r=JSON.parse(row.data);
     if(!usable(r))throw Error("Паспорт недействителен. Пройдите новую проверку.");
     if(r.kind!==data.cat)throw Error("Выберите паспорт того же типа комплектующего.");
+    if(r.kind==="laptop"){
+      if(!creating||!/^laptop-[a-f0-9]{32}$/.test(id))throw Error("Создайте объявление из раздела «Мои тесты».");
+      const ticket=id.slice(7);
+      const uuid=ticket.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");
+      if(one("SELECT id FROM lots WHERE id=? OR json_extract(data,'$.laptopReport.finished')=?",[uuid,r.finished]))throw Error("Паспорт уже прикреплён к объявлению.");
+      const report=normalizeLaptop(r.notebook,ticket);
+      if(report.ticket!==ticket||report.finished!==r.finished)throw Error("Паспорт не совпадает с проверкой.");
+      checkIdentity(data.name,report.info);
+      const {maker,model,family,fingerprint}=report.info;
+      data.notebookPin={maker,model,family,fingerprint};
+      data.laptopReport=report;
+      return uuid;
+    }
     validate(r,{kind:data.cat,issued:r.finished});
     bbApplyModel(data,r.model,crypto.randomUUID());
     data.hardwareCheck={...r,signed:false};
@@ -285,7 +300,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
     });
   }
   async function receive(hash){
-    const parts=/^#bb-history\/(gpu|cpu|ram|ssd|hdd|mb)\/([a-f0-9]{32})\/([a-f0-9]{64})$/.exec(hash);
+    const parts=/^#bb-history\/(gpu|cpu|ram|ssd|hdd|mb|laptop)\/([a-f0-9]{32})\/([a-f0-9]{64})$/.exec(hash);
     if(!parts)throw Error("Некорректный адрес передачи.");
     const [,kind,id,secret]=parts;
     const bytes=Uint8Array.from(secret.match(/../g),v=>parseInt(v,16));
@@ -296,20 +311,37 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
     const base="http://127.0.0.1:"+(40000+parseInt(id.slice(0,4),16)%8000)+"/bytebridge/";
     const request=(path,token)=>fetch(base+path,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers:{"X-ByteBridge-Job":token},signal:AbortSignal.timeout(45000)});
     const response=await request("result",proof);
-    if(!response.ok||Number(response.headers.get("Content-Length"))>1900)throw Error("Тестер не ответил.");
-    const fragment=await response.text(),prefix="#bb-result/"+id+".";
-    if(!fragment.startsWith(prefix)||!/^[-_A-Za-z0-9]{40,1760}$/.test(fragment.slice(prefix.length)))throw Error("Неверная сводка.");
-    const raw=Uint8Array.from(atob(fragment.slice(prefix.length).replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+    const laptop=kind==="laptop",limit=laptop?190000:1900;
+    if(!response.ok||Number(response.headers.get("Content-Length"))>limit)throw Error("Тестер не ответил.");
+    const fragment=await response.text(),prefix=laptop?"#laptop/":"#bb-result/"+id+".";
+    if(fragment.length>limit||!fragment.startsWith(prefix))throw Error("Неверная сводка.");
     const key=await crypto.subtle.importKey("raw",bytes,"AES-GCM",false,["decrypt","encrypt"]);
-    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:encode("bb-history1/"+id+"/"+kind)},key,raw.slice(12));
-    const r=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await unpack(plain)));
-    expand(r);
-    validate(r,{kind,issued:r.finished});
-    if(r.buyer||!r.level||r.version!=="0.8.0")throw Error("Нужен отчёт отдельной проверки.");
-    const testId=kind+"-"+r.finished;
-    const normalized={historyId:testId,signed:false,buyer:false};
-    for(const k of ["v","version","kind","level","seconds","model","finished","state","elapsed","passes","errors","values","peaks","facts","reason","absent","missingCount","unit","truncated"])
-      if(Object.hasOwn(r,k))normalized[k]=r[k];
+    let testId,normalized;
+    if(laptop){
+      const raw=Uint8Array.from(atob(fragment.slice(prefix.length)),c=>c.charCodeAt(0));
+      const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:encode("bb-laptop-1/"+id)},key,raw.slice(12));
+      const packet=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain));
+      const notebook=normalizeLaptop(await readPacket(packet,id,secret),id);
+      const {maker,model,family}=notebook.info;
+      const candidates=[family,model].filter(Boolean).flatMap(name=>[maker+" "+name,name]);
+      const name=candidates.find(n=>{try{checkIdentity(n,notebook.info);return n.length<=180}catch{return false}});
+      if(!name)throw Error("Не удалось проверить модель ноутбука.");
+      testId="laptop-"+id;
+      normalized={historyId:testId,kind,notebook,model:name,signed:false,buyer:false,state:"completed",errors:0,
+        level:notebook.stages[0].level,finished:notebook.finished,elapsed:(notebook.finished-notebook.started)/1000};
+    }else{
+      if(!fragment.startsWith(prefix)||!/^[-_A-Za-z0-9]{40,1760}$/.test(fragment.slice(prefix.length)))throw Error("Неверная сводка.");
+      const raw=Uint8Array.from(atob(fragment.slice(prefix.length).replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+      const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:encode("bb-history1/"+id+"/"+kind)},key,raw.slice(12));
+      const r=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await unpack(plain)));
+      expand(r);
+      validate(r,{kind,issued:r.finished});
+      if(r.buyer||!r.level||r.version!=="0.8.0")throw Error("Нужен отчёт отдельной проверки.");
+      testId=kind+"-"+r.finished;
+      normalized={historyId:testId,signed:false,buyer:false};
+      for(const k of ["v","version","kind","level","seconds","model","finished","state","elapsed","passes","errors","values","peaks","facts","reason","absent","missingCount","unit","truncated"])
+        if(Object.hasOwn(r,k))normalized[k]=r[k];
+    }
     await locked(()=>{
       refresh();
       run("CREATE TABLE IF NOT EXISTS bb_local_tests(id TEXT PRIMARY KEY,owner TEXT NOT NULL,data TEXT NOT NULL)",[]);

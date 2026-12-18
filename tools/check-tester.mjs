@@ -30,7 +30,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.5.5");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.5.6");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -366,6 +366,26 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
       info:{maker:"Lenovo",model:"20L5",family:"ThinkPad T480",online:true,batteries:[{design:40000,full:37000}]},
       manual:Object.fromEntries(Object.keys(inspection).map(k=>[k,"ok"]))};
     const valid=normalizeLaptop(report,id);
+    const {notebookGuide,notebookData}=await import("../app/notebook-passport.js");
+    const laptopReport={...valid,manual:{...valid.manual,touchpad:"unknown"}};
+    const advice=notebookGuide({laptopReport});
+    assert.equal(advice.title,"Стоит уточнить детали");
+    assert.match(advice.problems[0].question,/тачпада/);
+    assert.doesNotMatch(advice.problems[0].question,/батаре/);
+    assert.deepEqual(notebookData({laptopReport}).panels.manual.find(([k])=>k==="Тачпад"),["Тачпад","Не проверено"]);
+    const stored={historyId:"laptop-"+valid.ticket,kind:"laptop",state:"completed",errors:0,finished,
+      notebook:{...laptopReport,info:{...valid.info,fingerprint:"0123456789abcdef".repeat(4)}}};
+    const {archive}=testerPages({one(sql){
+      if(sql.includes("sqlite_master"))return {name:"bb_local_tests"};
+      if(sql.includes("FROM bb_local_tests"))return {data:JSON.stringify(stored)};
+    }});
+    const draft={cat:"laptop",name:"Lenovo ThinkPad T480"};
+    assert.equal(archive.prepare(draft,stored.historyId,true),id);
+    assert.equal(draft.notebookPin.fingerprint,stored.notebook.info.fingerprint);
+    assert.equal(draft.laptopReport.manual.touchpad,"unknown");
+    assert.throws(()=>archive.prepare({...draft,name:"Lenovo ThinkPad T490"},stored.historyId,true));
+    assert.throws(()=>archive.prepare(draft,"laptop-"+"a".repeat(32),true));
+    assert.equal(archive.usable({...stored,finished:Date.now()-604800000}),false);
     assert.equal(valid.stages.length,6);
     assert(!valid.stages[0].signed);
     assert.equal(laptopAdvice(valid).battery[0],93);

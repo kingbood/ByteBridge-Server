@@ -177,16 +177,21 @@ export async function handleRequest(req, env, user) {
         next=key;break;
       }
       case "create": {
-        if(a.cat==="laptop"&&(!env.BB_PAGES||a.testId))return fail("Проверка ноутбуков доступна в локальной версии сайта.");
+        if(a.cat==="laptop"&&!env.BB_PAGES)return fail("Проверка ноутбуков доступна в локальной версии сайта.");
         if(!savePhotos(a,photo)) return fail("Неверные фотографии");
         const fields = listingFields(a);
         if (typeof a.cat !== "string" || !Object.hasOwn(cats, a.cat) || !str(a.name) || !fields)
           return fail("Проверь данные объявления и номер для связи");
         if ((env.BB_PILOT && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb","laptop"].includes(a.cat)))
           return fail("Пока доступны видеокарты, процессоры, ОЗУ, SSD, HDD и материнские платы.");
-        const data = { cat: a.cat, name: str(a.name), ...fields };if(env.BB_PAGES&&a.testId){try{globalThis.bbPages.archive.prepare(data,a.testId)}catch(e){return fail(e.message)}}
-        await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", uuid, id, JSON.stringify(data), data.hardwareCheck?"ready":"draft", now, a.photos ? a.photo : photo(a.photo));
-        next = uuid;
+        const data = { cat: a.cat, name: str(a.name), ...fields };
+        let listingId=uuid;
+        if(env.BB_PAGES&&a.testId){
+          try{listingId=globalThis.bbPages.archive.prepare(data,a.testId,true)??uuid}
+          catch(e){return fail(e.message)}
+        }
+        await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", listingId, id, JSON.stringify(data), (data.hardwareCheck||data.laptopReport)?"ready":"draft", now, a.photos ? a.photo : photo(a.photo));
+        next = listingId;
         break;
       }
       case "confirmModel": {
