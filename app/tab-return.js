@@ -30,7 +30,7 @@ export function receiveTesterResult(id,job){
   }
   function wake(){if(!document.hidden)poll()}
   function valid(){
-    return !stopped && Date.now()-job.issued<bbJobLifetime(job.kind) && sessionStorage.getItem(slot)===id &&
+    return !stopped && Date.now()-job.issued<bbJobLifetime(job.kind,!!job.buyer) && sessionStorage.getItem(slot)===id &&
       JSON.parse(localStorage.getItem(prefix+id))?.key===job.key
   }
   async function poll(){

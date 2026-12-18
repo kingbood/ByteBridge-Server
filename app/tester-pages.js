@@ -47,7 +47,7 @@ const now = () => Date.now();
 const sameProfile = "Откройте ссылку из отчёта в том же браузере и профиле, где создавали объявление. Если задание истекло, начните новую проверку.";
 function pending(id) {
   const name=keyOf(id), job=JSON.parse(localStorage.getItem(name)||"null");
-  if (job && (job.issued>now()+30000 || now()-job.issued>bbJobLifetime(job.kind))) {
+  if (job && (job.issued>now()+30000 || now()-job.issued>bbJobLifetime(job.kind,!!job.buyer))) {
     localStorage.removeItem(name);
     return null;
   }
@@ -91,7 +91,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.1",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.2",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){

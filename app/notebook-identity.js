@@ -80,3 +80,10 @@ export function parseReference(code){
   return {id,name,notebookPin,portable:true};
  }catch{return null}
 }
+// The transport key cannot sign reports. Validate the original packet separately.
+export async function resumeTransports(id){
+ const ticket=id.replaceAll("-","");
+ if(!/^[a-f0-9]{32}$/.test(ticket))return [];
+ return Promise.all(keys(id).map(async({key})=>
+  hex(await crypto.subtle.digest("SHA-256",enc("bb-nb-resume-v1/"+ticket+"/"+key)))));
+}

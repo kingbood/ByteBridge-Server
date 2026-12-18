@@ -30,7 +30,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.1");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.2");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -101,7 +101,7 @@ await assert.rejects(page.accept(await fixture(preflight,"completed",{gpuPreflig
 assert.equal(rows.get(preflight.id).state,"draft");
 const expired=issue("cpu");
 const entry="bytebridge.job.v1."+expired.short;
-values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-5*3600*1000}));
+values.set(entry,JSON.stringify({...JSON.parse(values.get(entry)),issued:Date.now()-30*3600*1000}));
 await assert.rejects(page.accept(await fixture(expired)));
 assert.equal(writes,8+42);
 // New counters are conditional. Earlier clients have no extension fields.
@@ -320,12 +320,19 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
       const task=issue(kind),slot="bytebridge.job.v1."+task.short;
       if(level===3){
         assert(bbJobLifetime(kind)>seconds*1000);
+        assert.equal(bbJobLifetime(kind,false),86400000+bbJobLifetime(kind,true));
         values.set(slot,JSON.stringify({...JSON.parse(values.get(slot)),issued:Date.now()-seconds*1000}));
       }
+      // A new receiver in the original browser must accept a resumed draft after a day.
+      if(level===2)values.set(slot,JSON.stringify({...JSON.parse(values.get(slot)),issued:Date.now()-86400000}));
       await assert.rejects(page.accept(await issueReport(task,level%3+1)));
-      await page.accept(await issueReport(task,level));
+      await page.accept(await issueReport(task,level,level===2?{resumeCount:1}:{}));
       const sale=JSON.parse(rows.get(task.id).data).hardwareCheck;
-      if(level<=2)notebooks[level-1][kind]={...sale,severity:"ok"};
+      if(level===2)assert.equal(sale.values.resumeCount,1);
+      if(level<=2){
+        const {resumeCount,...values}=sale.values;
+        notebooks[level-1][kind]={...sale,values,severity:"ok"};
+      }
       assert.equal(sale.level,level);
       assert.equal(sale.seconds,seconds);
       assert(validCycle(sale));

@@ -25,8 +25,9 @@ export function bbPlanTime(r){
   const time=r.seconds%3600===0?r.seconds/3600+" ч":r.seconds/60+" мин";
   return r.level===3&&["ssd","hdd"].includes(r.kind)?"До "+time:time;
 }
-export function bbJobLifetime(kind){
-  return 1000*(7200+(bbLevelDurations[kind]?.[2]||0));
+export function bbJobLifetime(kind,buyer=true){
+  // Seller checkpoints can be resumed the next day, then a long drive scan can still run.
+  return (buyer?0:86400000)+1000*(7200+(bbLevelDurations[kind]?.[2]||0));
 }
 function bbBoardCycle(r){
   const v=r.values;

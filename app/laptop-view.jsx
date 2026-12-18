@@ -1,5 +1,5 @@
 import {LaunchPanel} from "./tester";
-import {parseReference,rememberLaunch,checkIdentity,readPacket} from "./notebook-identity.js";
+import {parseReference,rememberLaunch,resumeTransports,checkIdentity,readPacket} from "./notebook-identity.js";
 import React,{useEffect,useRef,useState} from "react";
 const slot=id=>"bb.nb."+id;
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,"0")).join("");
@@ -36,8 +36,11 @@ export function NotebookCard({p,update,busy,toast,editable}){
  }
  useEffect(()=>{
   if((!editable&&!pin?.fingerprint)||location.origin!=="https://kingbood.github.io")return;
-  const secret=sessionStorage.getItem(slot(p.id));
-  if(!secret)return;
+  const ticket=p.id.replaceAll("-","");
+  const recovery=editable&&new URLSearchParams(location.search).get("bbResume")==="1"&&location.hash==="#product/"+p.id&&attempt===0;
+  const secret=recovery?null:sessionStorage.getItem(slot(p.id));
+  if(!secret&&!recovery)return;
+  if(recovery)status("Получаем сохранённую проверку. Разрешите доступ к локальной сети. Если отчёт не появится, прикрепите JSON в исходном профиле браузера.");
   wait(true);
   const controller=new AbortController();
   let active=false;
@@ -45,11 +48,19 @@ export function NotebookCard({p,update,busy,toast,editable}){
    if(active)return;
    active=true;
    try{
-    const report=await receive(p.id.replaceAll("-",""),secret,controller.signal);
+    let report;
+    const tokens=recovery?await resumeTransports(p.id):[secret];
+    for(const token of tokens){
+     if(controller.signal.aborted)return;
+     try{report=await receive(ticket,token,controller.signal)}catch{}
+     if(report)break;
+    }
     if(report&&!controller.signal.aborted){
      clearTimeout(limit);clearInterval(timer);wait(false);sessionStorage.removeItem(slot(p.id));
      try{
       const data=await readPacket(report,p.id,secret);
+      if(recovery)history.replaceState(history.state,"",location.pathname+location.hash);
+      if(recovery&&data.schema!=="bb-laptop-1")throw Error("Нужен полный отчёт ноутбука.");
       if(data.schema==="bb-nb-match-1"){
        if(!Number.isSafeInteger(data.finished)||Math.abs(Date.now()-data.finished)>300000)throw Error("Запустите сверку повторно.");
        checkIdentity(p.name,data.info,pin?.fingerprint?pin:null);
@@ -59,15 +70,15 @@ export function NotebookCard({p,update,busy,toast,editable}){
         status("Модель совпала. Экземпляр закреплён за черновиком. Для полного теста снова откройте тестер с сайта.");
        }else status("Производитель, модель и отпечаток совпали с паспортом.");
       }else if(editable){
-       await rememberLaunch(p.id,secret);
+       if(!recovery)await rememberLaunch(p.id,secret);
        status("");
        await ref.current("attachLaptop",p.id,{report});
-      }else status("Обновите тестер до версии 1.6.1 или новее и повторите сверку с сайта.");
+      }else status("Обновите тестер до версии 1.6.2 или новее и повторите сверку с сайта.");
      }catch(e){status("Сверка не пройдена. "+e.message)}
     }
    }catch{}finally{active=false}
   },5000);
-  const limit=setTimeout(()=>{clearInterval(timer);wait(false);sessionStorage.removeItem(slot(p.id));status("Время ожидания истекло. Откройте тестер ещё раз.")},editable?6*3600000:240000);
+  const limit=setTimeout(()=>{clearInterval(timer);wait(false);sessionStorage.removeItem(slot(p.id));status("Время ожидания истекло. Откройте тестер ещё раз.")},recovery?180000:editable?6*3600000:240000);
   return ()=>{clearTimeout(limit);clearInterval(timer);controller.abort()};
  },[p.id,editable,attempt]);
  const r=p.laptopReport;
@@ -91,13 +102,13 @@ export function NotebookCard({p,update,busy,toast,editable}){
    <small>Выберите отчёт из этого черновика за последние 7 дней. Используйте тот же браузер и профиль.</small>
   </div>
   <LaunchPanel notebook busy={busy} waiting={waiting} start={start} download={()=>{
-   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.6.1";link.download="ByteBridge-Setup.exe";link.click()
+   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.6.2";link.download="ByteBridge-Setup.exe";link.click()
   }}/>
   {pin?.fingerprint&&<small>Экземпляр закреплён. Новый отчёт должен совпасть с ним.</small>}
  </>;
  return <>
   {r?<details><summary>Повторить проверку</summary>{controls}</details>:controls}
-  {message&&!waiting&&<strong role="status">{message}</strong>}
+  {message&&(!waiting||message.startsWith("Получаем"))&&<strong role="status">{message}</strong>}
  </>
 }
 
@@ -112,7 +123,7 @@ export function PortableNotebook({code}){
  <b>Отпечаток · {p.notebookPin.fingerprint.slice(0,12).toUpperCase()}</b>
  <p>Сравните этот код с сохранённым паспортом. Используйте ссылку, которую вы сохранили до получения ноутбука. Данные в ссылке не подписаны сервером.</p>
  <NotebookCard p={p} editable={false}/>
- <a className="link" download href="./ByteBridge-Setup.exe?v=1.6.1">Скачать тестер для Windows x64</a>
+ <a className="link" download href="./ByteBridge-Setup.exe?v=1.6.2">Скачать тестер для Windows x64</a>
  </section>
 }
 
@@ -167,7 +178,7 @@ export function NotebookOrder({order,update,busy}){
   {result&&<strong role="status">{matched?"Производитель, модель и аппаратный отпечаток совпали.":"Совпадение не подтверждено. Проверьте модель и повторите сверку. Если расхождение останется, свяжитесь с продавцом."}</strong>}
   {ready&&<>
    <p>Нажмите кнопку ниже на полученном ноутбуке и разрешите браузеру открыть тестер. Производитель, модель и аппаратный отпечаток автоматически сверятся с паспортом продавца без нагрузки. Оставьте вкладку открытой для результата.</p>
-   <small>Для оценки состояния нужна отдельная диагностика. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.1" download>обновите тестер до 1.6.1</a> и повторите сверку.</small>
+   <small>Для оценки состояния нужна отдельная диагностика. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.2" download>обновите тестер до 1.6.2</a> и повторите сверку.</small>
    <button className="secondary" disabled={busy} onClick={start}>{secret?"Открыть тестер повторно":result?"Повторить сверку":"Проверить ноутбук"}</button>
    <span role="status">{secret?"Ждём ответ из тестера…":message}</span>
    {matched&&!secret&&<button className="primary" disabled={busy} onClick={()=>update("check",id,{confirm:true,reportId:result.id})}>Подтвердить соответствие</button>}
