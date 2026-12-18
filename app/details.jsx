@@ -1,3 +1,4 @@
+import {notebookGuide} from "./notebook-passport.js";
 import {NotebookCard} from "./laptop-view";
 import {useAccount} from "./account";
 import {Gallery} from "./gallery";
@@ -73,7 +74,8 @@ function bbBuyerPanel(h,p,score,load){
   if(p.state==="draft"&&!p.hardwareCheck)return null;
   const demo=p.demo===true&&p.seller==="demo"&&!p.hardwareCheck&&!p.report&&!p.invalidSignature&&!p.modelReview;
   let a;
-  if(demo&&bbIsExample(p)){
+  if(p.cat==="laptop")a=notebookGuide(p);
+  else if(demo&&bbIsExample(p)){
     a=bbGuide(p,{kind:p.cat,values:bbExamples[p.id][3]},score,load,0,true);
   }else if(demo){
     const sample=bbDemoAdvice(p,metrics,exampleCard);
@@ -90,6 +92,7 @@ function bbBuyerPanel(h,p,score,load){
     other.length>0&&h("details",null,h("summary",null,"Что ещё проверить ("+other.length+")"),...other.map((item,key)=>h("section",{key,style:{paddingBottom:10}},explain(item)))));
 }
 
+export function BuyerAdvice({p}){return bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
 export function Passport({ p, toast }) {
   if(p.hardwareCheck)return <TesterCard p={p} toast={toast}/>;
   if(p.seller==="demo"&&p.id==="gpu0")return <TesterCard p={p} example={exampleCard()} toast={toast}/>;
@@ -220,6 +223,7 @@ export function Detail({
               {actions}
             </div>
             <div className="bb-availability">{bbIsExample(p)?"Демо · Не продаётся":status} · {p.city}</div>
+            {posting && mine && p.state==="ready" && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
             {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
             {savedTests}{picker}
             {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}
@@ -263,7 +267,7 @@ export function Detail({
         <div className="bb-pass-column">
         <div className="rightcol" tabIndex={-1}>
           {p.invalidSignature ? <div role="alert" className="notice warn">Подпись отчёта не подтверждена. Сделка недоступна.</div> :
-           p.cat==="laptop" ? <NotebookCard p={p} update={update} toast={toast} busy={busy} editable={posting&&mine&&["draft","ready"].includes(p.state)}/> :
+           p.cat==="laptop"&&p.state==="draft" ? (posting&&mine?<NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>:null) :
            !posting && mine && p.state === "draft" && !p.hardwareCheck ? null : tester || p.hardwareCheck ? <TesterCard p={p} toast={toast}/> : p.state === "draft" ? (
             <section className="panel stack">
               <h2>Диагностика</h2>
@@ -278,7 +282,7 @@ export function Detail({
             </>
           )}
         </div>
-          {p.cat!=="laptop"&&bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
+          {<BuyerAdvice p={p}/>}
         </div>
 
       </div>
@@ -355,7 +359,7 @@ export function About({open:l,catalog:D,sell:s}){
  ['О ByteBridge','ByteBridge помогает покупать и продавать б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
  ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.','После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
  ['Как продать','Добавь модель, фото, описание и цену. Запусти диагностику, проверь паспорт и подтверди публикацию.','Результаты измерений продавец не редактирует. Проверка и размещение товара доступны на компьютере с Windows.',s?link('Создать объявление',s):null],
- ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=1.5.1'),link('Найти по ID',()=>l('lookup'))]
+ ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=1.5.2'),link('Найти по ID',()=>l('lookup'))]
  ]
  return el('div',{},el('bb-story',{},
  ...pages.map(([title,a,b,action,extra],i)=>el('section',{key:i,id:'bb'+(i+1),className:'bb-step'},
@@ -363,7 +367,7 @@ export function About({open:l,catalog:D,sell:s}){
  el('div',{className:'bb-copy'},
  el('div',{className:'bb-meta'},'0'+(i+1)+' / 04',i?null:el('button',{className:'bb-pause'},'Ⅱ  Пауза')),
  el(i?'h2':'h1',{},i?el('img',{src:'./about/tag'+i+'.svg?v=courier2',alt:title}):title),
- el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=1.5.1#model/jet2060s'):null))))))
+ el('p',{},a),el('p',{},b),el('div',{className:'bb-links'},action,extra,i===0?link('3D-демо',null,'./ByteBridge-3D.html?v=1.5.2#model/jet2060s'):null))))))
 }
 
 function ModelReview({p,busy,update}){

@@ -1,3 +1,4 @@
+import {NotebookGuide} from "./notebook-guide";
 import {bbIsExample,bbExamples} from "./buyer-examples.js";
 "use client";
 import ListingCity from "./listing-city";
@@ -13,7 +14,7 @@ import { badges, outcomes } from "./moderation";
 import { Support, TestProfiles, DiagnosticFilters, ListingContact, Correspondence, Review, Stats } from "./trade";
 import { matchesDiagnostics, compareListings } from "./catalog";
 import { PublicPassport, ReportFacts, TestConnection } from "./hardware";
-import { Following, SellerPage, OrderSeller, ListingDescription, Detail, Passport, Lookup, About } from "./details";
+import { Following, SellerPage, OrderSeller, ListingDescription, Detail, Passport, BuyerAdvice, Lookup, About } from "./details";
 import { BrandHeader } from "./brand";
 import {stripBrand} from "./brand-identity.js";
 import Account from "./account";
@@ -798,8 +799,9 @@ export default function Shop({ initialId = "" }) {
             {screen === "cart" && (
               <Cart ids={cart} products={all} member={db.me.id} remove={(id) => setCart((ids) => ids.filter((item) => item !== id))} open={open} catalog={() => catalog()} Photo={(props) => <Photo {...props} dark={dark} />} />
             )}
-            {screen === "passport" && <PublicPassport key={focus} id={focus} Passport={Passport} toast={toast} open={open} />}
+            {screen === "passport" && <PublicPassport local={db.lots.find(p=>p.id===focus&&p.laptopReport&&!p.invalidSignature&&["published","reserved","sold"].includes(p.state))} BuyerAdvice={BuyerAdvice} key={focus} id={focus} Passport={Passport} toast={toast} open={open} />}
             {screen === "pc-guide" && <Assembly go={go} />}
+            {screen === "notebook-guide" && <NotebookGuide go={go} />}
             {screen === "hub" && <ContentHub go={go} />}
             {screen === "gpu-guide" && <GpuGuide gpu={inventory.gpu[build.gpu]?.[0]} go={go} />}
             {["news", "passport-notes"].includes(screen) && <Story screen={screen} go={go} />}

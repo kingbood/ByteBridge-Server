@@ -1,0 +1,84 @@
+import {devices,inspection,laptopAdvice} from "./laptop.js";
+import {gradeFor} from "./condition.js";
+import {measurementRows,duration} from "./tester-metrics.js";
+import {bbLevelDurations} from "./tester-profile.js";
+
+// Illustrative data only, kept separate from the import and verification paths.
+const samples=[
+ [8,16,8,3250,96,48,93],[4,8,0,12450,87,46,87],[6,12,4,7300,90,50,84],
+ [2,4,0,2480,95,42,90],[8,12,4,3180,96,48,94],[4,8,0,7240,90,51,89],
+ [6,12,4,4510,94,52,86],[4,8,0,3750,95,44,92],[6,12,4,4160,94,50,91],[4,8,2,11700,85,49,85]
+];
+export function notebookData(p){
+ const r=p.laptopReport;
+ const n=!r&&p.seller==="demo"&&p.demo&&p.exampleNotebook;
+ if(!r&&!n)return null;
+ const [cores,threads,vram,hours,life,diskC,points]=n?samples[p.index]:[];
+ const a=r&&laptopAdvice(r);
+ const battery=a?a.battery:[n.battery];
+ const score=a?a.score:n.battery<80?null:points;
+ const rating={version:n?"Учебный пример":"BB-2",score,...gradeFor(score)};
+ const rows=[],panels={};
+ const add=(name,value,key)=>rows.push([name,value||"Нет данных",key]);
+ const info=r?.info;
+ add("Модель",info?[info.maker,info.family||info.model].join(" "):p.name,"identity");
+ add("Экран",n?n.screen:{ok:"Проверен вручную",issue:"Есть проблема",unknown:"Не проверен"}[r.manual.screen],"manual");
+ panels.identity=info?[["Производитель",info.maker],["Семейство",info.family||"—"],["Код модели",info.model||"—"],["Питание","От сети"],["Весь цикл с паузами",duration((r.finished-r.started)/1000)]]:[["Ноутбук",p.name],["Экран",n.screen],["Питание","От сети"]];
+ const stages=r?.stages||[
+  ["mb","Системная плата",null,[["Ошибки устройств Windows",0],["Опрос платы","Завершён"]]],
+  ["ssd",n.ssd+" ГБ",diskC,[["Наработка",hours+" ч"],["Остаток ресурса",life+"%"],["Ошибки чтения",0]]],
+  ["cpu",n.cpu,n.cpuC,[["Ядра",cores],["Потоки",threads],["Ошибки вычислений",0]]],
+  ["ram",n.ram+" ГБ",null,[["Тип","DDR4"],["Ошибки памяти",0]]],
+  ["gpu",n.gpu,n.gpuC,[["Видеопамять",vram?vram+" ГБ":"Общая с ОЗУ"],["Рендеринг","DirectX 11"],["Ошибки видеопамяти",0]]]
+ ].map(([kind,model,temp,extra])=>({kind,model,peaks:{temp},extra,seconds:bbLevelDurations[kind][1],errors:0,missingCount:0}));
+ panels.condition=[["Итог",score==null?"Без класса":score+"/100"]];
+ panels.missing=[];
+ panels.all=[["Режим","По очереди, по одному устройству каждого типа"],["Время по плану","Без пауз и осмотра"]];
+ for(const [i,s] of stages.entries()){
+  const k=s.kind,label=devices[k],result=a?.results[i];
+  const mark=result?.grade?result.grade+" · "+result.score+"/100":n?(k==="cpu"?points:Math.max(points,95))+"/100":"Без класса";
+  const temp=s.peaks.temp;
+  const size=s.facts?.["ОЗУ, МиБ"],bytes=s.facts?.["Ёмкость, байт"];
+  const description=k==="ram"&&size>0?Number(size)/1024+" ГиБ":["hdd","ssd"].includes(k)&&bytes>0?Math.round(Number(bytes)/1e9)+" ГБ":s.model;
+  add(label,n&&k==="mb"?"Опрос Windows":description,k);
+  if(["cpu","gpu","ssd","hdd"].includes(k))add("Пик "+k.toUpperCase(),temp==null?null:temp+" °C",k);
+  panels.condition.push([label,mark]);
+  if(s.missingCount)panels.missing.push([label,s.missingCount+" пропусков в отчёте"]);
+  panels[k]=[["Устройство",s.model],["План",duration(s.seconds)],["Оценка",mark],
+   ...(n?[...(temp==null?[]:[["Пик температуры",temp+" °C"]]),...s.extra]:
+   [["Длительность",duration(s.elapsed)],["Статус",s.severity==="ok"?"Завершено":"Предупреждение"],["Ошибки",s.errors],
+    ...(result.reason||result.advice?[["Оценка BB-2",result.reason||result.advice]]:[]),...measurementRows(s,key=>key!=="Длительность"&&key!=="Ошибки сверки")])];
+ }
+ const pct=fn=>battery.map(v=>fn(v)+"%").join(" · ");
+ add("Ёмкость батареи",pct(v=>v),"battery");
+ add("Износ батареи",pct(v=>Math.max(0,100-v)),"battery");
+ panels.battery=battery.flatMap((v,i)=>[["Батарея "+(i+1),v+"% от исходной"],...(info?[["Проектная ёмкость",info.batteries[i].design],["При полном заряде",info.batteries[i].full]]:[])]);
+ panels.battery.push(["Источник",n?"Учебные значения":"В единицах контроллера Windows. Время работы не измерялось."]);
+ panels.manual=Object.entries(inspection).map(([k,label])=>[label,n?"Работает":{ok:"Работает",unknown:"Не проверено",issue:"Есть проблема"}[r.manual[k]]]);
+ for(const label of a?.unknown||[])panels.missing.push([label,"Нет данных"]);
+ add("Ошибки тестов",String(stages.reduce((sum,s)=>sum+s.errors,0)),"all");
+ add("Осмотр продавцом",a?.issues.length?"Есть проблемы":panels.manual.filter(([,v])=>v==="Работает").length+" из "+panels.manual.length,"manual");
+ const header={kind:"laptop",level:r?.stages[0].level||2,seconds:stages.reduce((sum,s)=>sum+s.seconds,0),missingCount:stages.reduce((sum,s)=>sum+s.missingCount,0)+(a?.unknown.length||0)};
+ return {rows,panels,header,rating,example:!!n,stages};
+}
+
+const effects={mb:"Встроенные устройства могут отключаться.",cpu:"При длительной работе программы могут замедляться или зависать.",ram:"Сбои памяти могут привести к потере несохранённой работы.",ssd:"При сбоях чтения файлы могут стать недоступны.",hdd:"При сбоях чтения файлы могут стать недоступны.",gpu:"В играх возможны полосы на экране и вылеты."};
+export function notebookGuide(p){
+ const r=p.laptopReport,a=r&&laptopAdvice(r),n=!r&&p.seller==="demo"&&p.demo&&p.exampleNotebook;
+ const problems=[];
+ const add=(fact,effect,question)=>problems.push({fact,effect,question});
+ if(a?.issues.length)add("При осмотре обнаружена проблема — "+a.issues.join(", ")+".","Может потребоваться ремонт.","Попросите показать неисправность и узнайте стоимость ремонта.");
+ if(a?.unknown.length)add("Нет данных — "+a.unknown.join(", ")+".","Без проверки можно пропустить неисправность.","Попросите продемонстрировать эти функции и показать отчёт о батарее.");
+ const weak=(a?.battery||[n?.battery]).filter(v=>v<80);
+ if(weak.length)add("Осталось "+Math.min(...weak)+"% исходной ёмкости батареи.","Без розетки ноутбук может работать заметно меньше.","Проверьте работу без зарядки и узнайте стоимость новой батареи.");
+ r?.stages.forEach((s,i)=>{
+  const v=a.results[i];
+  if(s.severity!=="ok"||!v.grade||v.score<80||v.borderline||v.confidence==="низкая")
+   add(devices[s.kind]+" · "+(v.reason||v.advice||"Нужна повторная проверка."),effects[s.kind],"Откройте показатели этапа и попросите повторить тест при вас.");
+ });
+ if(!n&&!r)add("Нет отчёта.","Состояние ноутбука неизвестно.","Попросите пройти диагностику.");
+ if(n)add("При проверке процессор нагрелся до "+n.cpuC+" °C, графика — до "+n.gpuC+" °C.","Пиковая температура сама по себе не доказывает перегрев. При недостаточном охлаждении скорость может падать.",n.tip);
+ add("Осмотр отмечает продавец. Тестер проверяет по одному устройству каждого типа.","Второй диск или другая видеокарта могут остаться без проверки.","Сверьте конфигурацию в Windows. Проверьте экран на однотонном фоне, петли, порты и все клавиши.");
+ const title=a?.verdict||(n&&!weak.length?"Можно рассмотреть покупку":"Стоит уточнить детали");
+ return {title,tone:a?.issues.length?"bad":title.startsWith("Можно")?"ok":"review",problems};
+}

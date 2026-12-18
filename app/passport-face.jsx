@@ -49,8 +49,21 @@ const topics={
   hdd:["identity","disk","smart","smart","heat","disk","read","read","smart","smart"]
 };
 
-function Readings({fields,r,detail,example,ok}){
-  const rating=assessCondition(r);
+import {notebookData} from "./notebook-passport.js";
+import {devices} from "./laptop.js";
+function NotebookDetails({book,topic}){
+ const {panels,example,stages}=book;
+ const table=k=><div className="pp-table">{panels[k].map(([label,value],i)=><div key={i}><span>{label}</span><b>{value}</b></div>)}</div>;
+ return <>
+  {example&&<b>Демонстрационные данные</b>}
+  {topic==="condition"&&<p>Итог равен наименьшему баллу компонентов. Класс не присваивается при отсутствии оценки этапа, незавершённом осмотре, отмеченной неисправности, неизвестной ёмкости батареи или остатке менее 80%.</p>}
+  {topic==="missing"&&<p>Здесь учтены пропуски отчёта и осмотра. Проверяется одно устройство каждого типа. Экран, разъёмы и другие функции проверяет продавец вручную.</p>}
+  {table(topic)}
+  {topic==="all"&&[...stages.map(s=>s.kind),"battery","manual"].map(k=><details key={k}><summary style={{cursor:"pointer",paddingBlock:8}}>{devices[k]|| (k==="battery"?"Батарея":"Осмотр продавцом")}</summary>{table(k)}</details>)}
+ </>;
+}
+function Readings({fields,r,detail,example,ok,notebook}){
+  const rating=notebook?.rating??assessCondition(r);
   const [active,setActive]=useState(null);
   const id=useId();
   const toggle=(i,button)=>{
@@ -65,11 +78,11 @@ function Readings({fields,r,detail,example,ok}){
   const panel=(i,topic,name)=>(
     <div key={i+"panel"} id={id+"-"+i} style={typeof i==="number"?{order:2*(i-i%2)+3}:undefined} className="pp-panel" hidden={active!==i}
          role="region" aria-label={name}>
-      {active===i&&(topic==="condition"?<Calculation rating={rating} example={example}/>:detail(topic))}
+      {active===i&&(topic==="condition"&&!notebook?<Calculation rating={rating} example={example}/>:detail(topic))}
     </div>
   );
   return <>
-    <Scores {...rating} label={<>Балл<br/>теста</>} control={control("condition")}/>
+    <Scores {...rating} label={notebook&&example?"Демо-балл":<>Балл<br/>теста</>} control={control("condition")}/>
     <RatingSummary rating={rating} control={control("condition")}/>
     {panel("condition","condition","Расчёт оценки состояния")}
     <div className="pp-fields">
@@ -84,7 +97,7 @@ function Readings({fields,r,detail,example,ok}){
       </React.Fragment>)}
     </div>
     <small className="passport-disclosure" role="status">
-      {example?"Демо · расчёт по учебным данным.":<>
+      {notebook?(example?"Демонстрационные данные · ноутбук не проходил проверку.":"Локальный отчёт без подписи сервера · осмотр со слов продавца."):example?"Демо · расчёт по учебным данным.":<>
         {ok?(r.kind==="mb"?"Только опрос Windows":"Ошибок не выявлено"):
           (r.state==="fault"?"Обнаружена ошибка. ":"Проверка не завершена. ")+(r.reason||"")}
         {!ok&&<RecoveryLink report={r}/>}
@@ -145,6 +158,11 @@ function Calculation({rating,example}){
 }
 
 export function PassportFace({p,toast,r,data,ok,example,detail}){
+  const notebook=p.cat==="laptop"?notebookData(p):null;
+  if(notebook){
+    r=notebook.header;example=notebook.example;ok=true;
+    detail=topic=><NotebookDetails book={notebook} topic={topic}/>;
+  }
   const legacy = !r || example;
   const { score, stars, grade, rows, hours, degradation } = !r ? metrics(p) : {};
   const code=passportId(p)||"№ "+p.id.slice(0,8).toUpperCase();
@@ -165,7 +183,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
         timeZone: "Europe/Moscow",
       }).format(stamp) + " МСК"
     : "Дата недоступна";
-  const fields=r?summaryRows(r,data):[...rows,
+  const fields=notebook?notebook.rows:r?summaryRows(r,data):[...rows,
     ["Часы работы",hours===null?"Нет данных":number.format(hours)+" ч"],
     ["Деградация",degradation===null?"Нет данных":number.format(degradation)+" %"]];
   const tag=legacy?(p.report?"Стенд":"Демо"):r.signed?"Подписан":r.imported?"JSON без подтверждения":"Локальный";
@@ -186,7 +204,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
         <span>{legacy?(p.report?"Проверено ":"Демо от "):""}{date}</span>
       </div>
       {!r&&<Scores grade={p.report?grade:p.grade} score={score} stars={stars} label={p.report?"Балл стенда":"Демо-балл"}/>}
-      {r?<Readings fields={fields} r={r} detail={detail} example={example} ok={ok}/>:<>
+      {r?<Readings notebook={notebook} fields={fields} r={r} detail={detail} example={example} ok={ok}/>:<>
       <dl>
         {fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
       </dl>

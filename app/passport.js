@@ -3,7 +3,7 @@ import { exampleCard } from "./passport-example.js";
 import { assessCondition, gradeFor } from "./condition.js";
 import { evidence } from "./tester-evidence.js";
 import { measurementRows } from "./tester-metrics.js";
-import {laptopAdvice,devices} from "./laptop.js";
+import {notebookData} from "./notebook-passport.js";
 const prefixes = {
   laptop:"NB",
   gpu: "GPU",
@@ -52,8 +52,8 @@ const demoTelemetry = {
 
 export function metrics(p) {
   if(p.cat==="laptop"){
-    const r=p.laptopReport,a=r&&laptopAdvice(r);
-    return {rows:r?r.stages.map(s=>[devices[s.kind],s.model]):[],coverage:null,score:a?.score??null,stars:a?.score==null?0:gradeFor(a.score).stars,grade:a?.grade??null,hours:null,degradation:null};
+    const book=notebookData(p),a=book?.rating;
+    return {rows:book?.rows||[],coverage:null,score:a?.score??null,stars:a?.score==null?0:gradeFor(a.score).stars,grade:a?.grade??null,hours:null,degradation:null};
   }
   const values=baseMetrics(p);
   return bbIsExample(p)?bbExampleMetrics(p,values):values;

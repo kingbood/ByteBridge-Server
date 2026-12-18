@@ -60,7 +60,7 @@ export function ReportFacts({ report:r }) {
 const noopSubscribe = () => () => {};
 export function PassportLink({ p }) {
   const page = useSyncExternalStore(noopSubscribe, () => location.href, () => null);
-  if (!page || (!p.report && p.seller!=="demo")) return null;
+  if (!page || (!p.report && !p.laptopReport && p.seller!=="demo")) return null;
   if (!["published","reserved","sold"].includes(p.state)) return null;
   const url = new URL(page);
   url.pathname = url.pathname.replace(/\/product\/[^/]+\/?$/, "/");
@@ -68,34 +68,35 @@ export function PassportLink({ p }) {
   url.hash = "passport/" + (p.report?.id || p.id);
   return <div className="passport-link">
     <a className="link" href={url.href} target="_blank" rel="noopener">Открыть паспорт <ArrowUpRight size={16}/></a>
-    <details><summary><QrCode size={16}/> QR-код</summary>
+    {p.laptopReport?<small>В этом браузере</small>:<details><summary><QrCode size={16}/> QR-код</summary>
       <div><QRCodeSVG value={url.href} size={180} level="M" marginSize={4} title={"Паспорт " + passportId(p)} />
         <small>{p.report ? "Публичная версия отчёта" : "Демонстрационный паспорт"}</small></div>
-    </details>
+    </details>}
   </div>;
 }
 
-export function PublicPassport({ id, Passport, toast, open }) {
+export function PublicPassport({ id, local, BuyerAdvice, Passport, toast, open }) {
   const demo = seeds.find(p => p.id === id);
   const [packet,setPacket] = useState(null);
   useEffect(() => {
-    if (demo) return;
+    if (demo||local) return;
     const c = new AbortController();
     fetch("/api/hardware?id=" + encodeURIComponent(id),{signal:c.signal,cache:"no-store"})
       .then(r => r.json()).then(data => { if (!c.signal.aborted) setPacket(data); })
       .catch(() => { if (!c.signal.aborted) setPacket({error:"Отчёт недоступен"}); });
     return () => c.abort();
-  },[demo,id]);
-  if (!demo && !packet) return <p role="status">Проверяем подпись…</p>;
-  if (!demo && !packet.report) return <p role="alert">{packet.error || "Паспорт не найден"}</p>;
+  },[demo,id,local]);
+  if (!demo && !local && !packet) return <p role="status">Проверяем подпись…</p>;
+  if (!demo && !local && !packet.report) return <p role="alert">{packet.error || "Паспорт не найден"}</p>;
   const report = packet?.report;
-  const p = demo || {id:report.lot,report,cat:"gpu",name:report.model,grade:report.grade,checkedAt:report.created};
+  const p = demo || local || {id:report.lot,report,cat:"gpu",name:report.model,grade:report.grade,checkedAt:report.created};
   return <div className="public-passport">
     <div className="rightcol"><Passport p={p} toast={toast} /></div>
     <div className="stack">
-      <span className="eyebrow"><ShieldCheck size={18}/>{demo ? "Демонстрационный паспорт" : "Подпись отчёта проверена"}</span>
+      <span className="eyebrow"><ShieldCheck size={18}/>{local?"Локальный паспорт без подписи":demo ? "Демонстрационный паспорт" : "Подпись отчёта проверена"}</span>
       <h1>{p.name}</h1>
-      {demo ? <p>Это пример оформления. Показатели условные, устройство не проходило сертификацию.</p> :
+      {p.cat==="laptop"&&<BuyerAdvice p={p}/>}
+      {local?null:demo ? <p>Это пример оформления. Показатели условные, устройство не проходило сертификацию.</p> :
         <><ReportFacts report={report} /><a className="link" href={"/api/hardware?id="+report.id} target="_blank" rel="noopener">Подписанный JSON</a></>}
       <button className="secondary" onClick={() => open("lot",p.id)}>К объявлению</button>
     </div>

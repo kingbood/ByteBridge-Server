@@ -5,13 +5,13 @@ export function matchesDiagnostics(p, filters) {
   if (condition && condition !== (p.condition || "Б/у")) return false;
   const stamp = checkedTime(p);
   if (since && (!stamp || stamp < Date.parse(since + "T00:00:00+03:00"))) return false;
-  if (passport && passport !== (p.report || p.hardwareCheck ? "report" : p.seller === "demo" ? "example" : "none")) return false;
-  if (test && test !== (p.report?.result || ({completed:"PASS",fault:"FAIL",incomplete:"INCOMPLETE"})[p.hardwareCheck?.state] || (p.seller === "demo" ? "demo" : "untested"))) return false;
+  if (passport && passport !== (p.report || p.hardwareCheck || p.laptopReport ? "report" : p.seller === "demo" ? "example" : "none")) return false;
+  if (test && test !== (p.report?.result || (p.laptopReport?.complete&&p.laptopReport.stages.every(s=>s.severity==="ok")?"PASS":null) || ({completed:"PASS",fault:"FAIL",incomplete:"INCOMPLETE"})[p.hardwareCheck?.state] || (p.seller === "demo" ? "demo" : "untested"))) return false;
   if (maxTemp || memory) {
     const { rows } = metrics(p);
-    const temp = rows.find(([key]) => key.startsWith("Температура"))?.[1];
+    const temp = p.cat==="laptop"?Math.max(...rows.filter(([key])=>/^Пик (CPU|GPU)$/.test(key)).map(([,value])=>parseFloat(value))):rows.find(([key]) => key.startsWith("Температура"))?.[1];
     if (maxTemp && !(parseFloat(temp) <= Number(maxTemp))) return false;
-    const capacity = rows.find(([key]) => ["Видеопамять","Объём"].includes(key))?.[1];
+    const capacity = rows.find(([key]) => ["Видеопамять","Объём","Оперативная память"].includes(key))?.[1];
     const match = capacity?.replace(/(\d)\s+(?=\d)/g,"$1").match(/^([\d.,]+)\s*(ГБ|ГиБ|ТБ)/);
     if (memory && (!match || parseFloat(match[1].replace(",", ".")) * (match[2] === "ТБ" ? 1024 : 1) < Number(memory))) return false;
   }

@@ -352,8 +352,24 @@ for (const outcome of ["MATCH","MISMATCH"]) {
   assert.equal((await publicGet(sale.id)).status,outcome==="MATCH" ? 409 : 404);
 }
 console.log("Passed GPU protocol, signatures, access, expiry, replay, grades and post-sale identity");
-for(const item of seeds.filter(p=>!["gpu","cpu","mb","ram","ssd","hdd"].includes(p.cat))){
+for(const item of seeds.filter(p=>!["gpu","cpu","mb","ram","ssd","hdd","laptop"].includes(p.cat))){
   assert.equal(item.grade,null);
   assert.equal(metrics(item).score,null);
   assert.equal(metrics(item).stars,0);
 }
+import {notebookData,notebookGuide} from "../app/notebook-passport.js";
+const notebooks=seeds.filter(p=>p.cat==="laptop");
+assert.equal(notebooks.length,10);
+for(const item of notebooks){
+ const data=notebookData(item);
+ assert(data.example&&!item.hardwareCheck&&!item.laptopReport);
+ assert(data.rows.length>=14&&data.rows.every(([,value,key])=>value&&data.panels[key]));
+ assert.equal(data.panels.manual.length,11);
+ assert.equal(data.rating.grade,item.grade);
+ assert.equal(data.header.seconds,230*60);
+ assert(matchesDiagnostics(item,{memory:8,maxTemp:79,passport:"example"}));
+ assert(!matchesDiagnostics(item,{memory:128}));
+ assert.equal(data.rating.score===null,item.exampleNotebook.battery<80);
+ assert.equal(notebookGuide(item).tone==="ok",item.exampleNotebook.battery>=80);
+}
+console.log("Notebook passport details, filters and advice passed");
