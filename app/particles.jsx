@@ -735,3 +735,48 @@ export function GuideArt({passport,modelId=0,shared=false}){
  },[passport,modelId,shared]);
  return <span className="jr-art" ref={host} aria-hidden="true"/>
 }
+
+import {assembly} from "./notebook-flight";
+export function NotebookFlight({position,stage,caption}){
+ const ref=useRef(null);
+ useEffect(()=>{
+  const canvas=ref.current,ctx=canvas.getContext("2d");
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  let visible=false,raf,last=-1,render,current;
+  function paint(now){
+   if(!visible||document.hidden)return;
+   if(!reduced.matches)raf=requestAnimationFrame(paint);
+   const basic=engine().basic;
+   if(last>=0&&now-last<(basic?88:32)&&!reduced.matches)return;
+   const target=position.current;
+   if(last<0||reduced.matches)current=reduced.matches?Math.round(target):target;
+   else current+=(target-current)*(1-Math.exp(-(now-last)/105));
+   last=now;
+   render??=assembly(basic);
+   const time=reduced.matches?0:now/1000;
+   const {points,field,pitch,yaw,roll}=render(current,time);
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   stamp(ctx,points,{scale:canvas.height/field,pitch:pitch+.025*Math.sin(time),yaw:yaw+.055*Math.sin(.85*time),roll,time,pointSize:2.55});
+  }
+  function resume(){
+   cancelAnimationFrame(raf);last=-1;
+   if(visible&&!document.hidden)raf=requestAnimationFrame(paint);
+  }
+  function sync(){if(reduced.matches)resume()}
+  const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});
+  observer.observe(canvas);
+  document.addEventListener("visibilitychange",resume);
+  reduced.addEventListener("change",resume);
+  window.addEventListener("scroll",sync,{passive:true});
+  window.addEventListener("resize",sync);
+  return ()=>{
+   observer.disconnect();cancelAnimationFrame(raf);
+   document.removeEventListener("visibilitychange",resume);
+   reduced.removeEventListener("change",resume);
+   window.removeEventListener("scroll",sync);
+   window.removeEventListener("resize",sync);
+  };
+ },[position]);
+ return <div className="nb-figure"><div className="jr-art"><canvas ref={ref} width="960" height="600" role="img" aria-label={caption}/></div>
+ <small><b>0{stage+1} / 08</b>　{caption}</small></div>
+}

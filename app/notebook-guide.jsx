@@ -1,12 +1,12 @@
-import {GuideArt} from "./particles";
+import {GuideArt,NotebookFlight} from "./particles";
 import React,{useEffect,useRef,useState} from "react";
 import {bbLevelDurations} from "./tester-profile.js";
 
 const steps=[
- ["Подготовка","Сначала — питание","Создайте объявление в разделе «Ноутбуки» и нажмите «Открыть тестер». Оставьте вкладку открытой для возврата паспорта.",
+ ["Подготовка","Сначала — питание","Выберите категорию «Ноутбуки» и нажмите «Проверить ноутбук». В готовом черновике нажмите «Открыть тестер». Ссылка откроет проверку всего ноутбука. Оставьте вкладку открытой для возврата паспорта.",
  "Сохраните работу, сделайте резервную копию важных файлов. Поставьте ноутбук на твёрдый стол, освободите вентиляцию и подключите исправный подходящий адаптер.",
  "Если корпус вздулся, кабель повреждён или пахнет гарью, не запускайте тест. Отключите питание, если это безопасно, и обратитесь в сервис.",
- "Выберите тест всего ноутбука, уровень Basic или Standard и типы дисков. Сверьте название модели в Windows. Похожий корпус в 3D служит только иллюстрацией."],
+ "Выберите уровень Basic или Standard и типы дисков. Сверьте название модели в Windows. Похожий корпус в 3D служит только иллюстрацией."],
  ["Осмотр","Что видно только вам","До запуска отметьте состояние зарядки, экрана, клавиатуры, тачпада, камеры, микрофона, динамиков, портов, Wi-Fi, Bluetooth и петель.",
  "Откройте белый и чёрный фон на весь экран. Ищите точки и полосы. Медленно измените угол крышки — изображение не должно пропадать.",
  "Наберите текст, проверьте жесты, сделайте запись со звуком и прослушайте её. Подключите флешку и наушники, проверьте беспроводную связь.",
@@ -31,7 +31,7 @@ const steps=[
  "87% ёмкости означает, что при полном заряде батарея вмещает около 87% от исходного запаса энергии. Это не текущий заряд и не прогноз в часах.",
  "Если ёмкость ниже 80%, есть замечания или не хватает обязательных данных, класс может отсутствовать. Прочитайте рекомендации под паспортом и проверьте спорные пункты при встрече."]
 ];
-const diagrams={2:"Плата ноутбука · теплотрубки и две турбины",4:"Мобильный процессор · распаян на плате",5:"Модуль SO-DIMM · в некоторых моделях память распаяна",6:"Дискретная графика · чип и видеопамять на плате"};
+const diagrams={0:"Питание от сети",1:"Экран и клавиатура",3:"Накопитель M.2",7:"Ноутбук собран · паспорт",2:"Плата ноутбука · теплотрубки и две турбины",4:"Мобильный процессор · распаян на плате",5:"Модуль SO-DIMM · в некоторых моделях память распаяна",6:"Дискретная графика · чип и видеопамять на плате"};
 const kinds=[[],[],["mb"],["ssd","hdd"],["cpu"],["ram"],["gpu"],[]];
 const minutes=(k,l)=>bbLevelDurations[k][l]/60;
 function cost(i,l){return kinds[i].map(k=>(i===3?k.toUpperCase()+" ":"")+minutes(k,l)+" мин").join(" · ")}
@@ -42,28 +42,43 @@ export function NotebookArt({stage=-1}){
  return <GuideArt passport={stage===7} modelId={model} shared/>;
 }
 export function NotebookGuide({go}){
- const refs=useRef([]),[active,set]=useState(0),[level,choose]=useState(1);
+ const position=useRef(0),refs=useRef([]),[active,set]=useState(0),[level,choose]=useState(1);
  const jump=i=>refs.current[i]?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
  useEffect(()=>{
-  function sync(){set(Math.max(0,refs.current.filter(el=>el&&el.getBoundingClientRect().top<innerHeight*.45).length-1))}
-  sync();window.addEventListener("scroll",sync,{passive:true});return ()=>window.removeEventListener("scroll",sync);
+  function sync(){
+   const mobile=matchMedia("(max-width:800px)").matches;
+   const anchor=mobile?54+Math.min(innerWidth*.625,innerHeight*.31)+54:64;
+   const tops=refs.current.map(el=>el.getBoundingClientRect().top-anchor);
+   const i=Math.max(0,tops.filter(y=>y<=0).length-1);
+   const t=i===7?0:Math.min(1,Math.max(0,-tops[i]/(tops[i+1]-tops[i])));
+   position.current=i+Math.max(0,Math.min(1,(t-.39)/.61));
+   set(Math.round(position.current));
+  }
+  const resize=new ResizeObserver(sync);
+  refs.current.forEach(el=>resize.observe(el));
+  sync();window.addEventListener("scroll",sync,{passive:true});window.addEventListener("resize",sync);
+  return ()=>{resize.disconnect();window.removeEventListener("scroll",sync);window.removeEventListener("resize",sync)};
  },[]);
  const total=["mb","ssd","cpu","ram","gpu"].reduce((t,k)=>t+minutes(k,level),8);
  return <article className="jr jr-guide nb-guide">
   <button className="jr-back" onClick={()=>go("hub")}>← Журнал ByteBridge</button>
   <div className="jr-cover"><div><span className="jr-label">Диагностика　/　Windows x64</span><h1>Как проверяется ноутбук</h1>
-   <p>От осмотра корпуса до Hardware Passport. Пройдите восемь шагов и узнайте, что можно проверить без разборки.</p>
+   <p>От осмотра корпуса до Hardware Passport. Прокрутите инструкцию, чтобы заглянуть внутрь типового ноутбука. Для проверки разбирать его не нужно.</p>
    <button className="jr-primary" onClick={()=>jump(0)}>Начать ↓</button></div><NotebookArt/></div>
   <div className="jr-bar" style={{"--read":(active+1)/steps.length}}>
    <button onClick={()=>go("hub")}>← Журнал</button>
    <select aria-label="Этап инструкции" value={active} onChange={e=>jump(+e.target.value)}>{steps.map(([name],i)=><option key={i} value={i}>{i+1} · {name}</option>)}</select>
    <select aria-label="Уровень проверки" value={level} onChange={e=>choose(+e.target.value)}><option value="0">Basic</option><option value="1">Standard</option></select>
   </div>
+  <div className="nb-tour">
+  <NotebookFlight position={position} stage={active} caption={diagrams[active]}/>
+  <div className="nb-chapters">
   {steps.map(([topic,title,lead,...actions],i)=><section className="jr-step" key={i} ref={el=>refs.current[i]=el}>
-   <div className="nb-figure"><NotebookArt stage={i}/>{diagrams[i]&&<small>Пример · {diagrams[i]}</small>}</div><div className="jr-text"><span className="jr-label">0{i+1} / 08　{topic}　{cost(i,level)}</span><h2>{title}</h2><p>{lead}</p>
+   <div className="jr-text"><span className="jr-label">0{i+1} / 08　{topic}　{cost(i,level)}</span><h2>{title}</h2><p>{lead}</p>
    {i===0&&<p>С одним SSD по плану около {Math.floor(total/60)} ч {total%60} мин с паузами, без ручного осмотра. Измените уровень в меню выше, чтобы сравнить время.</p>}
    <ol>{actions.map(line=><li key={line}>{line}</li>)}</ol>
    {i<7?<button className="jr-next" onClick={()=>jump(i+1)}>{steps[i+1][0]} ↓</button>:<a className="jr-next" href="#passport/laptop0">Открыть демо-паспорт ↗</a>}</div>
   </section>)}
+  </div></div>
  </article>
 }
