@@ -211,7 +211,7 @@ function Brief({p,r,fields,example,notebook,ok,score,stars,grade,detail}){
   const rows=[...names].map(name=>byName.get(name)).filter(row=>row&&row[0]!=="Серийный номер"&&row[0]!=="Отпечаток");
   const visible=(r?rows:fields).slice(0,10);
   const demo=example||(!r&&!p.report&&p.seller==="demo");
-  const note=demo?"Пример результатов. Фактическое состояние устройства не подтверждено.":
+  const note=demo?"Демо · состояние устройства не подтверждено.":
     notebook?(r.signed?"Подписана сводка · осмотр продавца":"Без подписи сервера · осмотр продавца"):
     !r?(p.report?"Стендовая проверка 16 МиБ":"Устройство не проверено"):
     (!ok||r.severity==="critical"?(r.state==="fault"||r.severity==="critical"?"Обнаружены проблемы":"Тест не завершён"):
@@ -269,7 +269,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
     ["Деградация",degradation===null?"Нет данных":number.format(degradation)+" %"]];
   const tag=legacy?(p.report?"Стенд":"Демо"):r.signed?"Подписан":r.imported?"JSON без подтверждения":"Локальный";
   return (
-    <><section id={id} ref={card} className={"passport passport-gloss"+(compact?" pp-brief":"")}>
+    <section ref={card} className={"passport passport-gloss"+(compact?" pp-brief":"")}>
       <div className="passport-topline"><span>BYTEBRIDGE / DEVICE IDENTITY</span><span className="sample">{tag}</span></div>
       <h2 className="passport-wordmark" aria-label="Hardware Passport — цифровой паспорт">
         <span className="passport-hardware" aria-hidden="true">Hardware</span>
@@ -284,6 +284,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
         </button>
         <span>{legacy?(p.report?"Проверено ":"Демо от "):""}{date}</span>
       </div>
+      <div id={id} className="pp-body">
       {compact?<Brief key={p.id} {...{detail,p,r,fields,example,notebook,ok,score,stars,grade}}/>:<>
       {r?.values?.resumeCount>0&&<small className="passport-disclosure">Проверка с перерывами. Время простоя исключено из длительности нагрузки.</small>}
       {!r&&<Scores grade={p.report?grade:p.grade} score={score} stars={stars} label={p.report?"Балл стенда":"Демо-балл"}/>}
@@ -298,7 +299,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
       </small>
       </>}
       </>}
-    </section>
+      </div>
     {listing&&(r||fields.length>10)&&<button type="button" className="pp-expand" aria-expanded={!compact} aria-controls={id}
       onClick={event=>{
         const trigger=event.currentTarget;
@@ -308,6 +309,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
           if(!compact&&card.current.getBoundingClientRect().top<0)card.current.scrollIntoView({block:"start"});
           if(compact&&trigger.getBoundingClientRect().top>innerHeight)card.current.querySelector(".scores,dl")?.scrollIntoView({block:"center"});
         });
-      }}>{compact?"Развернуть паспорт":"Свернуть паспорт"}<ChevronDown size={16} aria-hidden="true"/></button>}</>
+      }}>{compact?"Развернуть паспорт":"Свернуть паспорт"}<ChevronDown size={16} aria-hidden="true"/></button>}
+    </section>
   );
 }
