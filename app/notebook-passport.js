@@ -26,8 +26,8 @@ export function notebookData(p){
  add("Экран",n?n.screen:{ok:"Проверен вручную",issue:"Есть проблема",unknown:"Не проверен"}[r.manual.screen],"manual");
  panels.identity=info?[["Производитель",info.maker],["Семейство",info.family||"—"],["Код модели",info.model||"—"],["Питание",info.online?"От сети":"Сеть не подтверждена"],basic?["Проверка","Без нагрузки"]:["Весь цикл с паузами",duration((r.finished-r.started)/1000)]]:[["Ноутбук",p.name],["Экран",n.screen],["Питание","От сети"]];
  if(info){
-  add("Отпечаток",info.fingerprint?info.fingerprint.slice(0,12).toUpperCase():"Нет данных","identity");
-  panels.identity.push(["Привязка",info.fingerprint?"Локальный отпечаток для этого объявления. Сверьте устройство при встрече.":"Старый отчёт без отпечатка"]);
+  add("Отпечаток",p.notebookBound?"Сверка из заказа":info.fingerprint?info.fingerprint.slice(0,12).toUpperCase():"Нет данных","identity");
+  panels.identity.push(["Привязка",p.notebookBound?"Сервер принял итоговый отчёт из тестера через браузер. Отдельные замеры не передавались в реальном времени. Сверьте ноутбук после получения.":info.fingerprint?"Локальный отпечаток для этого объявления. Сверьте устройство при встрече.":"Старый отчёт без отпечатка"]);
  }
  const stages=r?.stages||[
   ["mb","Системная плата",null,[["Ошибки устройств Windows",0],["Опрос платы","Завершён"]]],
@@ -103,7 +103,7 @@ export function notebookData(p){
   }
  }else add("Ошибки тестов",String(stages.reduce((sum,s)=>sum+s.errors,0)),"all");
  add("Осмотр продавцом",a?.issues.length?"Есть проблемы":panels.manual.filter(([,v])=>v==="Работает").length+" из "+panels.manual.length,"manual");
- const header={kind:"laptop",level:basic?null:r?.stages[0].level||2,seconds:stages.reduce((sum,s)=>sum+s.seconds,0),missingCount:stages.reduce((sum,s)=>sum+s.missingCount,0)+(a?.unknown.length||0)};
+ const header={kind:"laptop",signed:p.notebookBound===true,level:basic?null:r?.stages[0].level||2,seconds:stages.reduce((sum,s)=>sum+s.seconds,0),missingCount:stages.reduce((sum,s)=>sum+s.missingCount,0)+(a?.unknown.length||0)};
  return {rows,panels,header,rating,example:!!n,stages};
 }
 

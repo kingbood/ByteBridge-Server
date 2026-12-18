@@ -1,0 +1,32 @@
+name: Closed beta checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Test seller, buyer, orders and diagnostic evidence
+        run: |
+          npm ci
+          npm test
+          npm run pages
+      - name: Test packaged pilot and isolated restore
+        run: |
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get install -y restic
+          node pilot/package.mjs
+          unzip -q ByteBridge-Pilot.zip -d "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/ByteBridge-Pilot"
+          node --test pilot/ops-check.mjs
+          node pilot/load.mjs

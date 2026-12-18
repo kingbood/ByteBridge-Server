@@ -91,6 +91,7 @@ function extendedCycle(r){
 const loadCounters=["dxObservedSec","dxHighSec","dxLongestHighSec","dxTargetSec"];
 function bbValidLoadTimes(r){
   const v=r.values, has=k=>Object.hasOwn(v,k);
+  if(has("dxAdaptive")&&(r.kind!=="gpu"||v.dxMode!==3||v.dxAdaptive!==1||!has("dxObservedSec")))return false;
   if(has("dxPulseCount")&&(r.kind!=="gpu"||v.dxMode!==2||!Number.isSafeInteger(v.dxPulseCount)||v.dxPulseCount<0||v.dxPulseCount>Math.ceil(r.seconds/60)))return false;
   if(has("dx70Sec")||has("dx70LongestSec")){
     if(!has("dxPulseCount")||!has("dxObservedSec")||!Number.isFinite(v.dx70Sec)||!Number.isFinite(v.dx70LongestSec)||

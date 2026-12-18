@@ -22,10 +22,11 @@ export function validBuild(value){
  }
  return result;
 }
-export function loadDraft(){
- try{const s=localStorage.getItem(key);return s===null?null:validBuild(JSON.parse(s))}catch{return null}
+const draftKey=user=>user?key+"."+user:key;
+export function loadDraft(user){
+ try{const s=localStorage.getItem(draftKey(user));return s===null?null:validBuild(JSON.parse(s))}catch{return null}
 }
-export function storeDraft(build){localStorage.setItem(key,JSON.stringify(validBuild(build)))}
+export function storeDraft(build,user){localStorage.setItem(draftKey(user),JSON.stringify(validBuild(build)))}
 export function evaluateBuild(build,live){
  const rows={},base={},missing=[],unavailable=[],changes=[];
  let total=0,unpriced=0;

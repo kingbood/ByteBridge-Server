@@ -1,3 +1,5 @@
+import {accounts} from './accounts.mjs'
+import {createHmac,sign,verify} from 'node:crypto'
 import {DatabaseSync,backup} from 'node:sqlite'
 import {fingerprint} from "./verify.mjs"
 import {createPublicKey,createPrivateKey,generateKeyPairSync,randomBytes} from 'node:crypto'
@@ -29,6 +31,28 @@ export function open(dir=directory,clock=Date.now){
     CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, expires INTEGER, admin INTEGER);
     CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, actor TEXT, expires INTEGER);`)
   const authority=ledger(db,key,clock)
+  // Browser-returned summaries are distinct from the checkpointed component ledger.
+  // Never store the launch key. Derive it from a fresh nonce and the private issuer.
+  db.exec('CREATE TABLE IF NOT EXISTS notebook_tokens(lot TEXT PRIMARY KEY, actor TEXT, digest TEXT, issued INTEGER)')
+  const tokenKey=createHmac('sha256',key.export({type:'pkcs8',format:'der'})).update('bb/notebook/launch/v1').digest()
+  const token=(actor,lot,nonce)=>createHmac('sha256',tokenKey).update(JSON.stringify([actor,lot,nonce])).digest('hex')
+  authority.beginNotebook=(actor,lot,now)=>{
+    const nonce=randomBytes(32).toString('hex')
+    db.prepare('DELETE FROM notebook_tokens WHERE issued<?').run(now-604800000)
+    db.prepare('INSERT OR REPLACE INTO notebook_tokens VALUES(?,?,?,?)').run(lot,actor,nonce,now)
+    return token(actor,lot,nonce)
+  }
+  authority.notebookSession=(actor,lot,now)=>{
+    const row=db.prepare('SELECT * FROM notebook_tokens WHERE lot=? AND actor=? AND issued>?').get(lot,actor,now-604800000)
+    return row&&{secret:token(actor,lot,row.digest),issued:row.issued}
+  }
+  authority.endNotebook=(actor,lot)=>db.prepare('DELETE FROM notebook_tokens WHERE actor=? AND lot=?').run(actor,lot)
+  const payload=(actor,lot,d)=>Buffer.from(JSON.stringify(['bb/nb/summary/v1',actor,lot,d.cat,d.name,d.notebookPin,d.laptopReport]))
+  authority.signNotebook=(actor,lot,d)=>sign('sha256',payload(actor,lot,d),key).toString('base64')
+  const pub=createPublicKey(key)
+  authority.validNotebook=(actor,lot,d)=>d.cat==='laptop'&&!!d.laptopReport&&typeof d.notebookSeal==='string'&&
+    verify('sha256',payload(actor,lot,d),pub,Buffer.from(d.notebookSeal,'base64'))
+
   const DB={prepare(sql){return {bind(...args){const s=db.prepare(sql);return {
     first:()=>s.get(...args),all:()=>({results:s.all(...args)}),run:()=>({meta:s.run(...args)})
   }}}},batch:items=>items.map(s=>s.run())}
@@ -37,7 +61,7 @@ export function open(dir=directory,clock=Date.now){
     db.prepare('INSERT INTO invites VALUES(?,?,?)').run(hash(code),clock()+86400000,+admin)
     return code
   }
-  return {db,authority,DB,invite,clock,dir}
+  return {db,authority,DB,invite,clock,dir,security:accounts(db,key,clock)}
 }
 export async function saveCopy(store,target){
   const out=resolve(target)
@@ -47,7 +71,7 @@ export async function saveCopy(store,target){
   // Login sessions and pending bearer tickets should not come back after a restore.
   const copy=new DatabaseSync(path)
   try{
-    copy.exec("DELETE FROM sessions;DELETE FROM invites;UPDATE jobs SET ticket=NULL,expires=0 WHERE received IS NULL;PRAGMA wal_checkpoint(TRUNCATE);")
+    copy.exec("DELETE FROM sessions;DELETE FROM invites;DELETE FROM notebook_tokens;UPDATE account_auth SET rescue=NULL;UPDATE jobs SET ticket=NULL,expires=0 WHERE received IS NULL;PRAGMA wal_checkpoint(TRUNCATE);")
     if(copy.prepare("PRAGMA integrity_check").get().integrity_check!=='ok')throw Error('Ошибка проверки копии')
   }finally{copy.close()}
   writeFileSync(join(out,'issuer.pem'),readFileSync(join(store.dir,'issuer.pem')),{mode:0o600,flag:'wx'})
@@ -63,13 +87,19 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   if(['backup','verify'].includes(cmd)&&!existsSync(join(directory,'market.sqlite')))throw Error('Нет исходной базы')
   const store=open()
   try{
-    if(cmd==='invite')console.log(store.invite(arg==='admin'))
+    if(cmd==='invite'){
+      const invite=store.invite(arg==='admin')
+      if(arg==='admin')console.error('Ключ для приложения TOTP (SHA-1, 6 цифр, 30 секунд) · '+store.security.adminKey(invite))
+      console.log(invite)
+    }else if(['totp','recovery'].includes(cmd)&&arg)console.log(store.security.rotate(arg,cmd))
     else if(cmd==='backup'&&arg)await saveCopy(store,arg)
     else if(cmd==='verify'){
       if(store.db.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('Повреждение базы')
       const rows=store.db.prepare('SELECT id FROM attestations').all()
       if(!rows.every(r=>store.authority.read(r.id)))throw Error('Повреждение отчётов')
-      console.log('Подписи сверены',rows.length)
-    }else throw Error('invite [admin] | backup NEW_DIRECTORY | verify | fingerprint')
+      const books=store.db.prepare("SELECT id,seller,data FROM lots WHERE json_extract(data,'$.cat')='laptop' AND json_extract(data,'$.laptopReport') IS NOT NULL").all()
+      if(!books.every(r=>store.authority.validNotebook(r.seller,r.id,JSON.parse(r.data))))throw Error('Повреждение отчётов ноутбуков')
+      console.log('Подписи сверены',rows.length+books.length)
+    }else throw Error('invite [admin] | totp ADMIN_LOGIN | recovery LOGIN | backup NEW_DIRECTORY | verify | fingerprint')
   }finally{store.db.close()}
 }

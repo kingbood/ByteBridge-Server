@@ -1,3 +1,8 @@
+import {totp} from './accounts.mjs'
+function currentCode(encoded,time){
+  const bits=[...encoded].map(c=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5,'0')).join('')
+  return totp(Buffer.from(bits.match(/.{8}/g).map(b=>parseInt(b,2))),Math.floor(time/30000))
+}
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs'
@@ -8,6 +13,7 @@ import {generateKeyPairSync,sign,verify,createPublicKey,randomBytes} from 'node:
 import {open,saveCopy} from './store.mjs'
 import {application} from './server.mjs'
 import {compare} from '../app/identity.js'
+import {bbLoadSummary} from '../app/tester-profile.js'
 import {hash,measuredLoadTimes} from './ledger.mjs'
 import {verifyPassport} from './verify.mjs'
 const vendor='NVIDIA',model='GeForce RTX 2060'
@@ -19,6 +25,23 @@ test('Load coverage counts adjacent render samples and never bridges missing rea
   assert.deepEqual(measuredLoadTimes(samples,3),{dxObservedSec:6,dxHighSec:5,dxLongestHighSec:3,dxTargetSec:3})
   assert.deepEqual(measuredLoadTimes([{sec:0,phase:'render',load:40},{sec:2,phase:'render',load:60}],1),
     {dxObservedSec:2,dxHighSec:0,dxLongestHighSec:0,dxTargetSec:2})
+})
+test('Adaptive GPU windows count measured time, not target settings or pulse counts',()=>{
+  const render=(sec,load)=>({sec,load,phase:'render'})
+  const intensive=[render(0,90),render(1,95),render(2,99),render(3,100)]
+  assert.equal(measuredLoadTimes(intensive,3).dxTargetSec,1)
+  assert.equal(measuredLoadTimes(intensive,3,{dxAdaptive:1}).dxTargetSec,3)
+  const limited=[render(0,70),render(1,88),render(2,100),render(3,69),render(4,70),render(5,70),render(8,78),render(9,78)]
+  const counters={dxPulseCount:0,dx70Sec:4,dx70LongestSec:2}
+  assert.deepEqual(measuredLoadTimes(limited,2,counters),
+    {dxObservedSec:6,dxHighSec:0,dxLongestHighSec:0,dxTargetSec:2,dx70Sec:4,dx70LongestSec:2})
+  assert(!('dx70Sec' in measuredLoadTimes(limited,2,{dxPulseCount:0})))
+  for(const gap of [render(2,NaN),render(2,null),render(2,101),render(1,80),render(.8,80),{sec:2,phase:'idle',load:99}]){
+    const t=measuredLoadTimes([render(0,70),render(1,75),gap,render(3.1,70),render(4.1,71)],2,counters)
+    assert.equal(t.dx70LongestSec,1)
+  }
+  const almost=Array.from({length:61},(_,n)=>render(n===60?59.999:n,77))
+  assert.equal(measuredLoadTimes(almost,2,counters).dx70LongestSec,59.99)
 })
 test('Identity, stable configuration and health stay separate',()=>{
   const verdict=b=>compare(original,{...original,...b}).comparison
@@ -52,7 +75,8 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     return res.headers.get('set-cookie')?.split(';')[0]||d
   }
   const register=async login=>{
-    const data={login,invite:store.invite(login==='moderator'),password:randomBytes(14).toString('hex')}
+    const data={login,invite:store.invite(login==='moderator'),password:randomBytes(14).toString('hex'),terms:'beta-1',privacy:'beta-1'}
+    if(login==='moderator')data.otp=currentCode(store.security.adminKey(data.invite),time)
     const cookie=await req('/auth/register',data)
     await req('/auth/register',{...data,login:login+'2'},'',403)
     return cookie
@@ -85,7 +109,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.equal((await req('/registration')).registration,false)
   await configure({invite:false,demo:true},2)
   assert.equal((await api(seller)).showDemo,true)
-  await req('/auth/register',{login:'guest',password:randomBytes(16).toString('hex')})
+  await req('/auth/register',{login:'guest',terms:'beta-1',privacy:'beta-1',password:randomBytes(16).toString('hex')})
   await configure({},3)
   assert(!(await api(seller)).showDemo)
   await ops(seller,{action:'diagnostics',enabled:true})
@@ -306,7 +330,7 @@ test('Only public update channels and content-addressed objects are served',asyn
   }
 })
 
-test('Level plans bind signed duration, checkpoints and buyer settings for every category',t=>{
+for(const interrupted of [false,true])test('Level plans bind signed duration, checkpoints and buyer settings for every category'+(interrupted?' after restart':''),t=>{
   let time=Date.now()
   const {db,authority}=open(mkdtempSync(join(tmpdir(),'bb-levels-')),()=>time)
   t.after(()=>db.close())
@@ -327,22 +351,48 @@ test('Level plans bind signed duration, checkpoints and buyer settings for every
       const bytes=Buffer.from(JSON.stringify({job,...data}))
       return {payload:bytes.toString('base64'),signature:sign('sha256',bytes,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64')}
     }
-    const plan={kind,level,seconds,write:false,...(kind==='gpu'?{gpuMode:2,renderWidth:640}:{})}
+    const plan={kind,level,seconds,write:false,...(kind==='gpu'?{gpuMode:results.dxMode,renderWidth:640}:{})}
     const start=time,samples=[],temp=order?32:30
-    let nonce=challenge,seq=0,next=0,offset=0
+    const binding=interrupted?hash('device/'+job):undefined
+    let nonce=challenge,seq=0,next=0,offset=0,pause=0
     for(let sec=0;;sec=Math.min(sec+step,elapsed)){
       const phase=phases(sec)
-      samples.push({sec,phase,...(kind==='mb'?{}:{temp}),...(phase==='render'?{load:77}:{}),
+      // A single short burst. The two boundary intervals do not count as either 70–85 or 90+.
+      const load=results.dxPulseCount===1?(sec>=900&&sec<=908?100:75):results.dxLoad
+      samples.push({sec,phase,...(kind==='mb'?{}:{temp}),...(phase==='render'?{load}:{}),
+        ...(results.dxMode===3?{hotspot:48,memoryC:44}:{}),
         ...(kind==='ram'?{hotspot:null,memoryC:35,mhz:1800,memoryMhz:null,watts:null,rpm:null,load:40,rate:null}:{})})
-      time=start+sec*1000
+      time=start+sec*1000+pause
       if(sec>=next){
-        nonce=authority.receive(envelope({seq:seq++,nonce,samples:samples.slice(offset)}),true).nonce
+        nonce=authority.receive(envelope({seq:seq++,nonce,binding,samples:samples.slice(offset)}),true).nonce
         offset=samples.length;next=sec+15
+      }
+      if(interrupted&&sec===120){
+        // The worker has a safe checkpoint at 120 s. Simulate an additional
+        // live packet after that point, then a reboot before another safe save.
+        const tail=[{...samples.at(-1),sec:135}]
+        time+=15000
+        authority.receive(envelope({seq,nonce,binding,samples:tail}),true)
+        pause=3600000
+        time=start+sec*1000+pause
+        const packet={resume:true,binding,challenge,atSec:sec,offset:samples.length,request:hash('restart')}
+        const restart=changes=>authority.receive(envelope({...packet,...changes}),true)
+        assert.throws(()=>restart({binding:hash('changed')}),{status:409})
+        assert.throws(()=>restart({atSec:sec+75}),{status:409})
+        const accepted=restart({})
+        assert.throws(()=>restart({}),{status:409})
+        assert.notEqual(nonce,accepted.nonce)
+        assert.equal(accepted.seq,seq)
+        assert.equal(accepted.count,offset)
+        nonce=accepted.nonce
+        samples.push({...samples[0],sec})
+        if(results.smartSamples)results.smartSamples++
+        results.resumeCount=1
       }
       if(sec===elapsed)break
     }
     if(['gpu','ram','cpu'].includes(kind))Object.assign(results,{
-      idleC:temp,meanC:temp,marginC:results.stopC-temp,activeSec:seconds/2,tempSamples:samples.length-1,
+      idleC:temp,meanC:temp,marginC:results.stopC-temp,activeSec:seconds/2,tempSamples:samples.length-1-(interrupted?1:0),
       ...Object.fromEntries(Array.from({length:Math.min(30,seconds/60)},(_,i)=>['minute'+(i+1),temp]))
     })
     const report={version:'0.8.0',started:new Date(start).toISOString(),finished:new Date(time).toISOString(),
@@ -362,14 +412,33 @@ test('Level plans bind signed duration, checkpoints and buyer settings for every
       reject({results:{...results,readCoveragePct:99.99}})
       reject({results:{...results,smartSamples:2}})
     }
+    if(results.dxMode===3){
+      reject({results:{...results,dxAdaptive:2}})
+      if(results.dxLoad>95)reject({results:{...results,dxAdaptive:undefined}})
+    }
+    if(results.dx70Sec!=null){
+      reject({results:{...results,dx70LongestSec:800}})
+      reject({results:{...results,dxAdaptive:1}})
+      reject({results:{...results,dxPulseCount:undefined}})
+      reject({results:{...results,dx70Sec:1234,dx70LongestSec:1234}})
+    }
     if(kind==='mb')reject({results:{...results,boardPnpScans:1}})
     if(kind==='ram')reject({results:{...results,minute30:55}})
+    if(interrupted){
+      reject({results:{...results,resumeCount:0}},409)
+      assert.equal(db.prepare('SELECT paused FROM recovery_keys WHERE job=?').get(job).paused,pause)
+    }
     const answer=submit({})
     assert.equal(answer.state,'completed',kind)
     const record=authority.read(answer.id).a
     assert.equal(record.live,true)
     assert.equal(record.summary.level,level)
     assert.equal(record.summary.seconds,seconds)
+    if(results.dxPulseCount===1){
+      const evidence=bbLoadSummary(record.summary)
+      assert(evidence.adaptive.passed)
+      assert.equal(evidence.status,'Не подтверждена')
+    }
     if(order){
       assert.equal(answer.comparison,'MATCH')
       assert(answer.card.rows.some(([title])=>title==='Уровень'))
@@ -390,9 +459,15 @@ test('Level plans bind signed duration, checkpoints and buyer settings for every
     {pnpGroupErrors:0,boardPnpErrors:0,boardObservationSec:1800,boardPnpScans:41,boardPnpDevices:82,boardPnpAdded:0,boardPnpRemoved:0})
   run('ram',3,14400,.75,t=>!t?'idle':t%60<30?'fill':'verify',{'ОЗУ, МиБ':'8192'},
     {stopC:70,ramPatterns:12,ramErrors:0,bufferMiB:64,ramVerifiedMiB:65536,fillSec:7200,verifySec:7200})
-  run('gpu',2,2700,1,t=>!t?'idle':t<270?'vram':t<810?'stress':t<2160?'render':t<2430?'warmVram':'bench',
+  for(const evidence of [
+    {}, // Legacy, no duration counters.
+    {dxLoad:76,dxPulseCount:2,dxObservedSec:1349,dxTargetSec:1349,dxHighSec:0,dxLongestHighSec:0},
+    {dxLoad:75.17,dxPulseCount:1,dxObservedSec:1349,dxTargetSec:1339,dxHighSec:8,dxLongestHighSec:8,dx70Sec:1349,dx70LongestSec:1349},
+    {dxLoad:86,dxPulseCount:0,dxObservedSec:1349,dxTargetSec:0,dxHighSec:0,dxLongestHighSec:0,dx70Sec:1349,dx70LongestSec:1349},
+    ...[94,99,100].map(dxLoad=>({dxMode:3,dxLoad,dxAdaptive:1,dxObservedSec:1349,dxHighSec:1349,dxLongestHighSec:1349,dxTargetSec:1349}))
+  ])run('gpu',2,2700,1,t=>!t?'idle':t<270?'vram':t<810?'stress':t<2160?'render':t<2430?'warmVram':'bench',
     facts,{stopC:80,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,
-      dxFrames:600,dxPixels:600*640*360,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:77,
+      dxFrames:600,dxPixels:600*640*360,dxWidth:640,dxHeight:360,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:77,...evidence,
       vramSec:270,stressSec:540,renderSec:1350,warmVramSec:270,benchSec:270,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,
       integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,vramBufferMiB:64,checkedGflops:200})
   const disk={'Ёмкость, байт':String(1024*1048576),SMART:'Good','Интерфейс':'SATA'}

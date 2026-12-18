@@ -16,6 +16,9 @@ async function request(path,data){
   if(!res.ok)throw Object.assign(Error(out.error||"Не удалось выполнить запрос"),{status:res.status})
   return out
 }
+// The bundled market uses hash routes. Normalize direct product links before login.
+const productPath=location.pathname.match(/^\/product\/([a-zA-Z0-9-]+)\/?$/)
+if(productPath)history.replaceState(null,"","/"+location.search+"#product/"+productPath[1])
 const pending=new Map()
 function track(id,job){
   pending.set(id,job)
@@ -50,36 +53,110 @@ window.bbPages={
     }
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
     track(lot.id,data.job)
-    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.0.0","ByteBridge-"+data.ticket+".exe",onDownload)
+    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.6.21","ByteBridge-"+data.ticket+".exe",onDownload)
   }
+}
+function Recovery({value}){
+  return <section className="bb-rescue">
+    <h1>Сохраните резервный код</h1>
+    <p>Если забудете пароль, введите этот код при восстановлении. Он действует один раз. Никому его не отправляйте. Для администратора также нужен код из приложения.</p>
+    <code dir="ltr">{value}</code>
+    <p>Запишите код в менеджер паролей. После закрытия этой страницы он больше не появится.</p>
+    <button className="primary" onClick={()=>location.reload()}>Код сохранён, продолжить</button>
+  </section>
+}
+function Policy({notice={}}){
+ return <details className="bb-terms"><summary>Условия беты и обработка данных</summary>
+   {notice.operator&&<p>Оператор — {notice.operator}</p>}
+   {notice.contact&&<p>Обращения и отзыв согласия — {notice.contact}</p>}
+   {notice.retention&&<p>Хранение данных — {notice.retention}</p>}
+   <p>Версия beta-1. Это закрытая проверка сервиса. Используйте псевдоним и вымышленные контакты. Не отправляйте товары и деньги, не публикуйте документы, серийные номера и чужие данные. Сообщайте о проблемах организатору, который пригласил вас.</p>
+   <p>Чтобы дать доступ к сервису, проверить устройство и разобрать спор, организатор хранит логин, защищённый хеш пароля, настройки, объявления, фото, переписку, заказы, сведения о проверках и технические журналы. Браузер сохраняет сеанс и локальные настройки. Для диагностики с вашего разрешения передаются модель, аппаратный отпечаток и результаты тестера. Сбор статистики и журнал сбоев можно отдельно включить в профиле.</p>
+   <p>Объявления и профиль видны участникам. Считайте паспорт по ссылке доступным любому получателю ссылки. Полные отчёты и обращения доступны администрации. Тест не гарантирует исправность устройства.</p>
+   <p>Удалить профиль и отозвать согласие можно в разделе «Доступ» после закрытия заказов или через организатора. Профиль, объявления и связанные тестовые заказы будут удалены из рабочей базы. Копии могут остаться до плановой очистки резервных архивов. {(!notice.contact||!notice.operator||!notice.retention)&&'До регистрации уточните у организатора сроки хранения и контакты для обращений.'}</p>
+ </details>
+}
+function OTP({required=false}){
+  return <label>Код из приложения{required?'':' · только для администратора'}<input name="otp" autoComplete="one-time-code" inputMode="numeric" placeholder="6 цифр" pattern="[0-9]{6}" required={required}/></label>
 }
 function Login(){
   const [policy,setPolicy]=useState({invite:true,registration:true})
   useEffect(()=>{request('/registration').then(setPolicy).catch(()=>{})},[])
-  const [signup,mode]=useState(false),[busy,lock]=useState(false),[error,message]=useState("")
+  const [action,mode]=useState('login'),[busy,lock]=useState(false),[error,message]=useState(""),[code,save]=useState('')
+  const signup=action==='register',reset=action==='reset'
   return <main className="bb-login">
     <article>
       <div className="bb-wordmark"><img width="42" src="/favicon.svg" alt=""/>ByteBridge</div>
       <div className="bb-mark">ЗАКРЫТАЯ БЕТА</div>
-      <h1>{signup?"Создать профиль":"Вход в ByteBridge"}</h1>
-      <p>Проверяйте комплектующие и сравнивайте паспорта после получения. Заказы тестовые, оплаты нет.</p>
-      <form className="stack" onSubmit={async e=>{
+      {code?<Recovery value={code}/>:<>
+      <h1>{signup?"Создать профиль":reset?"Восстановить доступ":"Вход в ByteBridge"}</h1>
+      <p>{reset?"Введите код, который сохранили при регистрации. Если код потерян, свяжитесь с организатором приглашения.":"Проверяйте комплектующие и сравнивайте паспорта после получения. Заказы тестовые, оплаты нет."}</p>
+      <form className="stack" key={action} onSubmit={async e=>{
         e.preventDefault()
         const data=Object.fromEntries(new FormData(e.currentTarget))
         lock(true)
-        try{await request("/auth/"+(signup?"register":"login"),data);location.reload()}
-        catch(e){message(e.message);lock(false)}
+        try{
+          const reply=await request("/auth/"+action,data)
+          if(reply.recovery)save(reply.recovery)
+          else location.reload()
+        }catch(e){message(e.message);lock(false)}
       }}>
         <label>Логин<input name="login" autoComplete="username" required pattern="[a-zA-Z0-9_]{3,30}" placeholder="Латиница, цифры и _"/></label>
-        <label>Пароль<input name="password" type="password" autoComplete={signup?"new-password":"current-password"} required minLength={12} maxLength={160} placeholder="От 12 символов"/></label>
+        {reset&&<label>Резервный код<input name="recovery" type="password" autoComplete="off" required minLength={32} maxLength={32}/></label>}
+        <label>{reset?"Новый пароль":"Пароль"}<input name="password" type="password" autoComplete={signup||reset?"new-password":"current-password"} required minLength={12} maxLength={160} placeholder="От 12 символов"/></label>
         {signup&&<label>Одноразовое приглашение{policy.invite?"":" (по желанию)"}<input name="invite" type="password" autoComplete="off" required={policy.invite}/></label>}
+        <details className="bb-terms" open={error.includes("шестизначный")||undefined}><summary>Вход администратора</summary><OTP/></details>
+        {signup&&<>
+          <Policy notice={policy.notice}/>
+          <label className="bb-tick"><input name="terms" type="checkbox" value="beta-1" required/>Принимаю условия закрытой беты</label>
+          <label className="bb-tick"><input name="privacy" type="checkbox" value="beta-1" required/>Согласен на обработку данных для участия в бете</label>
+        </>}
         {error&&<p role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{signup?"Зарегистрироваться":"Войти"}</button>
+        <button className="primary" disabled={busy}>{signup?"Зарегистрироваться":reset?"Изменить пароль":"Войти"}</button>
       </form>
-      <button className="link" disabled={!policy.registration} onClick={()=>{mode(!signup);message("")}}>{signup?"У меня есть профиль":!policy.registration?"Регистрация закрыта":policy.invite?"Регистрация по приглашению":"Зарегистрироваться"}</button>
+      <button className="link" disabled={busy||(!signup&&!reset&&!policy.registration)} onClick={()=>{mode(signup||reset?'login':'register');message("")}}>{signup||reset?"У меня есть профиль":!policy.registration?"Регистрация закрыта":policy.invite?"Регистрация по приглашению":"Зарегистрироваться"}</button>
+      {!signup&&!reset&&<button className="link" disabled={busy} onClick={()=>{mode('reset');message('')}}>Забыли пароль?</button>}
+      </>}
     </article>
     <aside><img src="/gpu-hero.webp" alt=""/><p>01 &nbsp; / &nbsp; Сверка устройства с паспортом</p></aside>
   </main>
+}
+function Access({admin,notice,close}){
+  const [code,save]=useState(''),[remove,erase]=useState(false),[error,message]=useState(''),[busy,lock]=useState(false)
+  return <main className="bb-pass bb-login"><article>
+    {code?<Recovery value={code}/>:<>
+    <button className="link" onClick={close} disabled={busy}>← На сайт</button>
+    <h1>{remove?'Удалить аккаунт':'Доступ к аккаунту'}</h1>
+    <p>{remove?'После удаления восстановить профиль, фотографии и тестовые заказы нельзя. Завершите все заказы и споры.':'Если вы потеряли резервный код, выпустите новый. Старый код и остальные сеансы станут недействительными.'}</p>
+    <Policy notice={notice}/>
+    <form key={String(remove)} onSubmit={async e=>{
+      e.preventDefault()
+      const data=Object.fromEntries(new FormData(e.currentTarget))
+      lock(true)
+      try{
+        const reply=await request(remove?'/auth/delete':'/auth/recovery',{...data,confirm:data.confirm==='on'})
+        if(reply.deleted){
+          try{
+            sessionStorage.clear()
+            for(const lot of reply.lots)localStorage.removeItem('bb.nb.recovery.'+lot)
+            for(const prefix of ['bytebridge.city.', 'bytebridge.cart.', 'bytebridge.builder.listings.v1.', 'bytebridge.account.'])
+              localStorage.removeItem(prefix+reply.id)
+          }catch{}
+          location.replace('/')
+          location.reload()
+        }
+        else save(reply.recovery)
+      }catch(e){message(e.message);lock(false)}
+    }}>
+      <label>Текущий пароль<input name="password" type="password" autoComplete="current-password" required minLength={12} maxLength={160}/></label>
+      {admin&&<OTP required/>}
+      {remove&&<label className="bb-tick"><input type="checkbox" name="confirm" required/>Подтверждаю удаление аккаунта и данных</label>}
+      {error&&<p role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>{remove?'Удалить навсегда':'Получить новый резервный код'}</button>
+    </form>
+    {!admin&&<button className="link" disabled={busy} onClick={()=>{erase(!remove);message('')}}>{remove?'Отмена':'Удалить аккаунт'}</button>}
+    </>}
+  </article></main>
 }
 function Certificate({id}){
   const [data,set]=useState(null)
@@ -107,15 +184,17 @@ function Certificate({id}){
     </>}
   </main>
 }
-function Market(){
+function Market({admin,notice}){
+  const [account,show]=useState(false)
   useEffect(()=>{
     for(const k of Object.keys(sessionStorage))if(k.startsWith("bb.poll."))track(k.slice(8),sessionStorage.getItem(k))
     const refresh=()=>window.dispatchEvent(new Event("bb-refresh"))
     window.addEventListener("focus",refresh)
     return ()=>window.removeEventListener("focus",refresh)
   },[])
-  return <><div className="bb-status">Закрытая бета · Без платежей <button onClick={async()=>{await request("/auth/logout",{});sessionStorage.clear();location.replace("/");location.reload()}}>Выйти</button></div><Shop/></>
+  if(account)return <Access admin={admin} notice={notice} close={()=>show(false)}/>
+  return <><div className="bb-status">Закрытая бета · Без платежей <button onClick={()=>show(true)}>Доступ</button> <button onClick={async()=>{await request("/auth/logout",{});sessionStorage.clear();location.replace("/");location.reload()}}>Выйти</button></div><Shop/></>
 }
 const certificate=location.hash.match(/^#certificate\/([a-f0-9-]{36})$/)?.[1]
 if(certificate)app.render(<Certificate id={certificate}/>)
-else request("/auth/me").then(()=>app.render(<Market/>)).catch(()=>app.render(<Login/>))
+else request("/auth/me").then(me=>app.render(<Market admin={me.admin} notice={me.notice}/>)).catch(()=>app.render(<Login/>))

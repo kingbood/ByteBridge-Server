@@ -138,7 +138,7 @@ function bbMyTests(own,orders,products){
   return entries.filter(e=>!e.standalone||!linked.has(e.report.notebook?.ticket)).sort((a,b)=>b.report.finished-a.report.finished);
 }
 function TestCards({tests,open,go,create,dark,ProductCard}){
-  if(!tests.length)return <p>Здесь появятся результаты из тестера, объявлений и заказов.</p>;
+  if(!tests.length)return <p>{globalThis.bbPages?.pilot?"Запустите тест из объявления или заказа. После передачи отчёта он появится здесь.":"Здесь появятся результаты из тестера, объявлений и заказов."}</p>;
   return <div className="cards test-cards">{tests.map(({id,report:r,p,order,comparison,standalone})=>{
     if(standalone)return <ArchiveCard key={id} report={r} create={create} dark={dark}/>;
     const outcome=order&&comparison&&!r.state?(comparison==="MATCH"?"Экземпляр совпадает":"Совпадение не подтверждено"):
@@ -175,7 +175,7 @@ export default function Account({ProductCard,Photo,dark,createFromTest, db, upda
   const profile = db.me.profile;
   const ratingText = profile?.rating?.toLocaleString("ru-RU",{minimumFractionDigits:1, maximumFractionDigits:1});
   const sampleProfile = db.localDemo && !profile;
-  const service = profile ? Math.round(profile.sales * 100 / profile.orders) + "%" : "—";
+  const service = profile?.orders ? Math.round(profile.sales * 100 / profile.orders) + "%" : "—";
   const redeemed = buyerOrders.length ? Math.round(completed.length * 100 / buyerOrders.length) + "%" : "—";
   const eligible = products.filter((p) => p.state === "published" && p.seller !== db.me.id);
   const pending = Array.from({ length: 13 }, (_, index) => ({ id: "sample-" + index, name: "Участник сделки " + (index + 1) })).filter((item) => !data.rated.includes(item.id));
@@ -183,16 +183,17 @@ export default function Account({ProductCard,Photo,dark,createFromTest, db, upda
   const installmentCents = Math.round(Number(installment) * 100);
   const part = Math.floor(installmentCents / 4);
   const referral = "BB-" + (db.me.id || "FRIEND").replace(/[^a-z0-9]/gi, "").slice(0, 10).toUpperCase();
+  if (db.pilot&&!db.me.id) return <p role="status">Загружаем кабинет…</p>;
   if (!db.me.id) return <section className="account-page"><h1>Ваш ByteBridge</h1><p>Войдите, чтобы управлять покупками, объявлениями и профилем.</p><a className="primary" href="/signin-with-chatgpt?return_to=%2F%23profile" target="_top">Войти в профиль</a></section>;
   if (!ready) return <p role="status">Загружаем кабинет…</p>;
   const copy = async (value) => { try { await navigator.clipboard.writeText(value); toast("Скопировано"); } catch { toast(value); } };
-  const demoNotice = <p className="account-demo"><ShieldCheck size={15} /> Прототип сервиса. Финансы, брони, отзывы и бонусы демонстрационные. Настройки сохраняются в этом браузере.</p>;
+  const demoNotice = db.pilot ? null : <p className="account-demo"><ShieldCheck size={15} /> Прототип сервиса. Финансы, брони, отзывы и бонусы демонстрационные. Настройки сохраняются в этом браузере.</p>;
   return <div className="account-page">
     {db.pilot&&!view&&<CalibrationConsent/>}
     {db.pilot&&!view&&<Diagnostics/>}
     <div className="account-toolbar">
       {view ? <button className="link" onClick={() => navigate("")}><ArrowLeft size={17} />В кабинет</button> : <span className="account-eyebrow">ВАШ BYTEBRIDGE</span>}
-      <div className="line"><button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button><button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>
+      <div className="line">{!db.pilot&&<button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button>}<button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>
     </div>
     {["pro","offers","invite"].includes(view)?<Pro key={view} invite={view==="invite"} referral={referral} copy={copy} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
       <h1>{sections[view]}</h1>
@@ -261,13 +262,18 @@ export default function Account({ProductCard,Photo,dark,createFromTest, db, upda
           }}><label>Кого оценить<select name="participant">{pending.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label><label>Оценка<select value={reviewStars} onChange={(e) => setReviewStars(Number(e.target.value))}>{[5, 4, 3, 2, 1].map((stars) => <option key={stars} value={stars}>{stars} из 5</option>)}</select></label><label>Ваш отзыв<textarea required maxLength={1000} value={reviewText} onChange={(e) => setReviewText(e.target.value)} /></label><button className="primary">Сохранить демоотзыв</button></form> : <p>Все участники получили оценку.</p>}
         </>}
         {view === "contacts" && <form className="stack" onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); patch({ contacts: { phone: form.get("phone"), social: form.get("social"), address: form.get("address") } }); toast("Контакты сохранены в браузере"); }}><label>Телефон<input type="tel" name="phone" maxLength={30} defaultValue={data.contacts.phone} autoComplete="tel" /></label><p>Номер не подтверждён. Проверка по SMS и звонки появятся после подключения сервиса.</p><label>Соцсеть или ник<input name="social" maxLength={100} defaultValue={data.contacts.social} placeholder="@username" /></label><label>Адрес или пункт выдачи<input name="address" maxLength={200} defaultValue={data.contacts.address} autoComplete="street-address" /></label><button className="primary">Сохранить контакты</button></form>}
+        {view === "help" && db.pilot && <>
+          <h2>Сообщить о проблеме</h2>
+          <p>Укажите, на каком шаге возникла ошибка, что вы ожидали и что увидели. Для диагностики добавьте модель устройства, версию тестера и текст ошибки. Не присылайте ключи проверки, серийные номера, личные данные или файлы отчётов.</p>
+          <p>Ответ команды появится здесь после обновления страницы.</p>
+        </>}
         {view === "help" && <Support db={db} update={update} busy={busy} />}
-        {view === "help" && <><h2>Поможем разобраться</h2>{[["Как проверить железо?", "Откройте цифровой паспорт в карточке товара. У примеров есть метка «Демо». В серверной версии отдельная страница показывает результаты стенда и статус подписи."], ["Как работает бронь?", "Согласуйте сумму и срок с продавцом. В кабинете доступен пример заявки без фактического резервирования и списаний."], ["Что делать при споре?", "В тестовом заказе можно подтвердить получение и запустить проверку. При несовпадении создаётся тестовый спор."]].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}<button className="secondary" onClick={() => go("gpu-guide")}>Гайд по сборке</button><button className="link" onClick={() => go("about")}>Как устроен ByteBridge</button></>}
+        {view === "help" && !db.pilot && <><h2>Поможем разобраться</h2>{[["Как проверить железо?", "Откройте цифровой паспорт в карточке товара. У примеров есть метка «Демо». В серверной версии отдельная страница показывает результаты стенда и статус подписи."], ["Как работает бронь?", "Согласуйте сумму и срок с продавцом. В кабинете доступен пример заявки без фактического резервирования и списаний."], ["Что делать при споре?", "В тестовом заказе можно подтвердить получение и запустить проверку. При несовпадении создаётся тестовый спор."]].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}<button className="secondary" onClick={() => go("gpu-guide")}>Гайд по сборке</button><button className="link" onClick={() => go("about")}>Как устроен ByteBridge</button></>}
         {view === "identity" && <>
-          <h2>{db.me.name}</h2><dl className="account-identity"><div><dt>Идентификатор</dt><dd>{db.me.id}</dd></div><div><dt>Дата регистрации</dt><dd>{db.me.registeredAt ? new Date(db.me.registeredAt).toLocaleDateString("ru-RU") : "Не сохранена для старого профиля"}</dd></div><div><dt>Покупок в тестовом сервисе</dt><dd>{buyerOrders.length}</dd></div><div><dt>Завершено покупок</dt><dd>{completed.length}</dd></div><div><dt>Полученные отзывы</dt><dd>{sampleProfile ? "4 · Демопример" : profile?.reviews.length || 0}</dd></div><div><dt>Телефон</dt><dd>{data.contacts.phone ? "Указан, не подтверждён" : "Не указан"}</dd></div><div><dt>Документы</dt><dd>Не подтверждены</dd></div></dl><p>Проверка телефона и документов появится после подключения провайдера верификации. Загружать документы сейчас не требуется.</p>
+          <h2>{db.me.name}</h2><dl className="account-identity"><div><dt>Идентификатор</dt><dd>{db.me.id}</dd></div><div><dt>Дата регистрации</dt><dd>{db.me.registeredAt ? new Date(db.me.registeredAt).toLocaleDateString("ru-RU") : "Не сохранена для старого профиля"}</dd></div><div><dt>Покупок в тестовом сервисе</dt><dd>{buyerOrders.length}</dd></div><div><dt>Завершено покупок</dt><dd>{completed.length}</dd></div><div><dt>Полученные отзывы</dt><dd>{sampleProfile ? "4 · Демопример" : profile?.reviews.length || 0}</dd></div>{!db.pilot&&<><div><dt>Телефон</dt><dd>{data.contacts.phone ? "Указан, не подтверждён" : "Не указан"}</dd></div><div><dt>Документы</dt><dd>Не подтверждены</dd></div></>}</dl>{!db.pilot&&<p>Проверка телефона и документов появится после подключения провайдера верификации. Загружать документы сейчас не требуется.</p>}
           <form className="stack" onSubmit={async (e) => { e.preventDefault(); await save({ name: new FormData(e.currentTarget).get("profileName") }, "Имя обновлено"); }}><label>Имя профиля<input required name="profileName" key={db.me.name} defaultValue={db.me.name} maxLength={60} /></label><button className="primary" disabled={busy}>Сохранить имя</button></form>
           <button className="secondary" disabled={busy} onClick={() => save({ dark: !prefs.dark })}>Тема: {prefs.dark ? "тёмная" : "светлая"} · Сменить</button>
-          <button className="link" onClick={() => navigate("contacts")}>Мои контакты</button>
+          {!db.pilot&&<button className="link" onClick={() => navigate("contacts")}>Мои контакты</button>}
           <a href="/signout-with-chatgpt?return_to=/" target="_top" className="link">Выйти из профиля</a>
         </>}
       </section>
@@ -290,18 +296,18 @@ export default function Account({ProductCard,Photo,dark,createFromTest, db, upda
           <button onClick={() => navigate("sales")}><strong>100%</strong><span>Доля выкупа</span></button>
         </div><small className="account-metrics-note">Демонстрационные показатели профиля</small></>}
       </section>
-      <ProfileBanner bonus onClick={()=>navigate("offers")}/>
-      {demoNotice}
+      {!db.pilot&&<ProfileBanner bonus onClick={()=>navigate("offers")}/>}
+      {db.pilot?<p className="account-demo"><ShieldCheck size={15}/>В бете проверяем объявления и сверку устройств. Не переводите деньги и не отправляйте товары. <button className="link" onClick={()=>navigate("help")}>Сообщить о проблеме</button></p>:demoNotice}
       <div className="account-columns">
         <div className="account-column">
-          <section className="account-section"><h2>Деньги под контролем</h2><div className="account-wallet"><button className="account-wallet-value" onClick={() => navigate("wallet")}><small>BB Кошелёк · Демо</small><strong>{money(data.balance)}</strong><span>В удержании: 0 ₽ · 0 байт-баксов</span></button><button className="primary" onClick={() => navigate("wallet")}>Пополнить</button></div><div className="account-shortcuts"><button onClick={() => navigate("installments")}><CreditCard /><strong>Покупки по графику</strong><small>Оплата частями</small></button><button onClick={() => navigate("qr")}><QrCode /><strong>Оплата по QR</strong><small>Быстро и понятно</small></button></div></section>
-          <Group title="Покупки и резервы"><Row icon={Bell} title="Подписки" caption="Новые объявления продавцов" value={db.subscriptions?.length||0} onClick={()=>go("subscriptions")}/><Row icon={Box} title="Мои покупки" value={buyerOrders.length} onClick={() => go("orders")} /><Row icon={CalendarClock} title="Резерв до покупки" caption="Предоплата по согласованию" value={data.reservations.filter((r) => r.state !== "cancelled").length} onClick={() => navigate("reservations")} /><Row icon={Bookmark} title="Сохранённые сборки" value={(prefs.savedBuilds || []).length} onClick={() => go("saved-builds")} /><Row icon={Heart} title="Избранное" onClick={() => go("fav")} /></Group>
+          {!db.pilot&&<section className="account-section"><h2>Деньги под контролем</h2><div className="account-wallet"><button className="account-wallet-value" onClick={() => navigate("wallet")}><small>BB Кошелёк · Демо</small><strong>{money(data.balance)}</strong><span>В удержании: 0 ₽ · 0 байт-баксов</span></button><button className="primary" onClick={() => navigate("wallet")}>Пополнить</button></div><div className="account-shortcuts"><button onClick={() => navigate("installments")}><CreditCard /><strong>Покупки по графику</strong><small>Оплата частями</small></button><button onClick={() => navigate("qr")}><QrCode /><strong>Оплата по QR</strong><small>Быстро и понятно</small></button></div></section>}
+          <Group title={db.pilot?"Покупки":"Покупки и резервы"}><Row icon={Bell} title="Подписки" caption="Новые объявления продавцов" value={db.subscriptions?.length||0} onClick={()=>go("subscriptions")}/><Row icon={Box} title="Мои покупки" value={buyerOrders.length} onClick={() => go("orders")} />{!db.pilot&&<Row icon={CalendarClock} title="Резерв до покупки" caption="Предоплата по согласованию" value={data.reservations.filter((r) => r.state !== "cancelled").length} onClick={() => navigate("reservations")} />}<Row icon={Bookmark} title="Сохранённые сборки" value={(prefs.savedBuilds || []).length} onClick={() => go("saved-builds")} /><Row icon={Heart} title="Избранное" onClick={() => go("fav")} /></Group>
           {db.localDemo ? <Group title="Репутация"><Row icon={Star} title="Мои впечатления" caption="Оставленные отзывы" value={10 + data.reviews.length} onClick={() => navigate("reviews")} /><Row icon={Users} title="Время оценить" caption="Участники, ожидающие отзыва · Демо" value={pending.length} onClick={() => navigate("awaiting")} /></Group> : <Group title="Репутация"><Row icon={Star} title="Отзывы обо мне" value={profile?.reviews.length || 0} onClick={()=>navigate("received")} /><Row icon={Users} title="Оценить продавца" value={completed.filter(o=>!o.reviewed && db.lots.some(p=>p.id===o.lot)).length} onClick={()=>go("orders")} /></Group>}
-          <Group title="Профиль и связь"><Row icon={UserRound} title="Данные профиля" caption="Данные, покупки и подтверждения" onClick={() => navigate("identity")} /><Row icon={Phone} title="Контакты и адреса" caption="Телефон, звонки, соцсети" onClick={() => navigate("contacts")} /><Row icon={Mail} title="Уведомления и подборки" onClick={() => navigate("notifications")} /></Group>
+          <Group title="Профиль и связь"><Row icon={UserRound} title="Данные профиля" caption="Данные, покупки и подтверждения" onClick={() => navigate("identity")} />{!db.pilot&&<Row icon={Phone} title="Контакты и адреса" caption="Телефон, звонки, соцсети" onClick={() => navigate("contacts")} />}{!db.pilot&&<Row icon={Mail} title="Уведомления и подборки" onClick={() => navigate("notifications")} />}</Group>
         </div>
         <div className="account-column">
-          <Group title="Мастерская продавца"><Row icon={LayoutDashboard} title="Мои объявления" value={own.length} onClick={() => go("seller")} /><Row icon={ShieldCheck} title="Мои тесты" value={myTests.length} onClick={() => navigate("tests")} /><Row icon={Sparkles} title="Бонус за доверие" caption="Предложения для обеих сторон" onClick={() => navigate("offers")} /><Row icon={Truck} title="Маршрут доставки" onClick={() => navigate("delivery")} /><Row icon={TrendingUp} title="Моя статистика" caption="Продажи и активные товары" onClick={() => navigate("sales")} /></Group>
-          <ProfileBanner invite onClick={()=>navigate("invite")}/>
+          <Group title="Мастерская продавца"><Row icon={LayoutDashboard} title="Мои объявления" value={own.length} onClick={() => go("seller")} /><Row icon={ShieldCheck} title="Мои тесты" value={myTests.length} onClick={() => navigate("tests")} />{!db.pilot&&<Row icon={Sparkles} title="Бонус за доверие" caption="Предложения для обеих сторон" onClick={() => navigate("offers")} />}{!db.pilot&&<Row icon={Truck} title="Маршрут доставки" onClick={() => navigate("delivery")} />}<Row icon={TrendingUp} title="Моя статистика" caption="Продажи и активные товары" onClick={() => navigate("sales")} /></Group>
+          {!db.pilot&&<ProfileBanner invite onClick={()=>navigate("invite")}/>}
           {eligible.length>0&&<section className="account-section">
             <h2>Может пригодиться</h2>
             <div className="bb-mini-lots">{eligible.slice(0,3).map(p=>
@@ -313,8 +319,8 @@ export default function Account({ProductCard,Photo,dark,createFromTest, db, upda
               </button>)}
             </div>
           </section>}
-          <ProfileBanner onClick={()=>navigate("pro")}/>
-          <Group title="Рядом, когда нужно"><Row icon={CircleHelp} title="Центр поддержки" onClick={() => navigate("help")} /><Row icon={Store} title="Журнал и инструкции" onClick={() => go("hub")} />{db.me.admin && <Row icon={ShieldCheck} title="Управление площадкой" onClick={() => go("admin")} />}</Group>
+          {!db.pilot&&<ProfileBanner onClick={()=>navigate("pro")}/>}
+          <Group title="Рядом, когда нужно"><Row icon={CircleHelp} title={db.pilot?"Обратная связь и поддержка":"Центр поддержки"} onClick={() => navigate("help")} /><Row icon={Store} title="Журнал и инструкции" onClick={() => go("hub")} />{db.me.admin && <Row icon={ShieldCheck} title="Управление площадкой" onClick={() => go("admin")} />}</Group>
         </div>
       </div>
     </>}

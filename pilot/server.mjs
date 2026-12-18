@@ -40,6 +40,9 @@ function file(req,res,path){
 export function application(store,origin,installer=process.env.BB_SETUP){
   const {db,authority,DB,clock}=store,url=new URL(origin)
   const ops=operations(store,join(dirname(installer||join(root,'ByteBridge-Setup.exe')),'tester-release.json'))
+  const notice={
+    operator:process.env.BB_OPERATOR||'',contact:process.env.BB_CONTACT||'',retention:process.env.BB_RETENTION||''
+  }
   const local=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
   check(url.origin===origin&&(local||url.protocol==='https:'))
   // The standalone demo is a fixed offline document. Authorize its bundled
@@ -83,7 +86,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Referrer-Policy','no-referrer')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'self' bytebridge:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' http://127.0.0.1:*/bytebridge/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'self' bytebridge:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     try{
       const path=new URL(req.url,origin).pathname,post=req.method==='POST',native=['/v1/claim','/v1/reports','/v1/checkpoint'].includes(path)
       const photoId=!post&&/^\/photos\/([a-f0-9-]{36})$/.exec(path)?.[1]
@@ -92,9 +95,10 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       if(!post){
         check(['GET','HEAD'].includes(req.method),405)
         if(/^\/about\/(story\.css|story\.js|cloud\.js|night\.js|tag[123]\.svg)$/.test(path))return file(req,res,join(root,'public',path))
-        if(path==='/registration')return send(200,await tx(()=>{const {invite,registration,maintenance}=ops.settings();return {invite,registration:registration&&!maintenance}}))
+        if(path==='/registration')return send(200,await tx(()=>{const {invite,registration,maintenance}=ops.settings();return {invite,registration:registration&&!maintenance,notice}}))
         if(path==='/health')return send(200,{ok:true})
-        if(path==='/'||['/client.js','/client.css'].includes(path))return file(req,res,join(root,'pilot/dist',path==='/'?'index.html':path))
+        if(path==='/'||/^\/product\/[a-zA-Z0-9-]+\/?$/.test(path))return file(req,res,join(root,'pilot/dist','index.html'))
+        if(['/client.js','/client.css'].includes(path))return file(req,res,join(root,'pilot/dist',path))
         if(path==='/public/manrope.ttf')return file(req,res,join(root,'public/manrope.ttf'))
         if(path==='/method.html'){
           if(guideHash)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src ${guideHash}`)
@@ -144,43 +148,72 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         })
         return send(path==='/v1/reports'?201:200,result)
       }
-      if(post&&(path==='/auth/register'||path==='/auth/login')){
+      if(post&&['/auth/register','/auth/login','/auth/reset','/auth/recovery','/auth/delete'].includes(path)){
         rate('login'+ip,15)
-        const a=await body(req,2048),login=String(a.login||'').trim().toLowerCase(),reg=path.endsWith('register')
+        const a=await body(req,2048)
+        const reg=path==='/auth/register',reset=path==='/auth/reset'
+        const self=path==='/auth/recovery'||path==='/auth/delete'
+        const loggedIn=()=>read('SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.actor WHERE s.id=? AND s.expires>?',hash(sid||''),clock())
+        const login=self?(await tx(loggedIn))?.login:String(a.login||'').trim().toLowerCase()
+        if(self)check(login,401,'Войдите в профиль')
         check(/^[a-z0-9_]{3,30}$/.test(login)&&typeof a.password==='string'&&a.password.length>=12&&a.password.length<=160,400,'Логин от 3 до 30 символов. Пароль от 12 до 160 символов.')
         rate('user'+login,8)
         const row=await tx(()=>read('SELECT * FROM accounts WHERE login=?',login))
-        const salt=row?.salt||randomBytes(16).toString('hex')
+        const salt=!reset&&row?row.salt:randomBytes(16).toString('hex')
         check(pendingAuth<3,429)
         pendingAuth++
         let pwd
         try{pwd=await derive(a.password,salt,64,{N:32768,r:8,p:3,maxmem:67108864})}finally{pendingAuth--}
         const session=randomBytes(32).toString('hex')
-        await tx(()=>{
-          let id=row?.id
+        const result=await tx(()=>{
+          let id=row?.id,recovery
+          const {security}=store
           if(reg){
             const policy=ops.settings()
             check(policy.registration&&!policy.maintenance,403,'Регистрация временно закрыта')
+            check(a.invite==null||typeof a.invite==='string',400,'Проверьте код приглашения.')
             const invite=!policy.invite&&!a.invite?{admin:0}:read('DELETE FROM invites WHERE code=? AND expires>? RETURNING admin',hash(String(a.invite)),clock())
             check(invite&&!row&&!read('SELECT id FROM accounts WHERE login=?',login),403,'Проверьте приглашение или выберите другой логин.')
             id=randomUUID()
+            recovery=security.enroll(id,invite.admin,a)
             run('INSERT INTO accounts VALUES(?,?,?,?,?)',id,login,salt,pwd.toString('hex'),invite.admin)
             run('INSERT INTO members(id,name,role,prefs) VALUES(?,?,?,?)',id,login,invite.admin?'admin':'member',JSON.stringify({registeredAt:clock()}))
-          }else check(row&&timingSafeEqual(pwd,Buffer.from(row.pwd,'hex')),403,'Проверьте логин и пароль.')
+          }else{
+            // The async password hash must not race a reset, logout or deletion.
+            const current=self?loggedIn():read('SELECT * FROM accounts WHERE id=?',id||'')
+            const error=reset?'Проверьте логин и резервный код.':'Проверьте логин и пароль.'
+            check(row&&current&&current.id===id&&current.pwd===row.pwd&&current.admin===row.admin,403,error)
+            if(reset)security.verifyRecovery(id,a.recovery)
+            else check(timingSafeEqual(pwd,Buffer.from(row.pwd,'hex')),403,error)
+            if(row.admin)security.factor(id,a.otp)
+            if(path==='/auth/delete'){
+              check(a.confirm===true,400,'Подтвердите удаление аккаунта.')
+              const lots=db.prepare('SELECT id FROM lots WHERE seller=?').all(id).map(lot=>lot.id)
+              security.remove(id)
+              ops.online.delete(id)
+              return {deleted:true,id,lots}
+            }
+            if(reset||self){
+              recovery=security.recovery(id)
+              run('DELETE FROM sessions WHERE actor=?',id)
+              if(reset)run('UPDATE accounts SET pwd=?,salt=? WHERE id=?',pwd.toString('hex'),salt,id)
+            }
+          }
           check(!read('SELECT blocked FROM members WHERE id=?',id)?.blocked,403)
           run('DELETE FROM sessions WHERE expires<=? OR id=?',clock(),hash(sid||''))
           run('INSERT INTO sessions VALUES(?,?,?)',hash(session),id,clock()+28800000)
-          run('INSERT INTO activity VALUES(?,?,?,?,?)',randomUUID(),id,reg?'register':'login',id,clock())
+          run('INSERT INTO activity VALUES(?,?,?,?,?)',randomUUID(),id,path.slice(6),id,clock())
+          return {ok:true,recovery}
         })
-        setSession(session)
-        return send(200,{ok:true})
+        setSession(result.deleted?'':session)
+        return send(200,result)
       }
       const data=post?await body(req,path==='/api'?3050000:2048):null
       const result=await tx(async()=>{
         const actor=read('SELECT a.id,a.admin,m.blocked FROM sessions s JOIN accounts a ON a.id=s.actor JOIN members m ON m.id=a.id WHERE s.id=? AND s.expires>?',hash(sid||''),clock())
         check(actor&&!actor.blocked,401,'Войдите в профиль')
         if(post&&path==='/auth/logout'){run('DELETE FROM sessions WHERE id=?',hash(sid));setSession('');return {ok:true}}
-        if(!post&&path==='/auth/me')return {id:actor.id}
+        if(!post&&path==='/auth/me')return {id:actor.id,admin:!!actor.admin,notice}
         rate('api'+actor.id,180)
         ops.online.set(actor.id,clock())
         if(post&&path==='/operations')return ops.api(actor,data)

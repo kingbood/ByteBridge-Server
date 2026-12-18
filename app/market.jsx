@@ -41,11 +41,13 @@ function readCart(value) {
   }
 }
 
-export function useMarketPreferences() {
-  const city = useSyncExternalStore(subscribeToPreferences, () => readPreference("bytebridge.city") ?? "", () => "");
-  const rawCart = useSyncExternalStore(subscribeToPreferences, () => readPreference("bytebridge.cart"), () => null);
-  const setCity = (value) => writePreference("bytebridge.city", value);
-  const setCart = (update) => writePreference("bytebridge.cart", JSON.stringify(update(readCart(readPreference("bytebridge.cart")))));
+export function useMarketPreferences(user) {
+  const suffix=user?"."+user:"";
+  const cartKey="bytebridge.cart"+suffix, cityKey="bytebridge.city"+suffix;
+  const city = useSyncExternalStore(subscribeToPreferences, () => readPreference(cityKey) ?? "", () => "");
+  const rawCart = useSyncExternalStore(subscribeToPreferences, () => readPreference(cartKey), () => null);
+  const setCity = (value) => writePreference(cityKey, value);
+  const setCart = (update) => writePreference(cartKey, JSON.stringify(update(readCart(readPreference(cartKey)))));
   return { city, setCity, cart: readCart(rawCart), setCart };
 }
 
@@ -99,7 +101,7 @@ export function CityPicker({ current, listings, choose }) {
 }
 
 export function Cart({ ids, products, member, remove, open, catalog, Photo }) {
-  const available = (p) => p?.state === "published" && !p.invalidSignature && p.seller !== member;
+  const available = (p) => p?.state === "published" && !p.invalidSignature && p.seller !== member && !(globalThis.bbPages?.pilot&&p.seller==="demo");
   const items = ids.map((id) => ({ id, product: products.find((p) => p.id === id) }));
   const total = items.reduce((sum, { product }) => sum + (available(product) ? product.price : 0), 0);
   return (
@@ -114,7 +116,7 @@ export function Cart({ ids, products, member, remove, open, catalog, Photo }) {
                 <div className="stack">
                   <strong>{product?.name || "Объявление недоступно"}</strong>
                   {available(product) ? <span>{money(product.price)} · {product.city}</span> : <span>Недоступно для заказа</span>}
-                  {available(product) && <button className="link" onClick={() => open("checkout", id)}>Оформить заказ</button>}
+                  {available(product) && <button className="link" onClick={() => open("checkout", id)}>{globalThis.bbPages?.pilot?"Создать тестовый заказ":"Оформить заказ"}</button>}
                 </div>
                 <button className="cart-remove" onClick={() => remove(id)} aria-label={`Убрать из корзины: ${product?.name || id}`}><Trash2 size={19} /></button>
               </article>

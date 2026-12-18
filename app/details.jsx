@@ -155,10 +155,11 @@ export function Detail({
     setStats(data);
   }
   React.useEffect(()=>{
+    if(db.pilot)return;
     if(!published||mine||seen.current===p.id)setStats(readStats());
     else {seen.current=p.id;count("views")}
   },[p.id,published,mine]);
-  function contactSeller(action){count("contacts");setContact(action)}
+  function contactSeller(action){if(!db.pilot)count("contacts");setContact(action)}
   const paths={
     edit:"M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1z M14 6l4 4",
     share:"M9 10.5l6-3M9 13.5l6 3M6 9a3 3 0 1 0 .01 0M18 3a3 3 0 1 0 .01 0M18 15a3 3 0 1 0 .01 0",
@@ -169,7 +170,7 @@ export function Detail({
   };
   const glyph=(key,size=20)=>h("svg",{width:size,height:size,viewBox:"0 0 24 24",stroke:"currentColor",strokeWidth:key==="more"?3.6:1.75,strokeLinejoin:"round",strokeLinecap:"round",fill:key==="heart"&&liked?"currentColor":"none","aria-hidden":true},key==="more"?[5,12,19].map(cy=>h("circle",{key:cy,cx:12,cy,r:1.75,fill:"currentColor",stroke:"none"})):h("path",{d:paths[key]}));
   const metric=(key,name,value)=>h("span",{title:name+" в этом браузере","aria-label":name+" "+value},glyph(key,18),value);
-  const counters=published&&h("div",{className:"bb-counters"},metric("views","Просмотры",stats.views||0),metric("contacts","Открытия контактов",stats.contacts||0),metric("heart","В избранном",liked?1:0),h("small",null,"В этом браузере"));
+  const counters=published&&!db.pilot&&h("div",{className:"bb-counters"},metric("views","Просмотры",stats.views||0),metric("contacts","Открытия контактов",stats.contacts||0),metric("heart","В избранном",liked?1:0),h("small",null,"В этом браузере"));
   async function shareLot(){
     if(navigator.share)try{await navigator.share({title:p.name,url:location.href});return}catch(e){if(e.name==="AbortError")return}
     await copy(location.href,toast);
@@ -254,14 +255,14 @@ export function Detail({
             )}
             {canBuy && <>
               <div className="bb-purchase">
-                <button className="primary" onClick={checkout}>Купить с доставкой</button>
+                <button className="primary" onClick={checkout}>{db.pilot?"Оформить тестовый заказ":"Купить с доставкой"}</button>
                 <button className="secondary" onClick={addToCart}><ShoppingCart size={17}/>{inCart?"В корзине":"В корзину"}</button>
               </div>
-              <Installments key={p.id} price={p.price}/>
+              {db.pilot?<small>Оплата и доставка отключены. Для сверки понадобится доступ к этому устройству.</small>:<Installments key={p.id} price={p.price}/>}
             </>}
         <OrderSeller p={p} me={me} go={go}/>
             {canBuy && <div className="product-contact">
-              <button className="secondary" onClick={()=>contactSeller("Позвонить")}>Позвонить</button>
+              {!db.pilot&&<button className="secondary" onClick={()=>contactSeller("Позвонить")}>Позвонить</button>}
               <button className="secondary" onClick={()=>contactSeller("Написать")}>Написать</button>
             </div>}
             {p.state==="published"&&!p.invalidSignature&&slots.includes(p.cat)&&<button className="secondary bb-build" onClick={add}><Box size={18}/>В сборку</button>}
@@ -366,7 +367,7 @@ export function About({open:l,catalog:D,sell:s}){
  const link=(text,onClick,href)=>el(href?'a':'button',{className:'bb-action',onClick,href,target:href?'_blank':undefined,rel:href?'noopener noreferrer':undefined},text,text.endsWith('↓')?'':' ↗')
  const pages=[
  ['О ByteBridge','ByteBridge помогает покупать и продавать б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
- ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.','После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
+ ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.',globalThis.bbPages?.pilot?'Для проверки в бете оформи тестовый заказ и запусти сверку на том же устройстве. Не переводи деньги и не отправляй товар.':'После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
  ['Как продать','Добавь модель, фото, описание и цену. Запусти диагностику, проверь паспорт и подтверди публикацию.','Результаты измерений продавец не редактирует. Проверка и размещение товара доступны на компьютере с Windows.',s?link('Создать объявление',s):null],
  ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=guide13'),link('Найти по ID',()=>l('lookup'))]
  ]

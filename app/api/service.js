@@ -48,7 +48,12 @@ export async function handleRequest(req, env, user) {
     now = Date.now(),
     uuid = crypto.randomUUID();
   const validOriginal = async key => {
-    if(env.BB_PILOT)return env.BB_PILOT.validSale(key);
+    if(env.BB_PILOT){
+      const lot=await one("SELECT seller,data FROM lots WHERE id=?",key);
+      if(!lot)return false;
+      const d=JSON.parse(lot.data);
+      return d.cat==="laptop"?env.BB_PILOT.validNotebook(lot.seller,key,d):env.BB_PILOT.validSale(key);
+    }
     const lot = await one("SELECT data FROM lots WHERE id=?",key);
     if (!lot) return false;
     const { reportId, cat } = JSON.parse(lot.data);
@@ -156,18 +161,32 @@ export async function handleRequest(req, env, user) {
         me = await one("SELECT * FROM members WHERE id=?", id);
         break;
       }
+      case "beginLaptop":
       case "pinLaptop":
       case "attachLaptop": {
         const lot=await one("SELECT seller,state,data FROM lots WHERE id=?",key);
         const live=lot?.state==="published";
-        if(!env.BB_PAGES||!lot||lot.seller!==id||(!live&&!["draft","ready"].includes(lot.state)))return fail("Нужен собственный черновик ноутбука.");
+        if(!(env.BB_PAGES||env.BB_PILOT)||!lot||lot.seller!==id||(!live&&!["draft","ready"].includes(lot.state)))return fail("Нужен собственный черновик ноутбука.");
         const listing=JSON.parse(lot.data);
         if(listing.cat!=="laptop")return fail("Выберите ноутбук.");
         const quick=a.type==="pinLaptop";
         const previous=listing.laptopReport;
         if(live&&(quick||previous?.schema!=="bb-laptop-basic-1"||!listing.notebookPin?.fingerprint))return fail("Обновить можно только базовый паспорт своего ноутбука.");
-        try{await bindNotebook(listing,a.report,key,now,quick,normalizeLaptop,lot.state==="draft")}
+        if(env.BB_PILOT&&previous&&!env.BB_PILOT.validNotebook(id,key,listing))
+          return fail("Нарушена подпись исходного паспорта.");
+        if(a.type==="beginLaptop"){
+          if(!env.BB_PILOT)return fail("Недоступно");
+          session={secret:env.BB_PILOT.beginNotebook(id,key,now)};
+          break;
+        }
+        const launch=env.BB_PILOT?.notebookSession(id,key,now);
+        if(env.BB_PILOT&&!launch)return fail("Срок запуска истёк. Откройте тестер из этого объявления.");
+        try{await bindNotebook(listing,a.report,key,now,quick,normalizeLaptop,lot.state==="draft",launch)}
         catch(e){return fail(e.message||"Не удалось подтвердить экземпляр.")}
+        if(env.BB_PILOT){
+          env.BB_PILOT.endNotebook(id,key);
+          listing.notebookSeal=env.BB_PILOT.signNotebook(id,key,listing);
+        }
         if(quick){
           const pin=await run("UPDATE lots SET data=? WHERE id=? AND seller=? AND state=? AND data=?",JSON.stringify(listing),key,id,lot.state,lot.data);
           if(!pin.meta.changes)return fail("Черновик изменился.");
@@ -183,12 +202,12 @@ export async function handleRequest(req, env, user) {
         next=key;break;
       }
       case "create": {
-        if(a.cat==="laptop"&&!env.BB_PAGES)return fail("Проверка ноутбуков доступна в локальной версии сайта.");
+        if(a.cat==="laptop"&&!env.BB_PAGES&&!env.BB_PILOT)return fail("Проверка ноутбуков доступна в локальной версии сайта.");
         if(!savePhotos(a,photo)) return fail("Неверные фотографии");
         const fields = listingFields(a);
         if (typeof a.cat !== "string" || !Object.hasOwn(cats, a.cat) || !str(a.name) || !fields)
           return fail("Проверь данные объявления и номер для связи");
-        if ((env.BB_PILOT && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb","laptop"].includes(a.cat)))
+        if ((env.BB_PILOT && a.cat!=="laptop" && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb","laptop"].includes(a.cat)))
           return fail("Пока доступны видеокарты, процессоры, ОЗУ, SSD, HDD и материнские платы.");
         const data = { cat: a.cat, name: str(a.name), ...fields };
         let listingId=uuid;
@@ -197,6 +216,8 @@ export async function handleRequest(req, env, user) {
           catch(e){return fail(e.message)}
         }
         await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", listingId, id, JSON.stringify(data), (data.hardwareCheck||data.laptopReport)?"ready":"draft", now, a.photos ? a.photo : photo(a.photo));
+        if(env.BB_PILOT&&a.cat==="laptop"&&a.beginLaptop===true)
+          session={secret:env.BB_PILOT.beginNotebook(id,listingId,now)};
         next = listingId;
         break;
       }
@@ -331,7 +352,7 @@ export async function handleRequest(req, env, user) {
               key,
               uuid,
             ),
-            ...(passport?[stmt("INSERT INTO order_passports(orderId,saleRef) SELECT id,? FROM orders WHERE id=?",env.BB_PILOT?passport.id:JSON.stringify(passport),uuid)]:[]),
+            ...(passport?[stmt("INSERT INTO order_passports(orderId,saleRef) SELECT id,? FROM orders WHERE id=?",env.BB_PILOT&&listing.cat!=="laptop"?passport.id:JSON.stringify(passport),uuid)]:[]),
           ]);
           if (!r[0].meta.changes) return fail("Товар недоступен");
         }
@@ -340,9 +361,9 @@ export async function handleRequest(req, env, user) {
       }
       case "beginNotebookOrder":
       case "finishNotebookOrder": {
-        if(!env.BB_PAGES)return fail("Недоступно");
+        if(!env.BB_PAGES&&!env.BB_PILOT)return fail("Недоступно");
         const row=await one("SELECT o.lot,p.saleRef,p.buyerReport FROM orders o JOIN order_passports p ON p.orderId=o.id WHERE o.id=? AND o.buyer=? AND o.state='received'",key,id);
-        const sale=row&&JSON.parse(row.saleRef);
+        const sale=row&&row.saleRef?.startsWith("{")&&JSON.parse(row.saleRef);
         if(sale?.kind!=="laptop"||sale.lot!==row.lot)return fail("Нет паспорта в заказе.");
         let result;
         if(a.type==="beginNotebookOrder"){
@@ -368,7 +389,7 @@ export async function handleRequest(req, env, user) {
         let protectedCheck=false;
         if (a.type === "check") {
           const pin=await one("SELECT * FROM order_passports WHERE orderId=?",key);
-          const saleRef=pin&&!env.BB_PILOT&&JSON.parse(pin.saleRef);
+          const saleRef=pin?.saleRef?.startsWith("{")&&JSON.parse(pin.saleRef);
           if(saleRef?.kind==="laptop"){
             const latest=JSON.parse(pin.buyerReport);
             if(saleRef.lot!==order.lot||latest?.comparison!=="MATCH"||a.confirm!==true||latest.id!==a.reportId)
@@ -516,7 +537,17 @@ export async function handleRequest(req, env, user) {
         const signed = byLot.get(r.id);
         const report = signed && signed.id === reportId ? signed : null;
         const hasReport = byLot.has(r.id) || Boolean(reportId);
-        const invalidSignature=(hasReport && !report)||Boolean(env.BB_PILOT&&listing.hardwareCheck&&!env.BB_PILOT.validListing(r.id,listing));
+        const invalidSignature=(hasReport && !report)||Boolean(env.BB_PILOT&&(
+          listing.hardwareCheck&&!env.BB_PILOT.validListing(r.id,listing)||
+          listing.laptopReport&&!env.BB_PILOT.validNotebook(r.seller,r.id,listing)));
+        if(env.BB_PILOT&&listing.cat==="laptop"){
+          delete listing.notebookSeal;
+          if(listing.laptopReport)listing.notebookBound=!invalidSignature;
+          if(r.seller!==id){
+            delete listing.notebookPin;
+            if(listing.laptopReport)delete listing.laptopReport.info.fingerprint;
+          }
+        }
         const check=listing.hardwareCheck;
         const grade=listing.laptopReport?laptopAdvice(listing.laptopReport).grade:!invalidSignature&&check&&check.kind===listing.cat ? assessCondition(check).grade : null;
         return {
@@ -524,13 +555,13 @@ export async function handleRequest(req, env, user) {
           checkedAt: report?.created ?? r.checkedAt,
           grade: report ? gradeFor(report.score).grade : grade,
           profile: sellers.get(r.seller) || null, badge:labels.get(r.seller)||badges[0],
-          demo: !hasReport,
+          demo: !hasReport&&!listing.notebookBound,
         };
       }),
       questions, subscriptions, activity, popularity,
       orders: orders.map(({comparisonData,saleRef,...o}) => {
         let buyerReport=null,invalidSignature=byOrder.has(o.id) && !byOrder.get(o.id);
-        const snapshot=saleRef&&!env.BB_PILOT&&JSON.parse(saleRef);
+        const snapshot=saleRef?.startsWith("{")&&JSON.parse(saleRef);
         if(snapshot?.kind==="laptop"){
           const result=JSON.parse(comparisonData);
           return {...o,notebookName:snapshot.name,notebookCheck:result?.comparison?result:null};

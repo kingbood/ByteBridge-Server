@@ -1,5 +1,10 @@
 beta.example.ru {
-    reverse_proxy 127.0.0.1:39141 {
-        header_up X-Real-IP {remote_host}
-    }
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=2592000"
+		-Server
+	}
+	reverse_proxy 127.0.0.1:39141 {
+		header_up X-Real-IP {remote_host}
+	}
 }

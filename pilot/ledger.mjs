@@ -61,13 +61,19 @@ function onTime(kind,level,sec,now,first,previous,at){
 }
 // Recompute duration evidence from the original sample stream, independently
 // of the reported totals. Cooling is timed inside the tester, not in samples.
-export function measuredLoadTimes(samples,mode){
-  const [min,max]=[[0,0],[40,60],[70,85],[90,95]][mode];
-  let prev=null,observed=0,high=0,streak=0,longest=0,target=0;
+export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
+  // Match Core/GpuLoadEvidence.cs. The old intensive profile stops at 95%.
+  const [min,max]=[[0,0],[40,60],[70,85],[90,values.dxAdaptive===1?100:95]][mode];
+  let prev=null,latest=-1,observed=0,high=0,streak=0,longest=0,target=0;
+  let adaptive=0,run=0,best=0;
   for(const sample of samples){
+    if(!Number.isFinite(sample.sec)||sample.sec<0||sample.sec>duration+3){
+      prev=null;streak=run=0;continue;
+    }
     const time=Math.round(sample.sec*1000),load=sample.load;
-    if(sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
-      prev=null;streak=0;continue;
+    latest=Math.max(latest,time);
+    if(time<latest||sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
+      prev=null;streak=run=0;continue;
     }
     const dt=prev?time-prev.time:0;
     if(dt>0&&dt<=2000){
@@ -75,13 +81,22 @@ export function measuredLoadTimes(samples,mode){
       if(load>=90&&prev.load>=90){
         high+=dt;streak+=dt;longest=Math.max(longest,streak);
       }else streak=0;
+      if(load>=70&&prev.load>=70){
+        adaptive+=dt;run+=dt;best=Math.max(best,run);
+      }else run=0;
       if(load>=min&&load<=max&&prev.load>=min&&prev.load<=max)target+=dt;
-    }else streak=0;
+    }else streak=run=0;
     prev={time,load};
   }
   const seconds=ms=>Math.floor(ms/10)/100;
-  return {dxObservedSec:seconds(observed),dxHighSec:seconds(high),
+  const totals={dxObservedSec:seconds(observed),dxHighSec:seconds(high),
     dxLongestHighSec:seconds(longest),dxTargetSec:seconds(target)};
+  // 1.6.18 has only dxPulseCount. Never certify it using inferred data.
+  if(mode===2&&Object.hasOwn(values,'dx70Sec')){
+    totals.dx70Sec=seconds(adaptive);
+    totals.dx70LongestSec=seconds(best);
+  }
+  return totals;
 }
 // A level is explicit, never inferred from duration. GPU 1200 and CPU 900
 // also appear in older signed reports. Do not silently upgrade those.
@@ -132,7 +147,7 @@ function validate(r,j,now){
       check(r.elapsed>=j.seconds&&r.samples[0]?.sec===0&&r.samples.at(-1)?.sec===j.seconds&&
         p.boardPnpScans===[0,6,41,121][j.level])
       check(r.samples.every((s,i)=>s.phase==='pnp'&&fields.every(f=>s[f]==null)&&
-        (!i||s.sec>r.samples[i-1].sec&&s.sec-r.samples[i-1].sec<=20)))
+        (!i||(s.sec>r.samples[i-1].sec||j.points.has(i))&&s.sec-r.samples[i-1].sec<=20)))
     }
     return
   }
@@ -151,8 +166,8 @@ function validate(r,j,now){
   if(['gpu','cpu','ram'].includes(k)){
     check(r.elapsed>=j.seconds&&prev>=j.seconds-3&&r.passes>0&&r.samples.length>j.seconds/2)
     check(r.samples[0].sec===0&&r.samples[0].phase==='idle'&&p.activeSec>0&&p.activeSec<=r.elapsed+.05)
-    check(p.tempSamples===r.samples.length-1)
-    const active=r.samples.slice(1)
+    const active=r.samples.filter((s,i)=>i&&!j.points.has(i))
+    check(p.tempSamples===active.length)
     const near=(name,n)=>check(Number.isFinite(p[name])&&Math.abs(n-p[name])<=.0051)
     near('idleC',r.samples[0].temp)
     near('meanC',active.reduce((a,s)=>a+s.temp,0)/active.length)
@@ -167,7 +182,7 @@ function validate(r,j,now){
       else check(p.dxLoad==null)
       // validCycle requires the whole duration set if any of it is present.
       if("dxObservedSec" in p){
-        const durations=measuredLoadTimes(r.samples,p.dxMode)
+        const durations=measuredLoadTimes(r.samples,p.dxMode,p,j.seconds)
         check(durations.dxObservedSec>0&&Object.entries(durations).every(([key,value])=>p[key]===value))
       }
     }
@@ -210,9 +225,9 @@ function validate(r,j,now){
     if(j.level){
       const pro=j.level===3
       check(r.samples[0].phase==='smart'&&r.samples[0].sec<=3&&Math.abs(prev-r.elapsed)<=.002)
-      check(r.samples.slice(1).every((s,i)=>s.phase===(pro?'extended':'read')&&s.sec-r.samples[i].sec<=(pro?55:7)))
+      check(r.samples.slice(1).every((s,i)=>s.phase===(j.points.has(i+1)?'smart':pro?'extended':'read')&&s.sec-r.samples[i].sec<=(pro?55:7)))
       check(p.smartSamples>=r.samples.length&&(pro||p.smartSamples===r.samples.length)&&
-        p.smartSamples>=p.readSec/6&&p.smartSamples<=Math.ceil(r.elapsed)+3)
+        p.smartSamples>=p.readSec/6&&p.smartSamples<=Math.ceil(r.elapsed)+3+j.points.size)
       check(p.readOps===r.passes&&p.readSec>0&&p.readSec<=r.elapsed+.002&&r.elapsed-p.readSec<=15.01)
       if(pro)check(p.extendedComplete===1&&p.readCoveragePct===100&&p.readSec<=j.seconds)
       else check(p.readSec>=j.seconds)
@@ -251,6 +266,9 @@ export function ledger(db,key,clock=Date.now){
     lastAt INTEGER,lastSec REAL, received TEXT);
    CREATE TABLE IF NOT EXISTS issued_units(token TEXT NOT NULL,lot TEXT NOT NULL,report TEXT PRIMARY KEY);
    CREATE INDEX IF NOT EXISTS unit_lot ON issued_units(token,lot);
+   CREATE TABLE IF NOT EXISTS recovery_ticks(job TEXT,seq INTEGER,sec REAL,PRIMARY KEY(job,seq));
+   CREATE TABLE IF NOT EXISTS recovery_keys(job TEXT PRIMARY KEY,binding TEXT,paused REAL DEFAULT 0);
+   CREATE TABLE IF NOT EXISTS recovery_breaks(job TEXT,request TEXT,stamp INTEGER,atSec REAL,offset INTEGER,seq INTEGER,discarded TEXT,proof TEXT,PRIMARY KEY(job,request));
    CREATE TABLE IF NOT EXISTS ticks(job TEXT,seq INTEGER,stamp INTEGER,digest TEXT,count INTEGER,PRIMARY KEY(job,seq));
    CREATE TABLE IF NOT EXISTS attestations(id TEXT PRIMARY KEY,job TEXT UNIQUE,lot TEXT,ord TEXT,actor TEXT,stamp INTEGER,
     payload TEXT,signature TEXT,evidence TEXT,requestHash TEXT,sampleHash TEXT UNIQUE);
@@ -352,26 +370,75 @@ export function ledger(db,key,clock=Date.now){
       return {id:j.received,duplicate:true}
     }
     current(j)
+    const recovery=get('SELECT * FROM recovery_keys WHERE job=?',j.id)
+    // Signed resume rotates the chain's nonce. The worker restores only a safe
+    // checkpoint for the same plan and device. An uncommitted tail (e.g. hot
+    // VRAM that must be repeated) is archived, never credited as active time.
+    if(tick&&m.resume===true){
+      check(recovery&&m.binding===recovery.binding&&m.challenge===j.challenge&&validKey(m.request),409)
+      check(Number.isSafeInteger(m.offset)&&m.offset>0&&Number.isFinite(m.atSec)&&m.atSec>0&&m.atSec<longest(j.kind))
+      check(!get('SELECT 1 FROM recovery_breaks WHERE job=? AND request=?',j.id,m.request),409)
+      const prior=db.prepare('SELECT * FROM recovery_breaks WHERE job=? ORDER BY rowid').all(j.id)
+      check(prior.length<5&&(!prior.length||m.offset>=prior.at(-1).offset),409)
+      const rows=db.prepare('SELECT t.*,r.sec FROM ticks t JOIN recovery_ticks r USING(job,seq) WHERE t.job=? ORDER BY t.seq').all(j.id)
+      let count=0,seq=0
+      for(const row of rows){
+        if(count+row.count>m.offset)break
+        count+=row.count;seq++
+      }
+      const last=rows[seq-1],first=rows[0]
+      check(last&&m.offset-count<60&&m.atSec>=last.sec-.001&&m.atSec-last.sec<=checkpointGap(j.kind,3),409)
+      const paused=Math.max(recovery.paused,now-first.stamp-Math.round(m.atSec*1000))
+      check(now-paused>=last.stamp-1000&&now-paused>=first.stamp+m.atSec*1000-1500,409)
+      const nonce=token()
+      run('INSERT INTO recovery_breaks VALUES(?,?,?,?,?,?,?,?)',j.id,m.request,now,m.atSec,m.offset,seq,
+        JSON.stringify(rows.slice(seq)),JSON.stringify({payload,signature}))
+      run('DELETE FROM ticks WHERE job=? AND seq>=?',j.id,seq)
+      run('DELETE FROM recovery_ticks WHERE job=? AND seq>=?',j.id,seq)
+      run('UPDATE recovery_keys SET paused=? WHERE job=?',paused,j.id)
+      run('UPDATE jobs SET nonce=?,seq=?,lastAt=?,lastSec=? WHERE id=?',nonce,seq,last.stamp,last.sec,j.id)
+      return {nonce,count,seq,lastSec:last.sec}
+    }
+    const activeNow=now-(recovery?.paused||0)
     if(tick){
       check(m.seq===j.seq&&m.nonce===j.nonce&&m.samples?.length>0&&m.samples.length<64,409)
       checkSamples(m.samples,longest(j.kind),20)
       const sec=m.samples.at(-1).sec
-      check(sec*1000<=now-j.claimed+1200)
+      check(sec*1000<=activeNow-j.claimed+1200)
       if(j.seq===0)check(m.samples.length===1&&sec<4)
       else {
         const first=get('SELECT stamp FROM ticks WHERE job=? AND seq=0',j.id).stamp
-        check(m.samples[0].sec>=j.lastSec&&onTime(j.kind,3,sec,now,first,j.lastSec,j.lastAt))
+        check(m.samples[0].sec>=j.lastSec&&onTime(j.kind,3,sec,activeNow,first,j.lastSec,j.lastAt))
       }
       const nonce=token()
-      run('INSERT INTO ticks VALUES(?,?,?,?,?)',j.id,j.seq,now,hash(JSON.stringify(m.samples)),m.samples.length)
-      run('UPDATE jobs SET nonce=?,seq=seq+1,lastAt=?,lastSec=? WHERE id=?',nonce,now,sec,j.id)
+      if(!j.seq&&m.binding!=null){
+        check(validKey(m.binding))
+        run('INSERT INTO recovery_keys(job,binding) VALUES(?,?)',j.id,m.binding)
+        run('UPDATE jobs SET expires=expires+86400000 WHERE id=?',j.id)
+      }
+      if(recovery||m.binding!=null){
+        check(!recovery||m.binding===recovery.binding,409)
+        run('INSERT INTO recovery_ticks VALUES(?,?,?)',j.id,j.seq,sec)
+      }
+      run('INSERT INTO ticks VALUES(?,?,?,?,?)',j.id,j.seq,activeNow,hash(JSON.stringify(m.samples)),m.samples.length)
+      run('UPDATE jobs SET nonce=?,seq=seq+1,lastAt=?,lastSec=? WHERE id=?',nonce,activeNow,sec,j.id)
       return {nonce}
     }
     check(m.challenge===j.challenge,409)
     const r=m.report
     const before=j.ord?read(j.sale):null
     j=reportPlan(r,j,before?.a.summary)
-    validate(r,j,now)
+    const breaks=db.prepare('SELECT * FROM recovery_breaks WHERE job=? ORDER BY rowid').all(j.id)
+    const points=new Map(breaks.map(b=>[b.offset,b.atSec]))
+    if(r?.state==='completed'){
+      check((r.results?.resumeCount??0)===points.size,409)
+      for(const [index,at] of points){
+        const row=r.samples?.[index]
+        check(row&&row.phase===(disk(j.kind)?'smart':j.kind==='mb'?'pnp':'idle')&&
+          Math.abs(row.sec-at)<=(disk(j.kind)?3.1:.002),409)
+      }
+    }
+    validate(r,{...j,points},now)
     const ticks=db.prepare('SELECT seq,stamp,digest,count FROM ticks WHERE job=? ORDER BY seq').all(j.id)
     let offset=0,lastSec=0,lastAt=0
     for(const t of ticks){
@@ -385,7 +452,7 @@ export function ledger(db,key,clock=Date.now){
       offset+=t.count
     }
     const live=j.kind==='mb'&&!j.level||(m.last===j.nonce&&m.seq===j.seq&&ticks.length>0&&r.elapsed>=j.lastSec-.5&&
-      r.elapsed-j.lastSec<checkpointGap(j.kind,j.level)&&now-ticks[0].stamp>=r.elapsed*1000-10000&&now-j.lastAt<=120000)
+      r.elapsed-j.lastSec<checkpointGap(j.kind,j.level)&&activeNow-ticks[0].stamp>=r.elapsed*1000-10000&&activeNow-j.lastAt<=120000)
     const id=randomUUID(),s=summary(r,j,id,now,live)
     s.condition=assessCondition(s)
     cal.attach(j.id,s,r.plan.write)
@@ -395,7 +462,7 @@ export function ledger(db,key,clock=Date.now){
     const dedupe=s.state==='completed'&&r.samples.length>=8?samplesHash:null
     if(dedupe)check(!get('SELECT id FROM attestations WHERE sampleHash=?',dedupe),409,'Повтор набора измерений')
     const verdict=j.ord?compare({...before.a.summary,unit:before.unit},{...s,unit:r.unitHash}):null
-    const evidence=JSON.stringify({report:r,ticks,challenge:j.challenge,clientKey:j.pub,proof:signature,body:payload})
+    const evidence=JSON.stringify({report:r,ticks,...(breaks.length?{breaks}:{}),challenge:j.challenge,clientKey:j.pub,proof:signature,body:payload})
     const device=hasUnit({unit:r.unitHash})?hash(JSON.stringify([j.lot,j.kind,r.unitHash])):null
     const receipt={schema:1,id,job:j.id,actorHash:hash(j.actor),lot:j.lot,order:j.ord,original:j.sale,stamp:now,
       device,configuration:hash(JSON.stringify(identity(s))),health:hash(JSON.stringify([samplesHash,r.results,r.errors])),

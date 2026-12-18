@@ -223,6 +223,7 @@ function Fps({ gpu }) {
 }
 export default function Shop({ initialId = "" }) {
   const [db, D] = state({
+      pilot: Boolean(globalThis.bbPages?.pilot),
       me: {},
       lots: [],
       orders: [],
@@ -258,7 +259,7 @@ export default function Shop({ initialId = "" }) {
     [compat, K] = state(false),
     [buildSaved, Save] = state(false);
   const posting = React.useSyncExternalStore(observeLayout, canPost, () => false);
-  const { city, setCity, cart, setCart } = useMarketPreferences();
+  const { city, setCity, cart, setCart } = useMarketPreferences(db.pilot?db.me.id||"loading":null);
   const timer = useRef(),
     loaded = useRef(false),
     lock = useRef(false);
@@ -307,7 +308,7 @@ export default function Shop({ initialId = "" }) {
       if (!r.ok) throw Error(d.error);
       D(d);
       if (!loaded.current || a?.type === "prefs") {
-        P({ ...defaults, ...d.prefs,...(!loaded.current&&globalThis.bbPages?{build:loadDraft()??d.prefs?.build??{}}:{}) });
+        P({ ...defaults, ...d.prefs,...(!loaded.current&&globalThis.bbPages?{build:loadDraft(d.pilot?d.me.id:null)??d.prefs?.build??{}}:{}) });
         loaded.current = true;
       }
       return d;
@@ -438,7 +439,7 @@ export default function Shop({ initialId = "" }) {
   };
   const setBuild = (b) => {
     P({ ...prefs, build: b });
-    if(globalThis.bbPages)try{storeDraft(b)}catch{toast("Не удалось сохранить черновик в браузере")}
+    if(globalThis.bbPages)try{storeDraft(b,db.pilot?db.me.id:null)}catch{toast("Не удалось сохранить черновик в браузере")}
     Save(false);
   };
   const update = async (type, id, extra = {}) => {
@@ -467,7 +468,7 @@ export default function Shop({ initialId = "" }) {
       ].includes(type)
     ) {
       M("");
-      toast("Изменения сохранены");
+      toast(db.pilot&&type==="support"?"Обращение принято. Ответ появится в центре поддержки.":"Изменения сохранены");
     }
     return d;
   };
@@ -586,7 +587,7 @@ export default function Shop({ initialId = "" }) {
         {city ? (
           <button className="link" onClick={() => setCity("")}>Смотреть во всех городах</button>
         ) : (
-          <button className="link" onClick={() => catalog()}>Смотреть весь каталог</button>
+          db.pilot&&!live.length&&sell?<button className="link" onClick={sell}>Создать объявление</button>:<button className="link" onClick={() => catalog()}>Смотреть весь каталог</button>
         )}
       </Empty>
     );
@@ -794,7 +795,7 @@ export default function Shop({ initialId = "" }) {
         <span>{summary.count} / 8 · {money(summary.total)}</span><button aria-label="Скрыть возврат" onClick={()=>rememberSlot("")}><X size={15}/></button></div>}
         {screen === "home" ? (
           <>
-            <Promotions catalog={catalog} sell={sell} />
+            {!db.pilot&&<Promotions catalog={catalog} sell={sell} />}
             {categoryList(true)}
             <div className="row title feedtitle">
               <h1>Свежие объявления</h1>
@@ -1072,10 +1073,11 @@ export default function Shop({ initialId = "" }) {
                       const action=e.nativeEvent.submitter?.value;
                       const saved=await update(draft.id ? "edit" : "create", draft.id || "", {
                         ...draft,
+                        beginLaptop:action==="test-laptop",
                         photo: draft.photos ? undefined : draft.photo,
                         price: Number(draft.price),
                       });
-                      if(saved&&action==="test-laptop")launchNotebook(saved.next);
+                      if(saved&&action==="test-laptop")launchNotebook(saved.next,true,saved.session?.secret);
                       if(saved&&["test-hardware","download-client"].includes(action)){
                         const listing=saved.lots.find(p=>p.id===saved.next);
                         if(listing)launchTester(listing,toast,action==="download-client"?"download":"auto");
@@ -1156,7 +1158,7 @@ export default function Shop({ initialId = "" }) {
                       <button value="test-laptop" className="primary" disabled={busy}>Проверить ноутбук</button>
                       <small>Сохраним черновик и откроем Hardware Tester. Запустите его на продаваемом ноутбуке с Windows 10 или 11 x64 и подключите зарядку. Отметьте, что проверили вручную. Тестер по очереди проверит плату, диски, процессор, память и графику.</small>
                       <small>Разрешите доступ к локальной сети и отправку отчёта. Оставьте вкладку открытой. Когда появится паспорт, проверьте его и нажмите «Опубликовать объявление».</small>
-                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.20">Скачать установщик</a>
+                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.21">Скачать установщик</a>
                       <small>После установки нажмите «Проверить ноутбук» в этой форме. Скачивание само по себе не сохраняет черновик.</small>
                       <button value="save" className="link" disabled={busy}>Сохранить черновик</button>
                     </>:draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>
@@ -1200,7 +1202,7 @@ export default function Shop({ initialId = "" }) {
                   const item = db.lots.find(p => p.id === o.lot);
                   return <div key={o.id} className="row flex entry"><button className="link" onClick={()=>open("lot",item.id)}>{item.name}</button><span>{money(item.price)} · {statuses[o.state]}</span>{o.buyerReport&&<Comparison before={item.hardwareCheck} report={o.buyerReport}/>}</div>;
                 })}
-                <small>Комиссия 0%. Выплаты пока не подключены.</small>
+                <small>{db.pilot?"Заказы тестовые. Не отправляйте устройства и не принимайте оплату.":"Комиссия 0%. Выплаты пока не подключены."}</small>
               </section></>}
             {screen==="subscriptions"&&<Following {...{db,live,go,cards,update,busy}}/>}
             {screen.startsWith("vendor/")&&<SellerPage key={screen} {...{screen,db,all,live,cards,busy,go,update}}/>}
@@ -1347,7 +1349,7 @@ export default function Shop({ initialId = "" }) {
                 for(const k of summary.changes)snapshot[k]={...build[k],price:summary.rows[k][1]};
                 const entry = { id: crypto.randomUUID(), name, build:snapshot };
                 if (await save({ build:snapshot, savedBuilds: [entry, ...savedBuilds] }, "Сборка сохранена в профиле")) {
-                  if(globalThis.bbPages)try{storeDraft(snapshot)}catch{}
+                  if(globalThis.bbPages)try{storeDraft(snapshot,db.pilot?db.me.id:null)}catch{}
                   Save(true);
                   M("");
                 }
@@ -1443,8 +1445,7 @@ export default function Shop({ initialId = "" }) {
                 </p>
                 <p>
                   Это пробный заказ без списания денег и отправки товара.
-                  Подтверди получение в заказах, чтобы проверить сценарий
-                  повторной диагностики.
+                  {db.pilot?" Объявление станет недоступно другим покупателям. Для сверки понадобится доступ к этому устройству.":" Подтверди получение в заказах, чтобы проверить сценарий повторной диагностики."}
                 </p>
                 <button
                   className="primary"
@@ -1568,13 +1569,13 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       </div>
     </div>
     <section className="bb-order-check" aria-label="Сверка и действия по заказу">
-      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>Когда получите товар, подтвердите получение. Это откроет сверку с паспортом. Для завершения сделки потребуется отдельное подтверждение соответствия.</p></>}
+      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>{db.pilot?"Для сверки нужен тот же экземпляр, который проверял продавец. Если устройство уже у вас, откройте сверку на компьютере с Windows. Оплата и пересылка в бете отключены.":"Когда получите товар, подтвердите получение. Это откроет сверку с паспортом. Для завершения сделки потребуется отдельное подтверждение соответствия."}</p></>}
       {o.state === "ordered" && (
         <button
           className="primary"
           onClick={() => update("receive", o.id)}
         >
-          Подтвердить получение
+          {db.pilot?"Устройство у меня, перейти к сверке":"Подтвердить получение"}
         </button>
       )}
       {p.cat==="laptop"&&<NotebookOrder order={o} update={update} busy={busy}/> }

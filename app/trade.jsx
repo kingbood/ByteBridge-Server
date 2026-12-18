@@ -21,8 +21,8 @@ export function DiagnosticFilters({ value, change }) {
 export function ListingContact({ draft, change }) {
   return <>
     <label>Внешнее состояние<select value={draft.condition || conditions[0]} onChange={e => change({...draft, condition: e.target.value})}>{conditions.map(item => <option key={item}>{item}</option>)}</select></label>
-    <label>Номер для звонков · по желанию<input type="tel" value={draft.phone || ""} maxLength={30} onChange={e => change({...draft, phone: e.target.value})} placeholder="+7…" />
-      <small>Указанный здесь номер будет виден посетителям объявления.</small></label>
+    {globalThis.bbPages?.pilot?<small>Для связи используйте сообщения на сайте. Не указывайте телефон и адрес. На фотографиях закройте серийные номера, коды и личные данные.</small>:<label>Номер для звонков · по желанию<input type="tel" value={draft.phone || ""} maxLength={30} onChange={e => change({...draft, phone: e.target.value})} placeholder="+7…" />
+      <small>Указанный здесь номер будет виден посетителям объявления.</small></label>}
   </>;
 }
 export function MessageForm({ label, submit, busy }) {

@@ -52,8 +52,10 @@ export function checkIdentity(name,info,previous){
   throw Error("Экземпляр не совпал с привязанным ноутбуком. Исходный паспорт сохранён.");
  return true;
 }
-export async function bindNotebook(listing,packet,id,now,quick,normalize,allowReview=false){
- const r=await readPacket(packet,id);
+export async function bindNotebook(listing,packet,id,now,quick,normalize,allowReview=false,session){
+ const r=await readPacket(packet,id,session?.secret);
+ if(session&&(!Number.isSafeInteger(r.finished)||r.finished<session.issued-60000||(!quick&&r.started<session.issued-60000)))
+  throw Error("Отчёт был создан до запуска проверки. Повторите проверку из объявления.");
  const previous=listing.notebookPin||listing.laptopReport?.info;
  if(quick&&(r.schema!=="bb-nb-match-1"||!Number.isSafeInteger(r.finished)||Math.abs(now-r.finished)>300000))throw Error("Повторите сверку из этого черновика.");
  const report=quick?null:normalize(r,id,now);

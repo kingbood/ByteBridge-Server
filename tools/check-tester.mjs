@@ -14,6 +14,64 @@ import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { handleRequest } from "../app/api/service.js";
 import { rememberLaunch, exportKey } from "../app/notebook-identity.js";
+async function checkPilotNotebook(report){
+ const {open}=await import("../pilot/store.mjs");
+ const {mkdtempSync,rmSync}=await import("node:fs");
+ const {join}=await import("node:path"),{tmpdir}=await import("node:os");
+ const dir=mkdtempSync(join(tmpdir(),"bb-nb-pilot-"));
+ const {db,authority,DB}=open(dir);
+ const req=async(actor,type,id,data={},status=200)=>{
+   const response=await handleRequest(new Request("https://localhost/api",type?{method:"POST",
+     headers:{"content-type":"application/json"},body:JSON.stringify({id,type,...data})}:{}),
+     {BB_PILOT:authority,DB},{userId:actor});
+   const result=await response.json();
+   assert.equal(response.status,status,type+" "+(result.error||""));
+   return result;
+ };
+ try{
+   const created=await req("seller","create",null,{cat:"laptop",name:"Lenovo",beginLaptop:true,city:"Москва",price:23456});
+   const lot=created.next,ticket=lot.replaceAll("-","");
+   const info={...report.info,fingerprint:"0123456789abcdef".repeat(4)};
+   const full={...report,ticket,info};
+   async function packet(raw,secret){
+     const payload=Buffer.from(JSON.stringify(raw)),key=Buffer.from(await exportKey(lot,secret),"hex");
+     return {schema:"bb-nb-export-1",payload:payload.toString("base64"),mac:createHmac("sha256",key).update(payload).digest("hex")};
+   }
+   const basic={...full,started:report.started-10000,finished:report.started-2000,schema:"bb-laptop-basic-1",stages:[],complete:false};
+   // The fixture uses simulated hours. Move only the disposable server session's issuance time.
+   db.prepare("UPDATE notebook_tokens SET issued=?").run(basic.started-100);
+   const basicUpload={report:await packet(basic,created.session.secret)};
+   await req("other","attachLaptop",lot,basicUpload,400);
+   const draft=(await req("seller","attachLaptop",lot,basicUpload)).lots[0];
+   assert.equal(draft.grade,null);
+   await req("seller","confirmModel",lot,{token:draft.modelReview.token});
+   await req("seller","publish",lot);
+   await req("seller","attachLaptop",lot,basicUpload,400);
+   const next=(await req("seller","beginLaptop",lot)).session.secret;
+   await req("seller","attachLaptop",lot,{report:await packet(full,next)},400);
+   db.prepare("UPDATE notebook_tokens SET issued=?").run(full.started-100);
+   const wrong={...info,fingerprint:"fedcba9876543210".repeat(4)};
+   await req("seller","attachLaptop",lot,{report:await packet({...full,info:wrong},next)},400);
+   await req("seller","attachLaptop",lot,{report:await packet(full,next)});
+   const sale=(await req("buyer")).lots[0];
+   assert(sale.notebookBound&&sale.laptopReport.complete&&!sale.invalidSignature);
+   assert(!JSON.stringify(sale).includes(info.fingerprint));
+   const original=JSON.parse(db.prepare("SELECT data FROM lots WHERE id=?").get(lot).data);
+   assert(!authority.validNotebook("seller",lot,{...original,name:"Other"}));
+   const order=(await req("buyer","buy",lot)).next;
+   await req("buyer","receive",order);
+   for(const candidate of [wrong,info]){
+     const secret=(await req("buyer","beginNotebookOrder",order)).session.secret;
+     const proof=await packet({schema:"bb-nb-match-1",ticket,info:candidate,finished:Date.now()},secret);
+     const answer=await req("buyer","finishNotebookOrder",order,{secret,report:proof});
+     const result=answer.orders[0].notebookCheck;
+     assert.equal(result.comparison,candidate===info?"MATCH":"UNCONFIRMED");
+     await req("buyer","finishNotebookOrder",order,{secret,report:proof},400);
+     await req("buyer","check",order,{confirm:true,reportId:result.id},candidate===info?200:400);
+   }
+   assert.equal((await req("buyer")).orders[0].state,"done");
+ }finally{db.close();rmSync(dir,{recursive:true,force:true})}
+}
 async function checkBasic(report,notebookData,notebookGuide,normalize){
 const db = new DatabaseSync(":memory:");
 db.exec(readFileSync("drizzle/0000_wandering_black_panther.sql", "utf8"));
@@ -128,7 +186,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.20");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.21");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -491,6 +549,7 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     const valid=normalizeLaptop(report,id);
     const {notebookGuide,notebookData}=await import("../app/notebook-passport.js");
     await checkBasic(report,notebookData,notebookGuide,normalizeLaptop);
+    await checkPilotNotebook(report);
     const {gpuTarget}=await import("../app/tester-profile.js");
     assert.match(gpuTarget({dxMode:3,dxAdaptive:1}),/90–100/);
     assert.match(gpuTarget({dxMode:2,dxPulseCount:2}),/до 100/);
