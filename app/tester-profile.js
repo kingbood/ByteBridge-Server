@@ -91,6 +91,7 @@ function extendedCycle(r){
 const loadCounters=["dxObservedSec","dxHighSec","dxLongestHighSec","dxTargetSec"];
 function bbValidLoadTimes(r){
   const v=r.values, has=k=>Object.hasOwn(v,k);
+  if(has("dxPulseCount")&&(r.kind!=="gpu"||v.dxMode!==2||!Number.isSafeInteger(v.dxPulseCount)||v.dxPulseCount<0||v.dxPulseCount>Math.ceil(r.seconds/60)))return false;
   if(!loadCounters.some(has)&&!has("dxCoolingSec"))return true;
   if(r.kind!=="gpu"||!(r.level?bbValidDuration(r):[1200,1800].includes(r.seconds))||![1,2,3].includes(v.dxMode))return false;
   const time=n=>Number.isFinite(n)&&n>=0&&n<=v.renderSec+.01&&Math.abs(n*100-Math.round(n*100))<1e-6;
@@ -115,7 +116,8 @@ export function bbLoadSummary(r){
   const details=measured?"Датчик передавал данные "+clock(v.dxObservedSec)+". Загрузка от 90 % держалась "+high+
     " по плану DirectX. Самый длинный отрезок без перерыва — "+clock(v.dxLongestHighSec)+
     ". В целевом диапазоне режима — "+clock(v.dxTargetSec)+".":"По средней загрузке нельзя определить, сколько времени карта работала при 90 % или выше.";
-  return {status,high,details:details+(v.dxCoolingSec>0?" Для охлаждения тестер снижал нагрузку на протяжении "+clock(v.dxCoolingSec)+".":"")};
+  const pulses=Number.isInteger(v.dxPulseCount)?(v.dxPulseCount?" Коротких попыток поднять нагрузку до 100% — "+v.dxPulseCount+". Достижение 100% не гарантировано.":" Условия для короткой пробы до 100% не выполнены.")+" Отсутствуют отдельные показания температуры.":"";
+  return {status,high,details:details+pulses+(v.dxCoolingSec>0?" Для охлаждения тестер снижал нагрузку на протяжении "+clock(v.dxCoolingSec)+".":"")};
 }
 export function bbLoadRows(r){
   const load=bbLoadSummary(r);
@@ -189,5 +191,5 @@ export function validCycle(r){
   return p.ramErrors===0&&r.passes>=8&&p.bufferMiB>=64&&p.bufferMiB<=4096;
 }
 
-export function gpuTarget(v){return v.dxMode===3&&v.dxAdaptive===1?"Авто · цель 90–100%":gpuLoadTargets[v.dxMode]}
+export function gpuTarget(v){return v.dxMode===2&&Number.isInteger(v.dxPulseCount)?"Авто · 70–85%, короткие пробы до 100%":v.dxMode===3&&v.dxAdaptive===1?"Авто · цель 90–100%":gpuLoadTargets[v.dxMode]}
 export const gpuLoadTargets=["","Слабый · цель 40–60%","Стандартный · цель 70–85%","Интенсивный · цель 90–95%"];
