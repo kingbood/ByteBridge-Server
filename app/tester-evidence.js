@@ -1,5 +1,5 @@
 import {hasUnit} from "./identity.js";
-import {validCycle,boardFields,currentTester,bbLoadSummary,gpuLoadTargets} from "./tester-profile.js";
+import {validCycle,boardFields,currentTester,bbLoadSummary,gpuTarget} from "./tester-profile.js";
 import {duration,hresult} from "./tester-metrics.js";
 
 const fmt=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2})+unit:"Нет данных";
@@ -20,7 +20,7 @@ export function stageReadings(r){
     add("Проба OpenCL",null,[errors(v.gpuPreflightErrors)],v.gpuPreflightErrors>0);
     add("VRAM до прогрева",v.vramSec,[stat("Проходов ",v.vramInitialRounds),stat("Буфер ",v.vramBufferMiB," МиБ")]);
     add("Вычисления GPU",v.stressSec,[stat("Ошибок FP32 ",v.computeErrors),stat("Ошибок целых чисел ",v.integerErrors)],v.computeErrors>0||v.integerErrors>0);
-    if(modern)add("3D · DirectX 11",v.renderSec,[gpuLoadTargets[v.dxMode],bbLoadSummary(r)?.details,v.dxCoolingSamples>0?"Срабатывало снижение нагрузки":null,v.dxLoad<[0,40,70,90][v.dxMode]?"Средняя загрузка ниже цели":null,stat("Средняя загрузка ",v.dxLoad," %"),v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null,stat("Пар кадров ",v.dxFrames),errors(v.dxErrors),v.dxHresult?hresult(v.dxHresult):null,f["Direct3D · первое расхождение"]],v.dxErrors>0||v.dxHresult);
+    if(modern)add("3D · DirectX 11",v.renderSec,[gpuTarget(v),bbLoadSummary(r)?.details,v.dxCoolingSamples>0?"Срабатывало снижение нагрузки":null,v.dxLoad<[0,40,70,90][v.dxMode]?"Средняя загрузка ниже цели":null,stat("Средняя загрузка ",v.dxLoad," %"),v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null,stat("Пар кадров ",v.dxFrames),errors(v.dxErrors),v.dxHresult?hresult(v.dxHresult):null,f["Direct3D · первое расхождение"]],v.dxErrors>0||v.dxHresult);
     add("VRAM после прогрева",v.warmVramSec,[stat("Проходов ",v.vramWarmRounds)]);
     add("Скорость OpenCL",v.benchSec,[stat("",v.checkedGflops," GFLOP/s")]);
     add("Итог по VRAM",null,[stat("Всего проходов ",v.vramRounds),errors(v.vramErrors),stat("Сверено слов на CPU ",v.vramHostWords),

@@ -127,7 +127,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.16");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.17");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -472,9 +472,13 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     const valid=normalizeLaptop(report,id);
     const {notebookGuide,notebookData}=await import("../app/notebook-passport.js");
     await checkBasic(report,notebookData,notebookGuide,normalizeLaptop);
+    const {gpuTarget}=await import("../app/tester-profile.js");
+    assert.match(gpuTarget({dxMode:3,dxAdaptive:1}),/90–100/);
+    assert.match(gpuTarget({dxMode:3}),/90–95/);
     const cooling={peakCpu:64,peakGpu:56,cpuStop:70,gpuStop:63};
     const paired=normalizeLaptop({...report,cooling},id);
     assert.deepEqual(paired.cooling,cooling);
+    assert(notebookData({laptopReport:paired}).panels.gpu.some(row=>row[0]==="Длительная нагрузка"));
     assert.equal(notebookData({laptopReport:paired}).panels.cooling[2][1],"70 / 63 °C");
     for(const bad of [{cpuStop:71},{peakCpu:70},{peakGpu:63},{gpuStop:66},{cpuStop:null},{cpuStop:null,gpuStop:null}])
       assert.throws(()=>normalizeLaptop({...report,cooling:{...cooling,...bad}},id));

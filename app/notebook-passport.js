@@ -1,7 +1,7 @@
 import {devices,inspection,laptopAdvice} from "./laptop.js";
 import {gradeFor} from "./condition.js";
 import {measurementRows,duration} from "./tester-metrics.js";
-import {bbLevelDurations,gpuLoadTargets} from "./tester-profile.js";
+import {bbLevelDurations,gpuTarget,bbLoadSummary} from "./tester-profile.js";
 
 // Illustrative data only, kept separate from the import and verification paths.
 const samples=[
@@ -71,12 +71,17 @@ export function notebookData(p){
   add(label,n&&k==="mb"?"Опрос Windows":description,k);
   if(["cpu","gpu","ssd","hdd"].includes(k))add("Пик "+k.toUpperCase(),temp==null?null:temp+" °C",k);
   panels.condition.push([label,mark]);
-  if(r&&k==="gpu")add("Режим GPU",gpuLoadTargets[s.values.dxMode].split(" · ")[0],k);
+  const load=r&&k==="gpu"?bbLoadSummary(s):null;
+  if(r&&k==="gpu"){
+   add("Режим GPU",gpuTarget(s.values).split(" · ")[0],k);
+   if(load)add("Длительная нагрузка GPU",load.status,k);
+  }
   if(s.missingCount)panels.missing.push([label,s.missingCount+" пропусков в отчёте"]);
   panels[k]=[["Устройство",s.model],["План",duration(s.seconds)],["Оценка",mark],
    ...(n?[...(temp==null?[]:[["Пик температуры",temp+" °C"]]),...s.extra]:
    [["Длительность",duration(s.elapsed)],["Статус",s.severity==="ok"?"Завершено":"Предупреждение"],["Ошибки",s.errors],
-    ...(k==="gpu"?[["Режим DirectX 11",gpuLoadTargets[s.values.dxMode]]]:[]),
+    ...(k==="gpu"?[["Режим DirectX 11",gpuTarget(s.values)]]:[]),
+    ...(load?[["GPU ≥ 90 % · мин:с",load.high],["Длительная нагрузка",load.status],["Как измеряли",load.details]]:[]),
    ...(result.reason||result.advice?[["Оценка BB-2",result.reason||result.advice]]:[]),...measurementRows(s,key=>key!=="dxMode"&&key!=="Длительность"&&key!=="Ошибки сверки")])];
  }
  const pct=fn=>battery.map(v=>fn(v)+"%").join(" · ");
