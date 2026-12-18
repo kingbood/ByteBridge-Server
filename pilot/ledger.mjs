@@ -389,7 +389,7 @@ export function ledger(db,key,clock=Date.now){
     const id=randomUUID(),s=summary(r,j,id,now,live)
     s.condition=assessCondition(s)
     cal.attach(j.id,s,r.plan.write)
-    if(s.state==='completed')check(s.condition.score!==null,400,'Некорректные данные для оценки состояния')
+    if(s.state==='completed')check(s.condition.score!==null||s.condition.limited===true,400,'Некорректные данные для оценки состояния')
     // Stable ordering makes deduplication independent of JSON key order and null omission.
     const samplesHash=hash(JSON.stringify(r.samples.map(s=>[s.sec,s.phase,...fields.map(k=>s[k]??null)])))
     const dedupe=s.state==='completed'&&r.samples.length>=8?samplesHash:null

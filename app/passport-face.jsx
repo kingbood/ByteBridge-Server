@@ -70,9 +70,10 @@ function Readings({fields,r,detail,example,ok}){
   );
   return <>
     <Scores {...rating} label={<>Балл<br/>теста</>} control={control("condition")}/>
+    <RatingSummary rating={rating} control={control("condition")}/>
     {panel("condition","condition","Расчёт оценки состояния")}
     <div className="pp-fields">
-      {ok&&rating.score!=null&&!!r.level&&<button type="button" className="pp-field bb-level" {...control("all")}>
+      {ok&&!!r.level&&<button type="button" className="pp-field bb-level" {...control("all")}>
         <span>Уровень проверки</span><b>{bbLevelName(r.level)} · {bbPlanTime(r)}</b><ChevronDown aria-hidden="true" size={14}/>
       </button>}
       {fields.map(([name,value,topic],i)=><React.Fragment key={name}>
@@ -115,11 +116,22 @@ function Scores({grade,score,stars,label,control}){
   </div>;
 }
 
+function RatingSummary({rating,control}){
+  const {version,coverage,confidence,borderline,grade}=rating;
+  return <button type="button" className="bb-rating-summary" {...control}
+    style={{display:"block",width:"100%",background:"none",border:0,padding:"7px 0 2px",color:"inherit",textAlign:"left",fontSize:12,lineHeight:1.4,cursor:"pointer"}}>
+    <b>{version}</b>{coverage!=null&&<> · Охват критериев {coverage}% · Уверенность {confidence}</>}
+    <br/><span style={{textDecoration:"underline",textUnderlineOffset:2}}>{!grade?"Почему нет класса":borderline?"На границе классов · посмотреть расчёт":"Как рассчитан класс"}</span>
+  </button>;
+}
+
 function Calculation({rating,example}){
   const {score,grade,stars,steps,reason,version}=rating;
   return <>
     <b>{grade?"Расчёт оценки":"Без оценки"} · <span className="pp-code">{version}</span></b>
-    {reason?<p>{reason}</p>:<>
+    {version==="BB-2"&&<p>Охват показывает долю выполненных критериев проверки. Уверенность учитывает условия теста. Это не вероятность поломки.</p>}
+    {rating.advice&&<p>{rating.advice}</p>}
+    {reason?<><p>{reason}</p>{steps.length>0&&<div className="pp-table pp-steps">{steps.map(([label,value])=><div key={label}><span>{label}</span><b>{value}</b></div>)}</div>}</>:<>
       <div className="pp-table pp-steps">
         <div><span>{example?"Учебный пример":"Полный цикл без ошибок"}</span><b>100</b></div>
         {steps.map(([label,value])=><div key={label}><span>{label}</span><b>{value}</b></div>)}
@@ -128,7 +140,7 @@ function Calculation({rating,example}){
       {steps.some(([,v])=>v.startsWith("до "))&&<p>После вычетов применяется самый низкий из указанных пределов.</p>}
       <p>Оценка относится к условиям этой проверки. По ней нельзя предсказать срок службы.</p>
     </>}
-    <a className="bb-preview" href="./method.html?v=0.8.0" target="_blank" rel="noopener noreferrer">Шкала и правила расчёта</a>
+    <a className="bb-preview" href="./method.html?v=bb2" target="_blank" rel="noopener noreferrer">{version==="BB-1"?"Справка о новой методике BB-2":"Шкала и правила расчёта"}</a>
   </>;
 }
 

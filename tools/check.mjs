@@ -206,7 +206,7 @@ import { passportId, metrics, checkedTime } from "../app/passport.js";
 import { seeds, cats } from "../app/parts.js";
 assert.equal(new Set(seeds.map(passportId)).size, seeds.length);
 assert.equal(passportId(seeds[0]), "GPU-2026-019283");
-assert.equal(metrics(seeds[0]).score, 94);
+assert.equal(metrics(seeds[0]).score, 98);
 assert.equal(metrics(seeds[0]).hours, 2147);
 assert.equal(metrics(seeds[0]).degradation, 1.8);
 const unchecked = metrics({ ...seeds[0], seller: "member" });
@@ -352,3 +352,8 @@ for (const outcome of ["MATCH","MISMATCH"]) {
   assert.equal((await publicGet(sale.id)).status,outcome==="MATCH" ? 409 : 404);
 }
 console.log("Passed GPU protocol, signatures, access, expiry, replay, grades and post-sale identity");
+for(const item of seeds.filter(p=>!["gpu","cpu","mb","ram","ssd","hdd"].includes(p.cat))){
+  assert.equal(item.grade,null);
+  assert.equal(metrics(item).score,null);
+  assert.equal(metrics(item).stars,0);
+}

@@ -273,7 +273,7 @@ export const seeds = Object.entries(inventory).flatMap(([cat, list]) =>
     img,
     seller: "demo",
     state: "published",
-    grade: index % 3 === 2 ? "B" : "A",
+    grade: ["gpu","cpu","mb","ram","ssd","hdd"].includes(cat) ? (index % 3 === 2 ? "B" : "A") : null,
     city: ["Москва", "Санкт-Петербург", "Краснодар", "Казань"][index % 4],
     demo: true,
   })),

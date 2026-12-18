@@ -110,6 +110,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     // This transport never carries a server certificate.
     r.signed=false;
     delete r.condition;
+    delete r.calibration;
     delete r.grade;
     delete r.score;
     delete r.stars;
@@ -154,6 +155,10 @@ export function testerPages({one,run,persist,refresh,locked}){
   }
   return {archive:bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}),openResult:hash=>bbOpenResult(hash,accept),resume:()=>receiveTesterResult(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
 }
+function admissibleCycle(r){
+  const result=assessCondition({...r,signed:false,condition:null});
+  return result.score!==null||result.limited===true;
+}
 function validate(r,job){
   const object=x=>x && typeof x==="object"&&!Array.isArray(x);
   const fields=(x,max,test)=>object(x)&&Object.keys(x).length<=max&&Object.entries(x).every(([k,v])=>k.length<=60&&test(v));
@@ -167,7 +172,7 @@ function validate(r,job){
   if(r.state==="completed"){
     ensure(r.errors===0&&r.model.trim());
     if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&(r.level||[1200,1800].includes(r.seconds))&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester и повторите проверку GPU с выбранным уровнем.");
-    if(r.v===2)ensure(validCycle(r)&&assessCondition(r).score!==null,"В отчёте нет всех обязательных этапов или превышен порог остановки.");
+    if(r.v===2)ensure(validCycle(r)&&admissibleCycle(r),"В отчёте нет всех обязательных этапов или превышен порог остановки.");
     if(r.kind==="gpu"&&Object.hasOwn(r.values,"gpuPreflightErrors"))ensure(r.values.gpuPreflightErrors===0);
     if(["gpu","cpu","ram"].includes(r.kind))ensure(r.elapsed>=r.seconds-1&&Number.isFinite(r.peaks.temp));
   }

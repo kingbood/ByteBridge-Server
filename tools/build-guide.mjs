@@ -18,7 +18,7 @@ export async function buildGuide(root,css,embedded){
     const top=i?gradeBands[i-1][0]-1:100;
     const row=html.split('data-lit="'+stars+'"')[1]?.split('</button>')[0];
     if(!row?.includes('<b>'+grade+'</b>')||!row.includes('<strong>'+low+'–'+top+'</strong>'))
-      throw Error("Guide grade does not match BB-1: "+grade);
+      throw Error("Guide grade does not match BB-2: "+grade);
   }
   await writeFile(join(root,"method.html"),html.replace("<!--APP-->",()=>'<script>'+script+'</script>'));
 }

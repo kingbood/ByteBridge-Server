@@ -167,10 +167,10 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {showStages&&<>
       {!ok&&<p className="bb-warning">{r.reason||"Профиль не подтверждён полностью. Ниже приведены доступные замеры."}<RecoveryLink report={r}/></p>}
       <Stages r={r}/>
-      {r.calibration&&<div className="notice">
+      {r.signed&&r.calibration&&<div className="notice">
         <b>Сравнение с выборкой · № {r.calibration.revision}</b>
         <p>{r.calibration.n} экз. · Скорость {r.calibration.percent}% от медианы · Пиковая температура {r.calibration.delta>0?"+":""}{r.calibration.delta} °C к медиане.</p>
-        <p>{r.calibration.low?"Скорость ниже порога. ":""}{r.calibration.hot?"Температура выше порога. ":""}Сравнение не меняет класс BB-1.</p>
+        <p>{r.calibration.low?"Скорость ниже порога. ":""}{r.calibration.hot?"Температура выше порога. ":""}Сравнение не меняет класс.</p>
       </div>}
       {stats&&<p>Число ошибок вычислений указано за весь тест.</p>}
       {modern&&(cpu||stats)&&<p>Время этапов включает паузы для охлаждения. На опрос датчиков уходит часть времени цикла.</p>}

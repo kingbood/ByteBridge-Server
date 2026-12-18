@@ -164,10 +164,10 @@ function baseMetrics(p) {
     accessory: [["Совместимость"], ["Комплектность"], ["Внешнее состояние"]],
   };
   return {
-    score: custom ? null : score,
+    score: custom || !grade ? null : score,
     hours: telemetry?.hours ?? null,
     degradation: telemetry?.degradation ?? null,
-    stars: custom ? 0 : gradeFor(score).stars,
+    stars: custom || !grade ? 0 : gradeFor(score).stars,
     rows: [
       ["Модель", p.name.replace(/^(NVIDIA GeForce |AMD Radeon )/, "")],
       ["Серийный номер", custom ? "Недоступен" : "XXXXX"],

@@ -220,7 +220,9 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert(!packet.payload.includes(original.unit))
   assert.equal(JSON.parse(packet.payload).summary.identified,true)
   const rating=JSON.parse(packet.payload).summary.condition
-  assert.deepEqual([rating.version,rating.score,rating.grade,rating.stars],['BB-1',79,'C',3])
+  assert.deepEqual([rating.version,rating.score,rating.grade,rating.stars],['BB-2',100,'A',5])
+  assert.notEqual(rating.confidence,'высокая')
+  assert.ok(rating.coverage>0&&rating.coverage<100)
   assert.equal((await api(buyer)).lots[0].grade,rating.grade)
   assert.equal(JSON.parse(packet.payload).ticks,81)
   assert.equal(JSON.parse(packet.payload).summary.values.dxMode,2)

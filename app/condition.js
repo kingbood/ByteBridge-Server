@@ -1,4 +1,4 @@
-import {currentTester,validCycle,boardFields,profiles} from "./tester-profile.js";
+import {currentTester,validCycle,boardFields,profiles,bbLoadSummary} from "./tester-profile.js";
 
 // BB-1 describes one run. Never accept a seller's grade or score.
 // Check the reported safety limits against the profile requirements. Keep the rules identical for Pages, the API and signed receipts.
@@ -14,7 +14,7 @@ export function gradeFor(score){
   return {grade,stars};
 }
 
-export function assessCondition(r){
+export function assessLegacyCondition(r){
   const {kind:k,values:v,peaks:p,facts:f}=r||{};
   if(!Object.hasOwn(profiles,k)||![currentTester,"0.7.0"].includes(r.version)||r.v===1)
     return missing("Нужен отчёт поддерживаемого профиля тестера.");
@@ -108,4 +108,134 @@ export function assessCondition(r){
   }
   const score=Math.max(0,Math.min(total,limit));
   return {version,score,...gradeFor(score),steps};
+}
+
+// BB-2 is a deterministic assessment of this cycle only. Neither an earlier
+// grade nor data from other sellers enters the result. Retain the BB-1 gate
+// (including its consistency checks) but discard its points and score caps.
+export function assessCondition(r){
+  const steps=[];
+  let checks=0,passed=0,total=100;
+  const coverage=()=>checks ? Math.round(100*passed/checks) : 0;
+  const unavailable=reason=>({
+    version:"BB-2",score:null,grade:null,stars:null,reason,steps,
+    coverage:coverage(),confidence:"низкая",borderline:false,advice:""
+  });
+  const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+  if(!record(r)||!record(r.values)||!record(r.peaks)||!record(r.facts)||
+    Object.values(r.facts).some(x=>x!=null&&typeof x==="object")||
+    typeof r.kind!=="string"||r.invalidSignature)
+    return unavailable("Нет подходящего отчёта, чтобы присвоить класс.");
+  const {kind:k,values:v,peaks:p,facts:f}=r;
+  if(r.state==="fault"||r.errors!==0||r.severity==="critical"||r.severity==="review"||
+    ["wheaEvents","displayResets","thermalFlags","sensorLosses","slowdownFlags","diskEvents",
+     "readErrors","boardPnpErrors","boardPnpEvents","dxErrors","cpuIntegerErrors",
+     "cpuFp64Errors","cpuVectorErrors","cpuFloatErrors","shaErrors","ramErrors",
+     "gpuPreflightErrors","vramErrors","computeErrors","integerErrors","pnpGroupErrors",
+     "criticalWarning","mediaErrors","pending","reallocated","uncorrectable"].some(key=>v[key]!=null&&v[key]!==0))
+    return unavailable("Есть ошибки или предупреждения. Сначала выясните причину, не повышайте нагрузку.");
+  const gate=assessLegacyCondition(r);
+  if(r.signed===true&&r.condition?.version==="BB-1")return gate;
+  if(gate.score===null)return unavailable(gate.reason.startsWith("Данные")
+    ?"Показания неполны или противоречат друг другу. Проверьте отчёт и условия измерения.":gate.reason);
+
+  // Equal-weight diagnostic criteria, distinct from the inventory field count.
+  const criterion=(label,found)=>{
+    checks++;
+    if(found)passed++;
+    steps.push([label,found?"✓":"нет"]);
+  };
+  const deduct=(label,points)=>{
+    total-=points;
+    steps.push([label,points?"−"+points:"0"]);
+  };
+  const stress=["gpu","cpu","ram"].includes(k);
+  const disk=k==="ssd"||k==="hdd";
+  let reason="",warm=false,weak=false;
+  const limited=message=>{reason ||= message};
+  criterion("Полный цикл без ошибок",true);
+  criterion("Уровень Standard или Pro",r.level>=2);
+  if(stress){
+    criterion("Под нагрузкой не менее четверти цикла",v.activeSec>=r.elapsed/4);
+    if(v.activeSec<r.elapsed/4)limited("Под нагрузкой прошло меньше четверти цикла. Для оценки стабильности данных недостаточно.");
+  }
+  if(k==="gpu"||k==="ram"){
+    const gpu=k==="gpu",size=gpu?v.vramBufferMiB:v.bufferMiB;
+    const capacity=Number(f[gpu?"VRAM, МиБ":"ОЗУ, МиБ"]);
+    criterion(gpu?"Проверка VRAM до и после прогрева":"Сверка данных ОЗУ",true);
+    criterion("Известен общий объём памяти",positive(capacity));
+    criterion("Размер блока не менее 10 % памяти",positive(capacity)&&size>=capacity/10);
+    if(positive(capacity)&&size<capacity/100)
+      limited("Блок теста меньше 1 % объёма памяти. Общий охват по одному блоку неизвестен.");
+  }
+  if(k==="gpu"||k==="cpu"){
+    criterion("Вычисления без расхождений",true);
+    criterion("Измерялось тепловое ограничение",v.throttleReads>0&&v.thermalFlags===0);
+    if(k==="gpu"){
+      criterion("Проверены кадры DirectX",r.version===currentTester);
+      criterion("Есть показания горячей точки",p.hotspot>=5);
+      criterion("Есть температура видеопамяти",p.memoryC>=5);
+      weak=bbLoadSummary(r)?.status!=="Подтверждена";
+      criterion("Подтверждена длительная загрузка от 90 %",!weak);
+    }else{
+      criterion("Целочисленная проверка",v.cpuIntegerChecks>0);
+      criterion("Вычисления двойной точности",v.cpuFp64Checks>0);
+    }
+    const compared=positive(v.earlyRate)&&positive(v.lateRate)&&Number.isFinite(v.rateChangePct);
+    criterion("Сравнение скорости до и после прогрева",compared);
+    if(compared)deduct("Изменение скорости "+fmt(v.rateChangePct)+" %",
+      Math.min(45,Math.max(0,Math.round(-v.rateChangePct-5))));
+  }
+  if(k!=="mb"){
+    // CPU temperature reported during a RAM test protects the host, not the DIMMs.
+    const probes=k==="ram"?[["память",65,p.memoryC]]:[["основной датчик",v.stopC,p.temp]];
+    if(k==="gpu")probes.push(["горячая точка",v.hotspotStopC??92,p.hotspot],["видеопамять",v.vramStopC??88,p.memoryC]);
+    const measured=probes.filter(([, ,t])=>t>=5);
+    criterion("Температура проверяемой детали",measured.length>0);
+    if(measured.length){
+      const [name,limit,temp]=measured.sort(([,a,b],[,c,d])=>(a-b)-(c-d))[0];
+      const margin=Math.round((limit-temp)*100)/100;
+      warm=margin<5;
+      deduct("Запас "+fmt(margin)+" °C до порога "+fmt(limit)+" °C · "+name,
+        Math.min(15,Math.max(0,Math.round(15-margin))));
+    }
+  }
+  if(disk){
+    const direct=!!r.level||positive(v.sampleMiB);
+    criterion("Проверено состояние SMART",true);
+    criterion("Чтение с диска напрямую",direct);
+    criterion("Полное чтение накопителя",r.level===3);
+    weak=r.level!==3;
+    if(!direct)limited("Проверен только файл. Для оценки диска нужны результаты прямого чтения.");
+    if(k==="ssd"){
+      criterion("Известен износ SSD",v.percentageUsed!=null);
+      criterion("Известны ошибки носителя",v.mediaErrors===0||v.uncorrectable===0);
+      if(v.percentageUsed==null&&v.mediaErrors==null&&v.uncorrectable==null)
+        limited("Неизвестны и износ SSD, и счётчики ошибок носителя.");
+      if(v.percentageUsed!=null)deduct("Использованный ресурс записи "+v.percentageUsed+" %",Math.round(.6*v.percentageUsed));
+    }else{
+      criterion("Ожидающие и заменённые секторы проверены",true);
+      criterion("Известны неисправимые ошибки",v.uncorrectable===0);
+    }
+  }
+  if(k==="mb"){
+    const groups=boardFields.map(name=>f[name+" · устройств"]);
+    const detailed=groups.every(n=>n!=null&&String(n).trim())&&Number(groups[0])>0&&Number(groups[2])>0;
+    criterion("Опрос устройств во времени",!!r.level);
+    criterion("Сводка групп с PCI и USB",detailed);
+    criterion("Ошибок подключённых устройств нет",v.boardPnpErrors===0);
+    if(!r.level||!detailed)limited("Нужны наблюдение за устройствами во времени и сведения обо всех группах, включая PCI и USB.");
+    weak=true;
+  }
+  if(reason)return {...unavailable(reason),limited:true};
+  const score=Math.max(0,total);
+  const borderline=gradeBands.some(([min])=>min>0&&Math.abs(score-min)<=2);
+  const scope=coverage();
+  const robust=scope>=90&&!weak&&!warm&&!borderline&&r.signed===true&&!r.truncated&&r.level>=2;
+  const confidence=scope<60?"низкая":robust?"высокая":"средняя";
+  const advice=[];
+  if(k==="mb")advice.push("Класс относится к наблюдению Windows. Проверьте нужные разъёмы вручную.");
+  if(warm)advice.push("Малый запас до остановки. Сначала проверьте охлаждение, не увеличивайте нагрузку.");
+  if(borderline)advice.push("Результат близок к границе классов. Сравните с другим безопасным замером в тех же условиях.");
+  return {version:"BB-2",score,...gradeFor(score),steps,coverage:scope,confidence,borderline,advice:advice.join(" ")};
 }

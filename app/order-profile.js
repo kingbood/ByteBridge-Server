@@ -59,7 +59,7 @@ export function bbCardData(a,b,v){
    row("Уровень",level(a),level(b))
    row("План",a?bbPlanTime(a):null,bbPlanTime(b))
    const rating=r=>{const c=assessCondition(r);return c.grade?c.grade+" · "+c.score+"/100":"Без оценки"}
-   row("Класс и балл",a?rating(a):null,rating(b))
+   row("Класс и балл",a?rating(a):null,rating(b),a&&assessCondition(a).version!==assessCondition(b).version?"Разные методики":undefined)
    row("Время проверки",a?duration(a.elapsed):null,duration(b.elapsed),delta(a?.elapsed,b.elapsed," с"))
    const reading=(title,key,unit="",exact=false)=>{
      const x=a?.values?.[key],y=b.values?.[key]
@@ -134,8 +134,14 @@ export function bbCardData(a,b,v){
  const rate=r=>r?assessCondition(r):{}
  const ra=rate(a),rb=rate(b)
  add(total,"Модель",a?.model,b.model)
- add(total,"Класс состояния",ra.grade,rb.grade)
- add(total,"Балл из 100",ra.score,rb.score)
+ add(total,"Методика",ra.version,rb.version)
+ if(ra.version&&rb.version&&ra.version!==rb.version){
+   total.push(["Класс состояния",ra.grade??"—","Разные методики",rb.grade??"—"])
+   total.push(["Балл из 100",ra.score??"—","Разные методики",rb.score??"—"])
+ }else{
+   add(total,"Класс состояния",ra.grade,rb.grade)
+   add(total,"Балл из 100",ra.score,rb.score)
+ }
  add(total,"Длительность, с",a?.elapsed,b.elapsed)
  add(total,"Пакеты FP32",a?.passes,b.passes)
  add(total,"Ошибки проверки",a?.errors,b.errors,true)

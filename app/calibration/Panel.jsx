@@ -26,7 +26,7 @@ function Simulator(){
  const complete=parts.every(([k])=>values[k]!==''&&Number.isInteger(+values[k])&&+values[k]>=0&&+values[k]<=100)
  const score=fault==='repeat'?0:fault!=='none'||!complete?null:Math.round(parts.reduce((n,[k,w])=>n+values[k]*w/100,0))
  const result=gradeFor(score)
- return <div><h2>Проверка методики</h2><p>Лабораторный пример. Введите результат каждого этапа от 0 до 100. Пропущенный этап не даёт итогового балла. В паспортах продолжает действовать BB-1.</p>
+ return <div><h2>Проверка методики</h2><p>Лабораторный пример. Введите результат каждого этапа от 0 до 100. Пропущенный этап не даёт итогового балла. Новые паспорта используют BB-2.</p>
   <div className="cal-tools"><select value={kind} aria-label="Компонент" onChange={e=>{pick(e.target.value);set({});flag('none')}}>{Object.entries(kinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
    <select value={fault} aria-label="Итог испытания" onChange={e=>flag(e.target.value)}><option value="none">Полный цикл</option><option value="stop">Остановка или перегрев</option><option value="once">Ошибка · нужна перепроверка</option><option value="repeat">Критическая ошибка подтверждена</option></select></div>
   {parts.map(([k,w])=><label className="cal-step" key={k}>{k}<small>Вес {w}%</small><input type="number" min="0" max="100" placeholder="—" value={values[k]??''} onChange={e=>set({...values,[k]:e.target.value})}/></label>)}
