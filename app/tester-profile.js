@@ -217,3 +217,35 @@ export function validCycle(r){
 
 export function gpuTarget(v){return v.dxMode===2&&Number.isInteger(v.dxPulseCount)?"Авто · 70–85%, короткие пробы до 100%":v.dxMode===3&&v.dxAdaptive===1?"Авто · цель 90–100%":gpuLoadTargets[v.dxMode]}
 export const gpuLoadTargets=["","Слабый · цель 40–60%","Стандартный · цель 70–85%","Интенсивный · цель 90–95%"];
+
+// Same active-time bins as Core/GpuLoadEvidence.cs. Seven 7-bit codes fit
+// exactly in a JS number. Zero means no reading, code 1 means measured 0%.
+export function packRenderMinutes(samples,seconds){
+  const packed={};
+  if(![1200,1800,2700,5400].includes(seconds))return packed;
+  const bins=Array.from({length:Math.ceil(seconds/120)},()=>[0,0]);
+  for(const s of samples){
+    if(s?.phase!=="render"||!Number.isFinite(s.sec)||!Number.isFinite(s.load)||s.load<0||s.load>100)continue;
+    const t=s.sec-seconds*3/10;
+    if(t<0||t>=seconds/2)continue;
+    const bin=bins[Math.floor(t/60)];
+    bin[0]+=s.load;
+    bin[1]++;
+  }
+  bins.forEach(([sum,n],i)=>{
+    if(!n)return;
+    const key="dxMin"+Math.floor(i/7);
+    packed[key]=(packed[key]||0)+(Math.round(sum/n)+1)*128**(i%7);
+  });
+  return packed;
+}
+export function renderMinutes({values,seconds}){
+  if(![1200,1800,2700,5400].includes(seconds))return [];
+  const bins=Array.from({length:Math.ceil(seconds/120)},(_,i)=>{
+    const block=values["dxMin"+Math.floor(i/7)];
+    if(!Number.isSafeInteger(block)||block<0||block>=128**7)return null;
+    const code=Math.floor(block/128**(i%7))%128;
+    return code>=1&&code<=101?code-1:null;
+  });
+  return bins.some(Number.isFinite)?bins:[];
+}

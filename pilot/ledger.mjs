@@ -6,7 +6,7 @@ import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
 import {assessCondition} from '../app/condition.js'
-import {profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+import {packRenderMinutes,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
 export {profiles}
 // A four-hour memory test reports up to 19,202 sensor records. Keep
 // checkpoints small even though the final signed envelope can be larger.
@@ -242,6 +242,10 @@ function validate(r,j,now){
 const localDiagnostics=new Set(['readWorstOffset','ramFaultOffset','ramFaultBits','ramFaultPattern','cpuFaultWorker','cpuFaultElement'])
 function summary(r,j,id,now,live){
   const values=Object.fromEntries(Object.entries(r.results).filter(([key])=>!localDiagnostics.has(key)))
+  if(j.kind==="gpu"){
+    for(const key of Object.keys(values))if(/^dxMin[0-9]+$/.test(key))delete values[key]
+    Object.assign(values,packRenderMinutes(r.samples,j.seconds))
+  }
   const peaks={}
   for(const s of r.samples)for(const k of fields)if(!(s.phase==="render"&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
   const incomplete=!live&&r.state==='completed'

@@ -1,40 +1,42 @@
 import React from "react";
-import {bbLoadSummary} from "./tester-profile.js";
+import {bbLoadSummary,renderMinutes} from "./tester-profile.js";
 
-// The report records cumulative times, not a series of instantaneous loads.
+
 export function LoadChart({r}){
-  const v=r.values, total=v.dxObservedSec, high=v.dxHighSec, mid=v.dx70Sec;
+  const v=r.values, total=v.dxObservedSec;
   const avg=Number.isFinite(v.dxLoad)&&v.dxLoad>=0&&v.dxLoad<=100?v.dxLoad:null;
-  const timed=Number.isFinite(total)&&total>0&&Number.isFinite(high)&&high>=0&&high<=total;
-  const split=timed&&Number.isFinite(mid)&&mid>=high&&mid<=total;
+  const minutes=renderMinutes(r);
   const time=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
   const pct=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %";
-  const parts=split?[["До 70 %",total-mid],["70–89,9 %",mid-high],["От 90 %",high]]:
-    timed?[["До 90 %",total-high],["От 90 %",high]]:[];
-  const colors=["#84caff","#ffd16a","#88e5bd"];
-  let offset=0;
-  const stops=parts.map(([,n],i)=>{
-    const start=offset;
-    offset+=n*100/total;
-    return colors[i]+" "+start+"% "+offset+"%";
-  });
   const load=bbLoadSummary(r);
-  const metrics=[["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
+  const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
     ["Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
-    ["Время с замерами",timed&&time(total)],
+    ["Время с замерами",Number.isFinite(total)&&time(total)],
     ["В цели",Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
     ["Охлаждение",v.dxCoolingSec>0&&time(v.dxCoolingSec)],
     ["Пик за весь тест",Number.isFinite(r.peaks?.load)&&pct(r.peaks?.load)],
     ["Стресс-тест · средняя",Number.isFinite(v.stressLoad)&&pct(v.stressLoad)]].filter(([,n])=>n);
   return <>
     <b>Загрузка в 3D</b>
-    {avg!=null||timed?<div className="pp-chart">
-      <div className="pp-ring" style={{background:"conic-gradient("+(timed?stops.join(","):"#84caff 0 "+avg+"%,#ffffff24 "+avg+"% 100%")+")"}}>
-        <div><strong>{avg==null?"—":pct(avg)}</strong>в среднем</div>
+    {minutes.length?<figure className="bb-temperatures pp-minutes">
+      <figcaption>Средняя загрузка за минуту, %</figcaption>
+      <div className="pp-scroll" tabIndex={0} role="group" aria-label="Загрузка GPU по минутам">
+        <div className="bb-bars" style={{minWidth:minutes.length*21}}>
+          {minutes.map((value,i)=>{
+            const label="Минута "+(i+1)+" · "+(value==null?"нет замеров":value+" %");
+            return <div key={i} title={label} aria-label={label} role="img">
+              <span>{value??"–"}</span>
+              <i style={{height:(value??0)+"%"}}/>
+            </div>;
+          })}
+        </div>
+        <div className="bb-axis" style={{minWidth:minutes.length*21}}>
+          {minutes.map((_,i)=><span key={i}>{i+1}</span>)}
+        </div>
       </div>
-      <div>{timed?<><strong>Время · мин:с</strong>{parts.map(([k,n],i)=><div className="pp-key" key={k}>
-        <i style={{background:colors[i]}}/>{k}<b>{time(n)}</b></div>)}</>:<>Средняя загрузка GPU<br/>DirectX 11</>}</div>
-    </div>:<p>Нет замеров загрузки.</p>}
+      <small>Минуты 3D-теста{minutes.length>12?" · листайте вправо":""}
+        {r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
+    </figure>:<p>В этом отчёте нет поминутных замеров.</p>}
     {avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
     {load?.adaptive&&<p>Адаптивный тест · {load.adaptive.status}</p>}
     <div className="pp-table">{metrics.map(([k,n])=><div key={k}><span>{k}</span><b>{n}</b></div>)}</div>

@@ -9,7 +9,7 @@ import {compare} from "./identity.js";
 import {seeds} from "./parts.js";
 // Private handoff for the static GitHub Pages build. No trust is placed in
 // reports from a seller-controlled computer. No Worker API accepts these.
-import {profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
+import {packRenderMinutes,profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
 // Append only, matching the compact metric order in Core/Pages.cs.
 const metricNames="activeSec stopC tempSamples idleC meanC marginC stressLoad stressMhz stressWatts earlyRate lateRate rateChangePct clockChangePct thermalFlags throttleReads slowdownFlags powerFlags sensorLosses minTjMarginC wheaEvents displayResets diskEvents availableRamMiB availableCommitMiB gpuPreflightErrors vramBufferMiB vramSegments vramPatterns vramHostWords vramInitialRounds vramWarmRounds vramRounds vramErrors computeErrors integerErrors integerRuns checkedGflops dxWidth dxHeight dxFrames dxErrors dxPixels dxFps dxActiveSec dxHresult vramSec stressSec renderSec warmVramSec benchSec rampSec fillSec verifySec workers shaErrors sha256MiBs cpuFloatChecks cpuFloatErrors cpuIntegerChecks cpuIntegerErrors bufferMiB ramErrors ramPatterns ramVerifiedMiB smartSamples readCoveragePct sampleMiB sampleReadMiBs readErrors readMaxMs slowReads availableSpare spareThreshold unsafeShutdowns powerOnHours percentageUsed pending reallocated mediaErrors criticalWarning uncorrectable minute1 minute2 minute3 minute4 minute5 minute6 minute7 minute8 minute9 minute10 minute11 minute12 minute13 minute14 minute15".split(" ");
 function expand(r){
@@ -91,7 +91,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.21",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.22",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -201,6 +201,10 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
     }
     for(const [k,v] of Object.entries(x.results)){
       if(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/.test(k)&&!["constructor","prototype","readWorstOffset","ramFaultOffset","ramFaultBits","ramFaultPattern","cpuFaultWorker","cpuFaultElement"].includes(k)&&Number.isFinite(v))values[k]=v;
+    }
+    if(p.kind==="gpu"){
+      for(const key of Object.keys(values))if(/^dxMin[0-9]+$/.test(key))delete values[key];
+      Object.assign(values,packRenderMinutes(x.samples,p.seconds));
     }
     for(const k of ["PCI ID","VRAM, МиБ","Тип видеопамяти","VBIOS","Ядра","Потоки","Сокет","Модулей","ОЗУ, МиБ","Ёмкость, байт","Интерфейс","SMART","BIOS","Опрошено устройств PnP","Производитель","Шина памяти, бит","Термозащита GPU","Установлено модулей","Настроено 1, MT/s"]){
       if(typeof x.facts?.[k]==="string")facts[k]=x.facts[k].slice(0,156);

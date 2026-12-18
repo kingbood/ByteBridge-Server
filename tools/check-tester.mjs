@@ -2,7 +2,7 @@
 import {gzipSync} from "node:zlib";
 import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
 import {bbGuide} from "../app/buyer-guide.js";
-import {bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
+import {packRenderMinutes,renderMinutes,bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
 import {assessCondition} from "../app/condition.js";
 import {evidence,stageReadings} from "../app/tester-evidence.js";
 import {exampleCard} from "../app/passport-example.js";
@@ -186,7 +186,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.21");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.22");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -707,4 +707,21 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     assert.equal(archive.usable(report),false);
   }finally{globalThis.fetch=original;Date.now=now}
   console.log("Standalone handoff, replay, category and seven-day validity passed.");
+}
+
+// Cross-language fixtures shared with Checks/GpuLoadTests.cs.
+{
+  const sample=(sec,load,phase="render")=>({sec,load,phase});
+  const values=packRenderMinutes([sample(359,99,"stress"),sample(360,0),sample(419,61),
+    sample(420,null),sample(480,0),sample(481,99,"idle"),sample(780,100),sample(959,37),
+    sample(960,99,"warmVram")],1200);
+  assert.deepEqual(values,{dxMin0:32+128**2,dxMin1:101+38*128**2});
+  assert.deepEqual(renderMinutes({values,seconds:1200}),[31,null,0,null,null,null,null,100,null,37]);
+  for(const seconds of [1200,1800,2700,5400]){
+    const all=Array.from({length:Math.ceil(seconds/120)},(_,i)=>sample(seconds*.3+i*60,100));
+    const data=JSON.parse(JSON.stringify(packRenderMinutes(all,seconds)));
+    assert.deepEqual(renderMinutes({values:data,seconds}),all.map(()=>100));
+  }
+  assert.deepEqual(renderMinutes({seconds:1200,values:{dxLoad:88}}),[]);
+  assert.deepEqual(renderMinutes({seconds:1200,values:{dxMin0:2**49}}),[]);
 }

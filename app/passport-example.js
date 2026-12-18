@@ -1,3 +1,4 @@
+import {packRenderMinutes} from "./tester-profile.js";
 // Only for the built-in training listing. This object never enters a user's lot or a receipt.
 export function exampleCard() {
   const values={vramBufferMiB:2048,gpuPreflightErrors:0,vramRounds:42,vramInitialRounds:20,vramWarmRounds:12,
@@ -8,6 +9,7 @@ export function exampleCard() {
     tempSamples:1100,idleC:37,meanC:58.3,stressMhz:2430,stressLoad:74,stressWatts:163,thermalFlags:0,throttleReads:1100,
     clockChangePct:-0.62,sensorLosses:0,powerFlags:0,slowdownFlags:0,wheaEvents:0,displayResets:0,
     earlyRate:8280,lateRate:8210,rateChangePct:-0.85};
+  Object.assign(values,packRenderMinutes([62,74,79,83,86,80,74,81,84,77].map((load,i)=>({phase:"render",sec:360+60*i,load})),1200));
   [41,44,47,51,54,57,60,62,64,65,66,67,65,66,67,66,65,66,65,65].forEach((n,i)=>values["minute"+(i+1)]=n);
   return {version:"0.8.0",kind:"gpu",seconds:1200,model:"NVIDIA GeForce RTX 4070",elapsed:1200,errors:0,passes:4096,
     state:"completed",values,peaks:{temp:67,load:87,mhz:2505,memoryMhz:10501,watts:194,rpm:1610},
