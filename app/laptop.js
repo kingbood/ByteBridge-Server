@@ -48,6 +48,7 @@ export function normalizeLaptop(r,id,now=Date.now()){
   check(Number.isSafeInteger(missingCount)&&missingCount>=0);
   const stage={v,kind,version,level,seconds,state,severity,errors,passes,elapsed,finished:end,missingCount,model:text(s.model,98),values:fields(s.values),peaks:fields(s.peaks),facts:fields(s.facts,true)};
   check(Number.isSafeInteger(passes)&&passes>=0&&Object.values(stage.peaks).every(n=>n>=0));
+  if("resumeCount" in stage.values)check(Number.isSafeInteger(stage.values.resumeCount)&&stage.values.resumeCount>0);
   check(validCycle(stage));
   return stage;
  });
@@ -69,6 +70,7 @@ export function laptopAdvice(r){
  const score=graded&&results.length&&battery.length&&!weak&&r.manual.charger==="ok"
   ?Math.min(...results.map(a=>a.score),...faults.map(f=>f.limit)):null;
  const caution=r.stages.some((s,i)=>s.severity!=="ok"||results[i].borderline||results[i].confidence==="низкая"||results[i].score<80);
- return {battery,issues,faults,unknown,results,score,grade:score==null?null:gradeFor(score).grade,
-  verdict:issues.length?"Нужна дополнительная проверка":unknown.length||score==null||caution?"Стоит уточнить детали":"Можно рассмотреть покупку"};
+ const resumed=r.stages.filter(s=>s.values?.resumeCount>0).map(s=>devices[s.kind]);
+ return {resumed,battery,issues,faults,unknown,results,score,grade:score==null?null:gradeFor(score).grade,
+  verdict:issues.length?"Нужна дополнительная проверка":resumed.length||unknown.length||score==null||caution?"Стоит уточнить детали":"Можно рассмотреть покупку"};
 }

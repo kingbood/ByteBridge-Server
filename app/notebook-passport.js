@@ -36,6 +36,10 @@ export function notebookData(p){
   ["gpu",n.gpu,n.gpuC,[["Видеопамять",vram?vram+" ГБ":"Общая с ОЗУ"],["Рендеринг","DirectX 11"],["Ошибки видеопамяти",0]]]
  ].map(([kind,model,temp,extra])=>({kind,model,peaks:{temp},extra,seconds:bbLevelDurations[kind][1],errors:0,missingCount:0}));
  panels.condition=[["Итог",score==null?"Без класса":score+"/100"]];
+ if(a?.resumed.length){
+  add("С перерывами",a.resumed.join(", "),"condition");
+  panels.condition.push(["Нагрузка с перерывами",a.resumed.join(", ")+" · за время паузы ноутбук мог остыть"]);
+ }
  for(const {name,limit} of a?.faults||[])panels.condition.push([name,"Не выше "+gradeFor(limit).grade+" · "+limit+"/100"]);
  if(a?.unknown.some(label=>Object.values(inspection).includes(label)))panels.condition.push(["Непроверенные функции","Без снижения оценки"]);
  if(!battery.length||battery.some(v=>v<80))panels.condition.push(["Без класса",battery.length?"Осталось менее 80% ёмкости батареи":"Ёмкость батареи неизвестна"]);
@@ -77,6 +81,7 @@ export function notebookGuide(p){
  const problems=[];
  const add=(fact,effect,question)=>problems.push({fact,effect,question});
  for(const {name,effect} of a?.faults||[])add(name+" · продавец отметил проблему.",effect,"Попросите показать неисправность и узнайте стоимость ремонта.");
+ if(a?.resumed.length)add("Проверка с перерывами — "+a.resumed.join(", ")+".","За время паузы ноутбук мог остыть. При длительной непрерывной нагрузке нагрев и сбои могут проявиться позже.","Если планируете долго играть или работать под нагрузкой, попросите продавца повторить указанные этапы без перерыва.");
  if(a?.unknown.length){
   const checks={
    charger:"Подключите зарядку и убедитесь, что заряд растёт.",

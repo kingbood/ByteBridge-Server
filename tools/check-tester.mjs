@@ -30,7 +30,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.0");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.1");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -399,6 +399,13 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     const healthy={...valid,stages:valid.stages.map(s=>s.kind==="mb"?{...s,facts:{...s.facts,...Object.fromEntries(boardFields.map(k=>[k+" · устройств","2"]))}}:s.kind==="ssd"?{...s,values:{...s.values,percentageUsed:0,mediaErrors:0}}:s)};
     const inspected=patch=>({...healthy,manual:{...healthy.manual,...patch}});
     const base=laptopAdvice(healthy);
+    const interrupted=(r,count)=>({...r,stages:r.stages.map(s=>s.kind==="gpu"?{...s,values:{...s.values,resumeCount:count}}:s)});
+    const paused=interrupted(healthy,1);
+    assert.deepEqual(laptopAdvice(normalizeLaptop(interrupted(report,1),id)).resumed,["Видеокарта"]);
+    assert.equal(laptopAdvice(paused).grade,base.grade);
+    assert.equal(notebookGuide({laptopReport:paused}).title,"Стоит уточнить детали");
+    assert.match(JSON.stringify(notebookGuide({laptopReport:paused}).problems),/с перерывами — Видеокарта/);
+    for(const n of [0,-1,1.1])assert.throws(()=>normalizeLaptop(interrupted(report,n),id));
     assert.ok(base.grade);
     for(const k of Object.keys(inspection)){
       if(k==="charger"){
