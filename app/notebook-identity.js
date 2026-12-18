@@ -1,3 +1,5 @@
+import {bbApplyModel} from "./model-review.js";
+class NotebookNameMismatch extends Error {}
 const enc=s=>new TextEncoder().encode(s);
 const hex=a=>Array.from(new Uint8Array(a),v=>v.toString(16).padStart(2,"0")).join("");
 const bytes=s=>Uint8Array.from(s.match(/../g),c=>parseInt(c,16));
@@ -45,20 +47,33 @@ export function checkIdentity(name,info,previous){
  const typed=clean(name);
  const prefix=[clean(info.maker),maker,...Object.keys(aliases).filter(a=>aliases[a]===maker)].filter(Boolean).sort((a,b)=>b.length-a.length).find(a=>typed.startsWith(a));
  if(!prefix||!models.includes(typed.slice(prefix.length)))
-  throw Error("Название не совпало. Тестер определил «"+maker.toUpperCase()+" "+(info.family||info.model)+"». Сверьте маркировку и исправьте название в черновике.");
+  throw new NotebookNameMismatch("Название не совпало. Тестер определил «"+maker.toUpperCase()+" "+(info.family||info.model)+"». Сверьте маркировку и исправьте название в черновике.");
  if(previous&&(vendor(previous.maker)!==maker||clean(previous.model)!==clean(info.model)||clean(previous.family)!==clean(info.family)||previous.fingerprint!==info.fingerprint))
   throw Error("Экземпляр не совпал с привязанным ноутбуком. Исходный паспорт сохранён.");
  return true;
 }
-export async function bindNotebook(listing,packet,id,now,quick,normalize){
+export async function bindNotebook(listing,packet,id,now,quick,normalize,allowReview=false){
  const r=await readPacket(packet,id);
  const previous=listing.notebookPin||listing.laptopReport?.info;
  if(quick&&(r.schema!=="bb-nb-match-1"||!Number.isSafeInteger(r.finished)||Math.abs(now-r.finished)>300000))throw Error("Повторите сверку из этого черновика.");
- const info=quick?r.info:normalize(r,id,now).info;
- checkIdentity(listing.name,info,previous?.fingerprint?previous:null);
+ const report=quick?null:normalize(r,id,now);
+ const info=quick?r.info:report.info;
+ try{checkIdentity(listing.name,info,previous?.fingerprint?previous:null)}
+ catch(error){
+  // Correct only the first unbound draft. Never turn a device mismatch into a name review.
+  if(!(error instanceof NotebookNameMismatch)||!allowReview||quick||previous)throw error;
+  const brand=vendor(info.maker).toUpperCase();
+  const detected=[info.family,info.model].filter(Boolean).flatMap(model=>[model,brand+" "+model])
+   .find(name=>{
+    if(name.length>180||/[\x00-\x1f]/.test(name))return false;
+    try{return checkIdentity(name,info)}catch{return false}
+   });
+  if(!detected)throw error;
+  bbApplyModel(listing,detected,crypto.randomUUID());
+ }
  const {maker,model,family,fingerprint}=info;
  listing.notebookPin={maker,model,family,fingerprint};
- if(!quick)listing.laptopReport=normalize(r,id,now);
+ if(!quick)listing.laptopReport=report;
 }
 
 // A portable reference is an untrusted comparison target, never a listing or a launch key.

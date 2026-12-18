@@ -55,11 +55,11 @@ async function req(actor, type, id, params = {}, status = 200) {
   return r.json();
 }
 
- const id=(await req("seller","create",null,{cat:"laptop",name:"Lenovo ThinkPad T480",price:25000,city:"Москва"})).next;
+ const id=(await req("seller","create",null,{cat:"laptop",name:"asus",price:25000,city:"Москва"})).next;
  const secret="49".repeat(32);
  await rememberLaunch(id,secret);
  const key=Buffer.from(await exportKey(id,secret),"hex");
- const info={...report.info,fingerprint:"0123456789abcdef".repeat(4)};
+ const info={...report.info,maker:"ASUSTeK COMPUTER INC.",model:"X550CC",family:"",fingerprint:"0123456789abcdef".repeat(4)};
  const full={...report,info,ticket:id.replaceAll("-","")};
  const basic={...full,schema:"bb-laptop-basic-1",complete:false,stages:[],finished:full.finished-1000,
   info:{...info,online:false},inventory:{"Процессор":"Core i5"},manual:{...full.manual,charger:"unknown"}};
@@ -71,7 +71,20 @@ async function req(actor, type, id, params = {}, status = 200) {
  for(const patch of [{ticket:"bad"},{finished:Date.now()-604800000},{complete:true},{score:97},{stages:full.stages}])
   assert.throws(()=>normalize({...basic,...patch},id));
  await send(basic,"other",400);
- assert.equal(lot(await send(basic)).state,"ready");
+ await send({...basic,info:{...info,fingerprint:"0".repeat(64)}},"seller",400);
+ const pending=lot(await send(basic));
+ assert.equal(pending.state,"ready");
+ assert.equal(pending.modelReview.declared,"asus");
+ assert.equal(pending.modelReview.detected,"ASUS X550CC");
+ assert.equal(pending.laptopReport.finished,basic.finished);
+ const token=pending.modelReview.token;
+ await req("seller","publish",id,{},400);
+ await req("other","confirmModel",id,{token},403);
+ await req("seller","confirmModel",id,{token:"stale"},409);
+ const confirmed=lot(await req("seller","confirmModel",id,{token}));
+ assert.equal(confirmed.name,"ASUS X550CC");
+ assert.equal(confirmed.modelReview,undefined);
+ assert.deepEqual(confirmed.laptopReport,pending.laptopReport);
  const live=lot(await req("seller","publish",id));
  assert.equal(live.state,"published");
  assert.equal(live.grade,null);
@@ -114,7 +127,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.10");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.11");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");

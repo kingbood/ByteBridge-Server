@@ -166,7 +166,7 @@ export async function handleRequest(req, env, user) {
         const quick=a.type==="pinLaptop";
         const previous=listing.laptopReport;
         if(live&&(quick||previous?.schema!=="bb-laptop-basic-1"||!listing.notebookPin?.fingerprint))return fail("Обновить можно только базовый паспорт своего ноутбука.");
-        try{await bindNotebook(listing,a.report,key,now,quick,normalizeLaptop)}
+        try{await bindNotebook(listing,a.report,key,now,quick,normalizeLaptop,lot.state==="draft")}
         catch(e){return fail(e.message||"Не удалось подтвердить экземпляр.")}
         if(quick){
           const pin=await run("UPDATE lots SET data=? WHERE id=? AND seller=? AND state=? AND data=?",JSON.stringify(listing),key,id,lot.state,lot.data);
