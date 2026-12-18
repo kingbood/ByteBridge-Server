@@ -140,10 +140,10 @@ export function assessCondition(r){
     ?"Показания неполны или противоречат друг другу. Проверьте отчёт и условия измерения.":gate.reason);
 
   // Equal-weight diagnostic criteria, distinct from the inventory field count.
-  const criterion=(label,found)=>{
+  const criterion=(label,found,measurement)=>{
     checks++;
     if(found)passed++;
-    steps.push([label,found?"✓":"нет"]);
+    steps.push([label,measurement??(found?"✓":"нет")]);
   };
   const deduct=(label,points)=>{
     total-=points;
@@ -175,8 +175,11 @@ export function assessCondition(r){
       criterion("Проверены кадры DirectX",r.version===currentTester);
       criterion("Есть показания горячей точки",p.hotspot>=5);
       criterion("Есть температура видеопамяти",p.memoryC>=5);
-      weak=bbLoadSummary(r)?.status!=="Подтверждена";
-      criterion("Подтверждена длительная загрузка от 90 %",!weak);
+      const load=bbLoadSummary(r);
+      weak=load?.status!=="Подтверждена";
+      // Preserve coverage and confidence. Show the measured duration for adaptive runs.
+      if(load?.adaptive?.passed)criterion("Время при загрузке от 90 % (мин:с)",!weak,load.high);
+      else criterion("Подтверждена длительная загрузка от 90 %",!weak);
     }else{
       criterion("Целочисленная проверка",v.cpuIntegerChecks>0);
       criterion("Вычисления двойной точности",v.cpuFp64Checks>0);

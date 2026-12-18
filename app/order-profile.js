@@ -120,8 +120,11 @@ export function bbCardData(a,b,v){
    const adaptive=r=>bbLoadSummary(r)?.adaptive?.status;
    if(adaptive(a)||adaptive(b))row("Адаптивный стресс-тест",adaptive(a),adaptive(b),"По замерам")
    metric("GPU ≥ 90 %",x.dxHighSec,y.dxHighSec," с")
-   const loadStatus=r=>Number.isFinite(r?.values?.dxObservedSec)?bbLoadSummary(r)?.status:null
-   row("Длительная нагрузка",loadStatus(a),loadStatus(b),"По замерам")
+   const loadStatus=r=>{
+     const load=bbLoadSummary(r)
+     return load?.adaptive?.passed?"Адаптивный тест пройден":Number.isFinite(r?.values?.dxObservedSec)?load?.status:null
+   }
+   row(adaptive(a)||adaptive(b)?"Результат нагрузки":"Длительная нагрузка",loadStatus(a),loadStatus(b),"По замерам")
  }
  if(a?.level||b.level)row("Уровень",level(a),level(b))
  const groups=[]

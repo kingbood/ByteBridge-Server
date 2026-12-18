@@ -75,7 +75,7 @@ export function notebookData(p){
   if(r&&k==="gpu"){
    add("Режим GPU",gpuTarget(s.values).split(" · ")[0],k);
    if(load?.adaptive)add("Адаптивный стресс-тест GPU",load.adaptive.status,k);
-   if(load)add("Длительная нагрузка GPU",load.status,k);
+   if(load&&!load.adaptive?.passed)add("Длительная нагрузка GPU",load.status,k);
   }
   if(s.missingCount)panels.missing.push([label,s.missingCount+" пропусков в отчёте"]);
   panels[k]=[["Устройство",s.model],["План",duration(s.seconds)],["Оценка",mark],
@@ -83,7 +83,7 @@ export function notebookData(p){
    [["Длительность",duration(s.elapsed)],["Статус",s.severity==="ok"?"Завершено":"Предупреждение"],["Ошибки",s.errors],
     ...(k==="gpu"?[["Режим DirectX 11",gpuTarget(s.values)]]:[]),
     ...(load?.adaptive?[["Адаптивный стресс-тест",load.adaptive.status],["GPU ≥ 70 % · мин:с",load.adaptive.duration]]:[]),
-    ...(load?[["GPU ≥ 90 % · мин:с",load.high],["Длительная нагрузка",load.status],["Как измеряли",load.details]]:[]),
+    ...(load?[["GPU ≥ 90 % · мин:с",load.high],...(load.adaptive?.passed?[]:[["Длительная нагрузка",load.status]]),["Как измеряли",load.details]]:[]),
    ...(result.reason||result.advice?[["Оценка BB-2",result.reason||result.advice]]:[]),...measurementRows(s,key=>key!=="dxMode"&&key!=="Длительность"&&key!=="Ошибки сверки")])];
  }
  const pct=fn=>battery.map(v=>fn(v)+"%").join(" · ");
