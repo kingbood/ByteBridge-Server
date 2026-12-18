@@ -667,7 +667,7 @@ function passportCloud(basic){
  layer(4,basic?.24:.5);
  return new Float32Array(points)
 }
-export function GuideArt({passport}){
+export function GuideArt({passport,modelId=0,shared=false}){
  const host=useRef(null);
  useEffect(()=>{
  const node=host.current,reduce=matchMedia("(prefers-reduced-motion: reduce)");
@@ -675,6 +675,17 @@ export function GuideArt({passport}){
  function init(fallback=false){
  canvas=document.createElement("canvas");node.replaceChildren(canvas);
  canvas.width=960;canvas.height=520;
+ if(shared){
+ // Reuse the assembly guide's context across the eight scrolling scenes.
+ const ctx=canvas.getContext("2d");
+ basic=engine().basic;
+ const points=passport?passportCloud(basic):source(modelId,basic?.31:.84);
+ driver={draw:options=>{
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ stamp(ctx,points,options);
+ },dispose(){}};
+ return
+ }
  if(!fallback)try{
  const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
  if(gl)driver=gpu(canvas,gl)
@@ -695,11 +706,20 @@ export function GuideArt({passport}){
  if(now-last>=(basic?95:32)){
  last=now;
  const t=reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
+ const pose=poses[modelId];
+ const motion=passport||modelId===0?{}:modelId>=10?{
+ scale:h/(modelId===12?304:271),cy:h*(.50+.014*Math.sin(t*1.35)),
+ pitch:(modelId===12?.59:.31)+.063*Math.sin(t*.8),
+ yaw:-.4+.22*Math.sin(t*.79),roll:.08+.035*Math.cos(t)
+ }:{
+ scale:h/(pose[4]*1.4),pitch:pose[0]+.075*Math.sin(t*.8),
+ yaw:pose[1]+.21*Math.sin(t*.79),roll:pose[2]+.035*Math.cos(t)
+ };
  driver.draw({w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
  pitch:passport?.13+.07*Math.sin(t):.35+.06*Math.sin(t*.8),
  yaw:passport?-.31+.25*Math.sin(t*.79):-.34+.12*Math.sin(t*.86),
  roll:passport?.105+.035*Math.cos(t):.16+.025*Math.cos(t),
- time:t*2.35,pointSize:basic?1.98:2.55,burst:0,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
+ ...motion,time:t*2.35,pointSize:basic?1.98:2.55,burst:0,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
  }
  if(!reduce.matches)frame=requestAnimationFrame(draw)
  }
@@ -708,6 +728,6 @@ export function GuideArt({passport}){
  const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()});
  obs.observe(node);reduce.addEventListener("change",restart);document.addEventListener("visibilitychange",restart);
  return ()=>{disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
- },[passport]);
+ },[passport,modelId,shared]);
  return <span className="jr-art" ref={host} aria-hidden="true"/>
 }

@@ -808,6 +808,7 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .dark .jr-assembly-art{filter:none}
 .site[data-screen=notebook-guide]>header{position:relative;top:auto}
 .jr.nb-guide .jr-cover h1{font-size:clamp(35px,5vw,68px)}
+.nb-guide .jr-art{display:block;width:100%;aspect-ratio:24/13}
 .nb-guide .jr-step .jr-art{position:sticky;top:20vh}
 .nb-guide .jr-bar select{max-width:42%}
 @media(min-width:901px){.jr-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:3%}}

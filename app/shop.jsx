@@ -1205,7 +1205,7 @@ export default function Shop({ initialId = "" }) {
                       <input
                         readOnly={!!draft.id}
                         list="model"
-                        placeholder="Например, NVIDIA GeForce GTX 1660 SUPER"
+                        placeholder={draft.cat === "laptop" ? "Например, Lenovo Legion 5 Pro 16ACH6H" : "Например, NVIDIA GeForce GTX 1660 SUPER"}
                         required
                         maxLength={180}
                         value={draft.name || ""}
