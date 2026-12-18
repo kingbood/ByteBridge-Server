@@ -212,8 +212,6 @@ html:not(.dark) .bonus-show{--gold:#1158a8}
 html:not(.dark) .pro-stage{background:radial-gradient(ellipse at 76% 45%,#ffecbc,transparent 55%),#fffcf6}
 html:not(.dark) .bonus-show .pro-stage{background:radial-gradient(ellipse at 76% 45%,#d1e8ff,transparent 55%),#f6fbff}
 html:not(.dark) :is(.promo-text>span,.pro-copy p,.pro-offer small,.pro-note,.bonus-details p,.bonus-details small,.pro-tabs button:not(:hover,[aria-pressed=true])){color:#45566d}
-html:not(.dark) :is(.pro-scene,.profile-promo) .jr-art canvas{filter:brightness(.5) saturate(1.62)}
-html:not(.dark) .promo-sky{filter:brightness(.48) saturate(2)}
 html:not(.dark) .pro-scene button{background:#fffd;border-color:#bccbda}
 html:not(.dark) :is(.pro-tabs,.bonus-actions button){border-color:#ccd8e4}
 html:not(.dark) .bonus-actions button:first-child{color:white;background:#1262b5;border-color:#1262b5}

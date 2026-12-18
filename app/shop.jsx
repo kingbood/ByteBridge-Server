@@ -681,6 +681,16 @@ export default function Shop({ initialId = "" }) {
   );
   return (
     <div className="site" data-screen={screen} style={{ "--brand": color }}>
+      {/* Use the same ink palette for WebGL and Canvas, including paused frames. */}
+      <svg width="0" height="0" aria-hidden="true" focusable="false" style={{position:"absolute"}}>
+        <defs>
+          <filter id="bb-paper-ink" colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
+            {/* Extract density and the warm highlights separately. Preserve transparency. */}
+            <feColorMatrix values="0 -.27 -.16 0 .47   1 0 -1 0 0   0 0 0 0 0   0 0 0 1 0" />
+            <feColorMatrix values="1 .83 0 0 0   1 .31 0 0 .012   1 -.28 0 0 .035   0 0 0 1 0" />
+          </filter>
+        </defs>
+      </svg>
       {screen !== "profile" && <header ref={headerRef} className={screen === "lot" ? "product-header" : undefined}>
         <nav className="wrap">
           <button className="word" onClick={() => go("home")}>

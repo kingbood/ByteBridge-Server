@@ -799,10 +799,12 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .jr-cards .jr-assembly-art{aspect-ratio:24/13;object-fit:contain}
 .jr-featured .jr-art,.jr-cards .jr-art{display:block;width:100%;aspect-ratio:24/13;overflow:hidden}
 .jr-art canvas{display:block;width:100%;height:auto;pointer-events:none}
-.jr-art canvas{filter:brightness(.48) saturate(1.45)}
-.dark .jr-art canvas{filter:none}
-.jr-assembly-art{display:block;width:100%;height:auto;filter:brightness(.5) saturate(1.45)}
-.dark .jr-assembly-art{filter:none}
+.jr-assembly-art{display:block;width:100%;height:auto}
+html:not(.dark) :is(.jr-art,.jr-demo,.jr-pc,bb-cloud) canvas,
+html:not(.dark) canvas:is(.jr-sky,.jr-assembly-art,.promo-sky){
+ filter:url("#bb-paper-ink")
+}
+html:not(.dark) .site bb-story{--bb-glow:#e9e9e9;--bb-dots:#24262940}
 .site:is([data-screen=notebook-guide],[data-screen=why-bytebridge])>header{position:relative;top:auto}
 .jr.nb-guide .jr-cover h1{font-size:clamp(35px,5vw,68px)}
 .nb-guide .jr-art{display:block;width:100%;aspect-ratio:24/13}
