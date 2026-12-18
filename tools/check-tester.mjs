@@ -1,6 +1,7 @@
 // Execute with node tools/check-tester.mjs. Only in-memory drafts and test keys.
 import {gzipSync} from "node:zlib";
 import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
+import {bbGuide} from "../app/buyer-guide.js";
 import {bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
 import {assessCondition} from "../app/condition.js";
 import {evidence,stageReadings} from "../app/tester-evidence.js";
@@ -127,7 +128,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.18");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.19");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -255,6 +256,19 @@ const sample=exampleCard(),summary=evidence(sample);
   assert.deepEqual(bbLoadRows(sample),[]);
   const v={...sample.values,dxMode:3,dxLoad:93,dxObservedSec:540,dxHighSec:480,dxTargetSec:410,dxLongestHighSec:60,dxCoolingSec:5.25};
   const report=(patch={})=>({...sample,peaks:{...sample.peaks,hotspot:73,memoryC:70},values:{...v,...patch}});
+  const limitedGpu={dxMode:2,dxLoad:78,dxPulseCount:0,dxHighSec:8,dxLongestHighSec:8,dxTargetSec:400,dx70Sec:480,dx70LongestSec:60};
+  const adaptive=patch=>report({...limitedGpu,...patch});
+  assert.equal(bbLoadSummary(adaptive()).adaptive.status,"Подтверждён");
+  const buyer=bbGuide({cat:"gpu"},adaptive(),assessCondition,bbLoadSummary,Date.now());
+  assert(buyer.problems.some(x=>x.fact.includes("тест GPU · подтверждён")&&x.effect.includes("90 % не подтверждена")));
+  assert.equal(bbLoadSummary(adaptive()).status,"Не подтверждена");
+  assert.equal(bbLoadRows(adaptive())[1][1],"8:00 из 10:00");
+  for(const patch of [{dx70Sec:479.99},{dx70LongestSec:59.99},{dxObservedSec:539.99},{dx70Sec:8,dx70LongestSec:8,dxTargetSec:0},{thermalFlags:1}]){
+    assert.notEqual(bbLoadSummary(adaptive(patch)).adaptive.status,"Подтверждён");
+  }
+  for(const patch of [{dx70Sec:541},{dx70LongestSec:481},{dx70Sec:407},{dx70LongestSec:undefined},{dxPulseCount:undefined}])
+    assert.equal(validCycle(adaptive(patch)),false);
+  assert.equal(assessCondition(adaptive()).score,assessCondition(adaptive({dx70Sec:479.99})).score);
   const full=report();
   assert.equal(bbLoadSummary(full).status,"Подтверждена");
   for(const partial of [{dxObservedSec:539.99},{dxHighSec:479.99},{dxLongestHighSec:59.99}]){
@@ -489,6 +503,12 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     limited.stages.at(-1).values.dxPulseCount=2;
     const pulseReport=normalizeLaptop(limited,id);
     assert(notebookData({laptopReport:pulseReport}).panels.gpu.some(row=>String(row[1]).includes("попыток")));
+    assert(notebookGuide({laptopReport:pulseReport}).problems.some(x=>x.fact.includes("нет данных")));
+    const gpu=limited.stages.at(-1);
+    Object.assign(gpu.values,{dx70Sec:gpu.seconds*.4,dx70LongestSec:60});
+    const confirmed=normalizeLaptop(limited,id);
+    assert(notebookGuide({laptopReport:confirmed}).problems.some(x=>x.fact.includes("тест GPU · подтверждён")));
+    assert(notebookData({laptopReport:confirmed}).rows.some(row=>row[1]==="Подтверждён"));
     limited.stages.at(-1).values.dxPulseCount=-1;
     assert.throws(()=>normalizeLaptop(limited,id));
     for(const mode of [1,2,3]){

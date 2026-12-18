@@ -117,6 +117,8 @@ export function bbCardData(a,b,v){
  row("Ошибки FP32",num(x.computeErrors),num(y.computeErrors))
  row("Ошибки целых чисел",num(x.integerErrors),num(y.integerErrors))
  if(Number.isFinite(x.dxObservedSec)||Number.isFinite(y.dxObservedSec)){
+   const adaptive=r=>bbLoadSummary(r)?.adaptive?.status;
+   if(adaptive(a)||adaptive(b))row("Адаптивный стресс-тест",adaptive(a),adaptive(b),"По замерам")
    metric("GPU ≥ 90 %",x.dxHighSec,y.dxHighSec," с")
    const loadStatus=r=>Number.isFinite(r?.values?.dxObservedSec)?bbLoadSummary(r)?.status:null
    row("Длительная нагрузка",loadStatus(a),loadStatus(b),"По замерам")

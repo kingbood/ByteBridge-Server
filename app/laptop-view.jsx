@@ -85,7 +85,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
         toast("Базовый паспорт готов. Проверьте данные перед публикацией.");
         requestAnimationFrame(()=>document.querySelector(".rightcol .passport")?.scrollIntoView({block:"nearest"}));
        }
-      }else status("Обновите тестер до версии 1.6.18 или новее и повторите сверку с сайта.");
+      }else status("Обновите тестер до версии 1.6.19 или новее и повторите сверку с сайта.");
      }catch(e){status("Сверка не пройдена. "+e.message)}
     }
    }catch{}finally{active=false}
@@ -121,7 +121,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
    <small>Выберите отчёт из этого черновика за последние 7 дней. Используйте тот же браузер и профиль.</small>
   </div>
   <LaunchPanel notebook busy={busy} waiting={waiting} start={start} download={()=>{
-   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.6.18";link.download="ByteBridge-Setup.exe";link.click()
+   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.6.19";link.download="ByteBridge-Setup.exe";link.click()
   }}/>
   {pin?.fingerprint&&<small>Экземпляр закреплён. Новый отчёт должен совпасть с ним.</small>}
  </>;
@@ -143,7 +143,7 @@ export function PortableNotebook({code}){
  <b>Отпечаток · {p.notebookPin.fingerprint.slice(0,12).toUpperCase()}</b>
  <p>Сравните этот код с сохранённым паспортом. Используйте ссылку, которую вы сохранили до получения ноутбука. Данные в ссылке не подписаны сервером.</p>
  <NotebookCard p={p} editable={false}/>
- <a className="link" download href="./ByteBridge-Setup.exe?v=1.6.18">Скачать тестер для Windows x64</a>
+ <a className="link" download href="./ByteBridge-Setup.exe?v=1.6.19">Скачать тестер для Windows x64</a>
  </section>
 }
 
@@ -198,7 +198,7 @@ export function NotebookOrder({order,update,busy}){
   {result&&<strong role="status">{matched?"Производитель, модель и аппаратный отпечаток совпали. Это тот же экземпляр по данным тестера. Проверьте состояние ноутбука перед завершением заказа.":"Совпадение не подтверждено. Проверьте модель и повторите сверку. Если расхождение останется, свяжитесь с продавцом."}</strong>}
   {ready&&<>
    <p>Откройте тестер на полученном ноутбуке. Он сравнит производителя, модель и аппаратный отпечаток с паспортом продавца. Это проверка на подмену без нагрузки. Оставьте вкладку открытой и разрешите доступ к локальной сети.</p>
-   <small>Сверка не проверяет исправность. Для этого запустите полную диагностику в тестере. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.18" download>обновите тестер до 1.6.18</a> и повторите сверку.</small>
+   <small>Сверка не проверяет исправность. Для этого запустите полную диагностику в тестере. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.19" download>обновите тестер до 1.6.19</a> и повторите сверку.</small>
    <button className="secondary" disabled={busy} onClick={start}>{secret?"Открыть тестер повторно":result?"Повторить сверку":"Сверить с паспортом без нагрузки"}</button>
    <span role="status">{secret?"Ждём ответ из тестера…":message}</span>
    {matched&&!secret&&<small>Если всё в порядке, подтвердите соответствие, чтобы завершить заказ. Если обнаружили проблему, откройте спор.</small>}

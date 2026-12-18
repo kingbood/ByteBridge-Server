@@ -31,6 +31,7 @@ const result={
   fillSec:"Запись в ОЗУ, с",verifySec:"Сверка ОЗУ, с",
   vramPatterns:"Шаблоны VRAM",vramSegments:"Сегменты VRAM по 16 МиБ",vramHostWords:"Слова VRAM, сверенные на CPU",
   dxMode:"Режим DirectX (1–3)",dxCooling:"Снижение нагрузки активно",dxObservedSec:"DirectX · время с замерами загрузки, с",dxHighSec:"DirectX · загрузка от 90 %, с",
+  dx70Sec:"DirectX · от 70 %, с",dx70LongestSec:"DirectX · от 70 % без перерыва, максимум, с",
   dxTargetSec:"DirectX · в целевом диапазоне режима, с",dxLongestHighSec:"DirectX · от 90 % без перерыва, максимум, с",
   dxCoolingSec:"DirectX · ограничение для охлаждения, с",
   dxCoolingSamples:"Замеры при снижении нагрузки",dxMaxIterations:"Максимум итераций шейдера",

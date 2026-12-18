@@ -74,6 +74,7 @@ export function notebookData(p){
   const load=r&&k==="gpu"?bbLoadSummary(s):null;
   if(r&&k==="gpu"){
    add("Режим GPU",gpuTarget(s.values).split(" · ")[0],k);
+   if(load?.adaptive)add("Адаптивный стресс-тест GPU",load.adaptive.status,k);
    if(load)add("Длительная нагрузка GPU",load.status,k);
   }
   if(s.missingCount)panels.missing.push([label,s.missingCount+" пропусков в отчёте"]);
@@ -81,6 +82,7 @@ export function notebookData(p){
    ...(n?[...(temp==null?[]:[["Пик температуры",temp+" °C"]]),...s.extra]:
    [["Длительность",duration(s.elapsed)],["Статус",s.severity==="ok"?"Завершено":"Предупреждение"],["Ошибки",s.errors],
     ...(k==="gpu"?[["Режим DirectX 11",gpuTarget(s.values)]]:[]),
+    ...(load?.adaptive?[["Адаптивный стресс-тест",load.adaptive.status],["GPU ≥ 70 % · мин:с",load.adaptive.duration]]:[]),
     ...(load?[["GPU ≥ 90 % · мин:с",load.high],["Длительная нагрузка",load.status],["Как измеряли",load.details]]:[]),
    ...(result.reason||result.advice?[["Оценка BB-2",result.reason||result.advice]]:[]),...measurementRows(s,key=>key!=="dxMode"&&key!=="Длительность"&&key!=="Ошибки сверки")])];
  }
@@ -138,6 +140,8 @@ export function notebookGuide(p){
  const weak=(a?.battery||[n?.battery]).filter(v=>v<80);
  if(weak.length)add("Осталось "+Math.min(...weak)+"% исходной ёмкости батареи.","Без розетки ноутбук может работать заметно меньше.","Проверьте работу без зарядки и узнайте стоимость новой батареи.");
  r?.stages.forEach((s,i)=>{
+  const adaptive=s.kind==="gpu"&&bbLoadSummary(s)?.adaptive;
+  if(adaptive)add(adaptive.fact,adaptive.effect,adaptive.question);
   const v=a.results[i];
   if(s.severity!=="ok"||!v.grade||v.score<80||v.borderline||v.confidence==="низкая")
    add(devices[s.kind]+" · "+(v.reason||v.advice||"Нужна повторная проверка."),effects[s.kind],"Откройте показатели этапа и попросите повторить тест при вас.");

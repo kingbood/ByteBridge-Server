@@ -92,9 +92,15 @@ const loadCounters=["dxObservedSec","dxHighSec","dxLongestHighSec","dxTargetSec"
 function bbValidLoadTimes(r){
   const v=r.values, has=k=>Object.hasOwn(v,k);
   if(has("dxPulseCount")&&(r.kind!=="gpu"||v.dxMode!==2||!Number.isSafeInteger(v.dxPulseCount)||v.dxPulseCount<0||v.dxPulseCount>Math.ceil(r.seconds/60)))return false;
+  if(has("dx70Sec")||has("dx70LongestSec")){
+    if(!has("dxPulseCount")||!has("dxObservedSec")||!Number.isFinite(v.dx70Sec)||!Number.isFinite(v.dx70LongestSec)||
+      v.dx70Sec>v.dxObservedSec||v.dx70LongestSec>v.dx70Sec||v.dx70LongestSec<v.dxLongestHighSec||
+      v.dxTargetSec+v.dxHighSec>v.dx70Sec+.001)return false;
+  }
   if(!loadCounters.some(has)&&!has("dxCoolingSec"))return true;
   if(r.kind!=="gpu"||!(r.level?bbValidDuration(r):[1200,1800].includes(r.seconds))||![1,2,3].includes(v.dxMode))return false;
   const time=n=>Number.isFinite(n)&&n>=0&&n<=v.renderSec+.01&&Math.abs(n*100-Math.round(n*100))<1e-6;
+  if(has("dx70Sec")&&(!time(v.dx70Sec)||!time(v.dx70LongestSec)))return false;
   if(has("dxCoolingSec")&&!time(v.dxCoolingSec))return false;
   if(!loadCounters.some(has))return true;
   return loadCounters.every(k=>time(v[k]))&&Number.isFinite(v.dxLoad)&&v.dxLongestHighSec<=v.dxHighSec&&
@@ -117,13 +123,29 @@ export function bbLoadSummary(r){
     " по плану DirectX. Самый длинный отрезок без перерыва — "+clock(v.dxLongestHighSec)+
     ". В целевом диапазоне режима — "+clock(v.dxTargetSec)+".":"По средней загрузке нельзя определить, сколько времени карта работала при 90 % или выше.";
   const pulses=Number.isInteger(v.dxPulseCount)?(v.dxPulseCount?" Коротких попыток поднять нагрузку до 100% — "+v.dxPulseCount+". Достижение 100% не гарантировано.":" Условия для короткой пробы до 100% не выполнены.")+" Отсутствуют отдельные показания температуры.":"";
-  return {status,high,details:details+pulses+(v.dxCoolingSec>0?" Для охлаждения тестер снижал нагрузку на протяжении "+clock(v.dxCoolingSec)+".":"")};
+  let adaptive=null;
+  if(v.dxMode===2&&Number.isInteger(v.dxPulseCount)){
+    const known=measured&&Number.isFinite(v.dx70Sec);
+    const passed=known&&complete&&r.severity!=="critical"&&!v.displayResets&&!v.wheaEvents&&
+      v.dxObservedSec>=plan*.9&&v.dxObservedSec<=plan&&v.dx70Sec>=plan*.8&&v.dx70LongestSec>=60&&validCycle(r);
+    const result=!complete?"Тест не завершён":!known?"Нет данных":passed?"Подтверждён":"Не подтверждён";
+    const duration=known?clock(v.dx70Sec)+" из "+clock(plan):"Нет данных";
+    const fact="Адаптивный стресс-тест GPU · "+result.toLowerCase()+". "+
+      (known?"Загрузка от 70 % держалась "+duration+" (мин:с), дольше всего подряд — "+clock(v.dx70LongestSec)+".":"В отчёте нет замеров времени от 70 %.");
+    const effect="Часть температурных датчиков недоступна. "+(status==="Подтверждена"?"Длительная нагрузка от 90 % тоже подтверждена.":
+      "Длительная нагрузка от 90 % не подтверждена. Коротких пиков для этого недостаточно. В тяжёлой игре нагрев может быть выше.");
+    adaptive={status:result,duration,fact,effect,question:"Попросите показать нужную игру после прогрева. Обратите внимание на рывки и искажения изображения."};
+  }
+  const rule=adaptive?" "+adaptive.fact+" Для подтверждения нужны завершённый тест без ошибок, замеры за 90 % этапа DirectX и загрузка от 70 % не менее 80 % планового времени этапа, включая минуту подряд.":"";
+  return {status,high,adaptive,details:details+pulses+rule+(v.dxCoolingSec>0?" Для охлаждения тестер снижал нагрузку на протяжении "+clock(v.dxCoolingSec)+".":"")};
 }
 export function bbLoadRows(r){
   const load=bbLoadSummary(r);
-  return load&&(Number.isFinite(r.values.dxObservedSec)||Number.isFinite(r.values.dxCoolingSec))?[["GPU ≥ 90 % · мин:с",load.high,"render"],["Длительная нагрузка",load.status,"render"]]:[];
+  return load&&(load.adaptive||Number.isFinite(r.values.dxObservedSec)||Number.isFinite(r.values.dxCoolingSec))?[
+    ...(load.adaptive?[["Адаптивный стресс-тест",load.adaptive.status,"render"],["GPU ≥ 70 % · мин:с",load.adaptive.duration,"render"]]:[]),
+    ["GPU ≥ 90 % · мин:с",load.high,"render"],["Длительная нагрузка",load.status,"render"]]:[];
 }
-export const bbLoadRule="Для подтверждения нужны замеры за 90 % этапа DirectX и загрузка от 90 % не менее минуты подряд и 80 % этапа суммарно. Обе доли считаем от планового времени. Пропуски дольше двух секунд не учитываем. В слабом и стандартном режимах цель ниже. Отметка не влияет на балл.";
+export const bbLoadRule="Для подтверждения длительной нагрузки от 90 % нужны замеры за 90 % этапа DirectX и загрузка от 90 % не менее минуты подряд и 80 % этапа суммарно. Обе доли считаем от планового времени. Пропуски дольше двух секунд не учитываем. В слабом и стандартном режимах цель ниже. Отметка не влияет на балл.";
 function bbExtraMeasurements(r){
   if(!bbValidLoadTimes(r))return false;
   const k=r.kind,p=r.values;
