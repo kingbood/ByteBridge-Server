@@ -227,7 +227,7 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .bb-advice h3{margin:0 0 12px;font-size:18px;line-height:1.2;letter-spacing:-.4px}
 .bb-advice strong{display:flex;align-items:center;gap:8px;font-size:15px}
 .bb-advice strong:before{content:"";width:9px;height:9px;flex:none;border-radius:50%;background:#eda52c}
-.bb-advice.ok strong:before{background:#27b873}.bb-advice.bad strong:before{background:#ec524b}
+.bb-advice.ok strong:before{background:#27b873}.bb-advice.review strong:before{background:#e66a13}.bb-advice.bad strong:before{background:#ec524b}
 .bb-advice p,.bb-advice li{margin:8px 0 0;font-size:inherit;line-height:inherit;color:inherit}
 .bb-advice summary{font-weight:650;cursor:pointer;padding:12px 0 4px}
 .bb-advice summary:hover{text-decoration:underline;text-underline-offset:3px}

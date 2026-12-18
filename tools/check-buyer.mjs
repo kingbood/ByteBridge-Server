@@ -14,12 +14,12 @@ for(const cat of Object.keys(cats)){
   assert.ok(a.problems[0].effect&&a.problems[0].question);
 }
 for(const [cat,values] of [["gpu",{vramErrors:1,dxErrors:2}],["ram",{ramErrors:1}],["cpu",{cpuFp64Errors:1}],["ssd",{percentageUsed:100}],["hdd",{pending:2}]]){
-  assert.equal(guide(cat,values).tone,"bad");
+  assert.equal(guide(cat,values).tone,"review");
 }
 assert.equal(guide("cpu").tone,"ok");
 assert.equal(guide("mb").tone,"check");
 assert.equal(guide("gpu",{vramErrors:2,dxErrors:1},{signed:false}).problems.filter(p=>p.level===2).length,2);
-assert.equal(guide("gpu",{},{},{invalidSignature:true}).tone,"bad");
+assert.equal(guide("gpu",{},{},{invalidSignature:true}).tone,"review");
 assert.equal(guide("cpu",{},{finished:now-604800000}).tone,"check");
 assert.equal(guide("cpu",{stopC:90},{peaks:{temp:84}}).tone,"check");
 assert.equal(guide("cpu",{},{state:"incomplete"}).tone,"check");
@@ -33,3 +33,9 @@ for(const p of seeds.filter(bbIsExample)){
   assert.ok(!bbIsExample({...p,seller:"user"}));
 }
 console.log("Buyer advice and five example passports passed");
+assert.equal(guide("cpu").title,"Хороший результат проверки");
+assert.equal(guide("gpu",{vramErrors:12}).title,"Требуется дополнительная проверка");
+assert.equal(guide("ssd",{criticalWarning:1}).title,"Обнаружены ошибки");
+assert.equal(guide("cpu",{},{severity:"critical"}).tone,"bad");
+assert.equal(bbGuide({cat:"cpu"},null).title,"Стоит уточнить детали");
+assert.equal(bbGuide({cat:"cpu"},{kind:"cpu",state:"completed",errors:0,finished:now,signed:true},()=>({score:89}),null,now).title,"Можно рассмотреть покупку");
