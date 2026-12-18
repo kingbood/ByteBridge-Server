@@ -440,7 +440,7 @@ export function AssemblyCover(){
  const ref=useRef(null);
  useEffect(()=>{
  const canvas=ref.current,media=matchMedia("(prefers-reduced-motion: reduce)");
- let visible=false,frame,clock=0,previous=null,draw;
+ let animate=false,visible=false,frame,clock=0,previous=null,draw;
  function tick(now){
  if(!visible||document.hidden)return;
  if(previous===null||now-previous>=15){
@@ -449,12 +449,12 @@ export function AssemblyCover(){
  draw??=flight(canvas,true);
  draw(clock,-1,media.matches,{matrix:null})
  }
- if(!media.matches)frame=requestAnimationFrame(tick)
+ if(animate&&!media.matches)frame=requestAnimationFrame(tick)
  }
  function resume(){cancelAnimationFrame(frame);previous=null;if(visible&&!document.hidden)frame=requestAnimationFrame(tick)}
  function lost(e){e.preventDefault();cancelAnimationFrame(frame)}
  function restored(){draw=null;resume()}
- const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});
+ const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;animate=entry.intersectionRatio>=.4;resume()},{threshold:[0,.4]});
  const stopTheme=watchTheme(resume);observer.observe(canvas);
  canvas.addEventListener("webglcontextlost",lost);canvas.addEventListener("webglcontextrestored",restored);
  document.addEventListener("visibilitychange",resume);media.addEventListener("change",resume);
@@ -482,7 +482,14 @@ function flight(canvas,cover=false){
  for(const group of groups){
   group.points=Float32Array.from(group.points);
   if(group.assets)group.assets=Float32Array.from(group.assets);
-  if(group.axes)group.axes=Float32Array.from(group.axes)
+  if(group.axes)group.axes=Float32Array.from(group.axes);
+  if(cover&&!small&&!basic){
+   // The cover always uses the same samples. Keep original indices for scatter and fan axes.
+   const indices=[],limit=group.id===2||group.id===3||group.card?8:12;
+   for(let n=0;n<group.points.length;n+=4)
+    if(group.points[n+3]>=0||n%20<limit)indices.push(n);
+   group.indices=Uint32Array.from(indices)
+  }
  }
  const buf=new Float32Array(groups.reduce((a,g)=>a+g.points.length*2,30000));
  const palette=[[.09,.22,.52],[.21,.49,1],[1,.59,.19],[.77,.88,1]];
@@ -552,10 +559,12 @@ function flight(canvas,cover=false){
  if(light<.01)continue;
  const spin=sec*(j===6?1.95:j===3?2.45:1.55),cos=Math.cos(spin),sin=Math.sin(spin);
  const stride=small?(cover?24:focus>.1?8:12):basic?12:4;
- for(let n=0;n<s.length;n+=stride){
+ const indices=g.indices;
+ for(let k=0,end=indices?indices.length:s.length;k<end;k+=indices?1:stride){
+ const n=indices?indices[k]:k;
  let x=s[n],y=s[n+1],z=s[n+2];
  const h=s[n+3],orig=h<0,seed=orig?assets[-h-1]:(n*.618033989)%1;
- if(cover&&!small&&!basic&&orig&&(n%20>=12||((j===2||j===3||g.card)&&n%20>=8)))continue;
+
  if(seed>Math.min(1,light*1.25)||(!orig&&seed>.7&&h<8))continue;
  const axis=g.axes?.[n/4];
  if(axis){
@@ -750,7 +759,7 @@ function coverSequence(basic){
   arc[n*3+1]=Math.sin(theta)*39;
   arc[n*3+2]=Math.sin(n*17.3)*48;
  }
- return (t,options)=>{
+ function sequence(t,options){
   const phase=t%12,from=Math.floor(phase/4),to=(from+1)%3;
   const u=Math.max(0,(phase%4-2.45)/1.55),ease=u*u*(3-2*u);
   const a=clouds[from],b=clouds[to];
@@ -779,8 +788,10 @@ function coverSequence(basic){
   options.yaw=pose(1)+.15*Math.sin(t*.86);
   options.roll=pose(2)+.03*Math.cos(t);
   options.scale=options.h/pose(3);
+  sequence.moving=u>0;
   return u>0?points:a;
  }
+ return sequence
 }
 export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=false,art,chapter=0,paused=false,preview=false,active=false}){
  const host=useRef(null),controls=useRef(null),hover=useRef(false);
@@ -792,25 +803,13 @@ export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=
  let current=chapter,requested=chapter,still=paused,progress=0,clock=0;
 
  const compact=nativeInk&&matchMedia("(max-width:800px)").matches;
- let sequence;
+ let sequence,previousPoints,animate=true;
  const clouds=[];
  function scene(i){return clouds[i]??=art(i,basic)}
  function init(fallback=false){
- clouds.length=0;
+ clouds.length=0;previousPoints=null;
  canvas=document.createElement("canvas");node.replaceChildren(canvas);
  canvas.width=compact?576:preview?560:960;canvas.height=compact?312:preview?420:art?720:520;
- if(shared&&!nativeInk){
- // Reuse the assembly guide's context across the eight scrolling scenes.
- const ctx=canvas.getContext("2d");
- basic=engine().basic;
- const sequence=cycle?coverSequence(basic):null;
- const points=cycle?null:passport?passportCloud(basic):source(modelId,basic?.31:.84);
- driver={draw:options=>{
- ctx.clearRect(0,0,canvas.width,canvas.height);
- stamp(ctx,sequence?sequence(clock/1000,options):points,options);
- },dispose(){}};
- return
- }
  if(!fallback)try{
  const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
  if(gl)driver=gpu(canvas,gl)
@@ -818,18 +817,20 @@ export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=
  basic=!driver;
  if(basic){
  canvas=document.createElement("canvas");node.replaceChildren(canvas);
- canvas.width=640;canvas.height=art?480:347;driver=software(canvas)
+ if(shared&&!nativeInk){canvas.width=960;canvas.height=520}
+ else{canvas.width=640;canvas.height=art?480:347}
+ driver=software(canvas)
  }else canvas.onwebglcontextlost=()=>{
  if(disposed)return;
  driver=null;init(true);restart()
  };
  if(cycle)sequence=coverSequence(basic);
- else driver.set(art?scene(current):passport?passportCloud(basic):source(modelId,basic?.35:compact?.53:.84))
+ else driver.set(art?scene(current):passport?passportCloud(basic):source(modelId,basic?(shared&&!nativeInk?.31:.35):compact?.53:.84))
  }
  function draw(now){
  if(!visible||disposed||!ready||document.hidden)return;
  if(!driver)init();
- if(now-last>=(basic?95:preview&&!hover.current?66:32)){
+ if(now-last>=15){
  const dt=Math.min(now-last,100);
  if(cycle)clock=reduce.matches?0:clock+(last<0?0:now-last);
  last=now;
@@ -861,15 +862,20 @@ export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=
  scale:h/(pose[4]*1.4),pitch:pose[0]+.075*Math.sin(t*.8),
  yaw:pose[1]+.21*Math.sin(t*.79),roll:pose[2]+.035*Math.cos(t)
  };
- const options={paper:nativeInk&&paperMode(),w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
+ const options={paper:paperMode(),w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
  pitch:passport?.13+.07*Math.sin(t):.35+.06*Math.sin(t*.8),
  yaw:passport?-.31+.25*Math.sin(t*.79):-.34+.12*Math.sin(t*.86),
  roll:passport?.105+.035*Math.cos(t):.16+.025*Math.cos(t),
- ...motion,...(art?{scale:h/340}:{}),time:t*2.35,pointSize:preview?1.8:basic?1.98:compact?1.97:2.55,burst,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0};
- if(sequence)driver.set(sequence(clock/1000,options));
+ ...motion,...(art?{scale:h/340}:{}),time:t*2.35,pointSize:preview?1.8:basic?(shared&&!nativeInk?1.98*1.27:1.98):compact?1.97:2.55,burst,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0};
+ if(sequence){
+ const points=sequence(clock/1000,options);
+ // Morph frames share one mutable array. Resting models are immutable.
+ if(sequence.moving||points!==previousPoints)driver.set(points,sequence.moving);
+ previousPoints=points
+ }
  driver.draw(options)
  }
- if(art?!still:!reduce.matches)frame=requestAnimationFrame(draw)
+ if(animate&&(art?!still:!reduce.matches))frame=requestAnimationFrame(draw)
  }
  function restart(){cancelAnimationFrame(frame);last=-1000;if(!disposed&&visible&&ready)frame=requestAnimationFrame(draw)}
  if(art)controls.current=(next,frozen)=>{
@@ -877,39 +883,56 @@ export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=
   requested=next;still=frozen;restart()
  };
  if(passport||cycle)Promise.allSettled([document.fonts.load("117px Anton"),document.fonts.load('700 67px "Pixelify Sans"')]).then(()=>{ready=true;restart()});
- const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()});
- const theme=nativeInk?new MutationObserver(restart):null;
+ // Keep a full-detail still when only an edge of a journal card is visible.
+ const obs=new IntersectionObserver(([entry])=>{
+  visible=entry.isIntersecting;
+  animate=!nativeInk||entry.intersectionRatio>=.4;
+  restart()
+ },{threshold:nativeInk?[0,.4]:0});
+ const theme=new MutationObserver(restart);
  theme?.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
  obs.observe(node);reduce.addEventListener("change",restart);document.addEventListener("visibilitychange",restart);
  return ()=>{theme?.disconnect();controls.current=null;disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
  },[passport,modelId,shared,art,preview,cycle,nativeInk]);
- return <span className="jr-art" data-ink={nativeInk?"native":undefined} ref={host} aria-hidden="true"/>
+ return <span className="jr-art" data-ink="native" ref={host} aria-hidden="true"/>
 }
 
 import {assembly} from "./notebook-flight";
 // Use the same WebGL buffers, fan animation and pointer field as the assembly guide.
-function storyPainter(scenes,ctx,basic){
+function storyPainter(scenes,draw,basic){
  const cache=new Map();
  return (current,time,mouse)=>{
   const left=Math.floor(current),mix=current-left;
+  let overlay=false;
   for(const [index,weight] of [[left,1-mix],[left+1,mix]]){
    if(weight<=0)continue;
    const id=scenes[index],paper=id==="passport";
    if(!cache.has(id))cache.set(id,paper?passportCloud(basic):source(id,basic?.31:.84));
    const [pitch,yaw,roll,,height]=paper?[.13,-.31,.1,0,240]:poses[id];
    const burst=(1-weight)*.78;
-   ctx.globalAlpha=weight;
-   stamp(ctx,cache.get(id),{scale:600/(height*1.35),pitch:pitch+.06*Math.sin(time)+mouse.tilt,
+   draw(cache.get(id),{overlay,opacity:weight,scale:600/(height*1.35),pitch:pitch+.06*Math.sin(time)+mouse.tilt,
     yaw:yaw+.17*Math.sin(.85*time)+mouse.turn,roll:roll+.03*Math.cos(time),time:time*2.35,
     pointSize:2.55,burst,mx:mouse.x,my:mouse.y,power:mouse.power,radius:122});
+   overlay=true;
   }
-  ctx.globalAlpha=1;
  }
 }
 export function NotebookFlight({position,stage,caption,scenes}){
  const ref=useRef(null);
  useEffect(()=>{
-  const canvas=ref.current,ctx=canvas.getContext("2d");
+  const canvas=ref.current;
+  let driver,previous,basic;
+  function init(){
+   const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
+   basic=!gl;driver=gl?gpu(canvas,gl):software(canvas);
+   previous=null;render=null
+  }
+  function draw(points,options){
+   if(points!==previous)driver.set(points,!scenes);
+   previous=points;
+   driver.draw({w:960,h:600,cx:480,cy:300,pixel:1,power:0,mx:0,my:0,lagX:0,lagY:0,radius:100,burst:0,
+    paper:paperMode(),...options,pointSize:options.pointSize*(basic?1.27:1)})
+  }
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   let visible=false,raf,last=-1,render,current;
   const mouse={x:0,y:0,power:0,turn:0,tilt:0};
@@ -929,25 +952,30 @@ export function NotebookFlight({position,stage,caption,scenes}){
   function paint(now){
    if(!visible||document.hidden)return;
    if(!reduced.matches)raf=requestAnimationFrame(paint);
-   const basic=engine().basic;
-   if(last>=0&&now-last<(basic?88:32)&&!reduced.matches)return;
+   if(!driver)init();
+   if(last>=0&&now-last<15&&!reduced.matches)return;
    // Settle on a complete object even when the reader stops between chapters.
    const target=scenes?Math.round(position.current):position.current;
    if(last<0||reduced.matches)current=reduced.matches?Math.round(target):target;
    else current+=(target-current)*(1-Math.exp(-(now-last)/105));
+   if(Math.abs(target-current)<.00001)current=target;
    last=now;
-   render??=scenes?storyPainter(scenes,ctx,basic):assembly(basic);
+   render??=scenes?storyPainter(scenes,draw,basic):assembly(basic);
    const time=reduced.matches?0:now/1000;
-   ctx.clearRect(0,0,canvas.width,canvas.height);
    if(scenes)return render(Math.abs(target-current)<.01?target:current,time,mouse);
    const {points,field,pitch,yaw,roll}=render(current,time);
-   stamp(ctx,points,{scale:canvas.height/field,pitch:pitch+.025*Math.sin(time),yaw:yaw+.055*Math.sin(.85*time),roll,time,pointSize:2.55});
+   draw(points,{scale:canvas.height/field,pitch:pitch+.025*Math.sin(time),yaw:yaw+.055*Math.sin(.85*time),roll,time,pointSize:2.55});
   }
   function resume(){
    cancelAnimationFrame(raf);last=-1;
    if(visible&&!document.hidden)raf=requestAnimationFrame(paint);
   }
   function sync(){if(reduced.matches)resume()}
+  const stopTheme=watchTheme(resume);
+  function lost(e){e.preventDefault();cancelAnimationFrame(raf)}
+  function restore(){driver=null;resume()}
+  canvas.addEventListener("webglcontextlost",lost);
+  canvas.addEventListener("webglcontextrestored",restore);
   const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});
   observer.observe(canvas);
   document.addEventListener("visibilitychange",resume);
@@ -958,13 +986,15 @@ export function NotebookFlight({position,stage,caption,scenes}){
    surface.removeEventListener("pointermove",move);
    surface.removeEventListener("pointerleave",leave);
    surface.removeEventListener("pointercancel",leave);
-   observer.disconnect();cancelAnimationFrame(raf);
+   canvas.removeEventListener("webglcontextlost",lost);
+   canvas.removeEventListener("webglcontextrestored",restore);
+   stopTheme();observer.disconnect();cancelAnimationFrame(raf);driver?.dispose();
    document.removeEventListener("visibilitychange",resume);
    reduced.removeEventListener("change",resume);
    window.removeEventListener("scroll",sync);
    window.removeEventListener("resize",sync);
   };
  },[position,scenes]);
- return <div className="nb-figure"><div className="jr-art"><canvas ref={ref} width="960" height="600" role="img" aria-label={caption}/></div>
+ return <div className="nb-figure"><div className="jr-art" data-ink="native"><canvas ref={ref} width="960" height="600" role="img" aria-label={caption}/></div>
  <small><b>0{stage+1} / 0{scenes?.length??8}</b>　{caption}</small></div>
 }

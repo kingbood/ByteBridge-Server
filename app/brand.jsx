@@ -46,7 +46,7 @@ function wave(canvas, from, to, transitioning) {
   const ctx = canvas.getContext("2d");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let width, height, size, cols, cells;
-  let raf;
+  let raf, visible=false;
   const start = performance.now();
 
   function resize() {
@@ -77,6 +77,7 @@ function wave(canvas, from, to, transitioning) {
   }
 
   function frame(now) {
+    if (!visible || document.hidden) return;
     ctx.clearRect(0, 0, width, height);
     const t = (now - start) / 1000;
     if (width && height && !document.hidden) {
@@ -116,9 +117,11 @@ function wave(canvas, from, to, transitioning) {
           cell.visible = Math.random() < 0.22;
           cell.opacity = 0.06 + Math.random() * 0.10;
         }
+        if (!cell.visible) continue;
         const fade = Math.sin(Math.PI * (phase - cycle)) ** 2 * Math.min(1, elapsed / 0.65);
-        if (cell.visible)
-          square(radius, `rgba(255,255,255,${fade * cell.opacity})`);
+        ctx.globalAlpha=fade*cell.opacity;
+        square(radius,"white");
+        ctx.globalAlpha=1;
       }
     }
     if (!motion.matches) raf = requestAnimationFrame(frame);
@@ -130,12 +133,16 @@ function wave(canvas, from, to, transitioning) {
   const refresh = () => {
     cancelAnimationFrame(raf);
     if (motion.matches) ctx.clearRect(0, 0, width, height);
-    else raf = requestAnimationFrame(frame);
+    else if (visible && !document.hidden) raf = requestAnimationFrame(frame);
   };
+  const viewport=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;refresh()});
+  viewport.observe(canvas);
+  document.addEventListener("visibilitychange",refresh);
   motion.addEventListener("change", refresh);
   refresh();
   return () => {
     cancelAnimationFrame(raf);
+    viewport.disconnect();document.removeEventListener("visibilitychange",refresh);
     observer.disconnect();
     motion.removeEventListener("change", refresh);
     ctx.clearRect(0, 0, width, height);

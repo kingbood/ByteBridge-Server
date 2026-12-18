@@ -223,7 +223,7 @@ await writeFile(join(root, "index.html"), `<!doctype html>
 <meta charset="utf-8">
 <script>try{document.documentElement.classList.toggle("dark",localStorage.getItem("bytebridge.guide.theme")!=="light")}catch{}</script>
 <link rel="stylesheet" href="./about/story.css?v=softedge1">
-<script type="module" src="./about/story.js?v=courier"></script>
+<script type="module" src="./about/story.js?v=frames1"></script>
 <meta name="bytebridge-build" content="tester-pages-0.8.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ByteBridge · Локальная демоверсия</title>

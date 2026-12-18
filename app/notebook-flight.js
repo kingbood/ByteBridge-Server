@@ -49,7 +49,12 @@ export function assembly(basic){
  part("ram",15,"",.25,-23,3,28,.76);
  part("gpu",16,"chip",.3,39,1,-4,1.05);
  const out=new Float32Array(parts.reduce((n,a)=>n+a.points.length,0));
+ let cached,previousP;
  return function frame(p,time){
+  // The GPU still animates the camera. Only moving parts change the geometry.
+  if(cached&&p===previousP)return cached;
+  previousP=p;cached=null;
+  let moving=false;
   const [x,y,z,field,pitch,yaw,roll]=camera(p);
   const open=ease((p-1.05)/.75)*(1-ease((p-6.28)/.66));
   const split=Math.sin(open*Math.PI);
@@ -74,6 +79,7 @@ export function assembly(basic){
     let u=a[j],w=a[j+2];
     const axis=a[j+3];
     if(axis){
+     moving=true;
      const s=axis>0?spin:-spin;
      const r=u-axis;
      u=axis+r*cos+w*s;w=w*cos-r*s;
@@ -82,6 +88,8 @@ export function assembly(basic){
     out[count++]=a[j+4]*light;out[count++]=a[j+5]*light;out[count++]=a[j+6]*light;out[count++]=a[j+7];
    }
   }
-  return {points:out.subarray(0,count),field:field+100*split,pitch,yaw,roll};
+  const result={points:out.subarray(0,count),field:field+100*split,pitch,yaw,roll};
+  if(!moving)cached=result;
+  return result;
  };
 }

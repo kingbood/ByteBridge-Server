@@ -28,16 +28,15 @@ export function BannerSky(){
   let seed=762;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const pts=Float32Array.from({length:6300},rand);
-  let frame,last=0,clock=0,visible=false;
+  let frame,density=1,count=0,last=0,clock=0,visible=false;
   function paint(now){
    if(!visible||document.hidden)return;
    if(!motion.matches)frame=requestAnimationFrame(paint);
-   if(last&&now-last<32)return;
+   if(last&&now-last<15)return;
    if(last)clock+=Math.min(.13,(now-last)/1000);
    last=now;
    const w=canvas.width,h=canvas.height,t=clock*.18;
-   const density=w/canvas.clientWidth;
-   const count=Math.min(2100,Math.max(320,Math.round(w*h/(density*density*134))));
+
    ctx.clearRect(0,0,w,h);
    for(let i=0;i<count*3;i+=3){
     const s=pts[i+2],depth=s*83%1,bend=pts[i+1]-.5;
@@ -48,6 +47,7 @@ export function BannerSky(){
     if(s>.83)y=1.65*bend+.085*drift;
     const glow=depth**3,pulse=.5+.5*Math.sin(t*2.1+s*187);
     const size=Math.max(1.8,Math.min(9,(2.3+glow*4.3+pulse*.5)*density));
+    if(Math.abs(y)>=.86)continue;
     ctx.globalAlpha=(1-smooth(.62,.86,Math.abs(y)))*(.27+.43*glow+.13*pulse);
     ctx.drawImage(atlas,Math.round(pulse*31)*32,0,32,32,((1+x)*w-size)/2,((1-y)*h-size)/2,size,size)
    }
@@ -58,7 +58,11 @@ export function BannerSky(){
   }
   const resize=new ResizeObserver(()=>{
    const d=Math.min(2,devicePixelRatio);
-   canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);resume()
+   const width=canvas.clientWidth,height=canvas.clientHeight;
+   canvas.width=Math.round(width*d);canvas.height=Math.round(height*d);
+   density=canvas.width/(width||1);
+   count=width?Math.min(2100,Math.max(320,Math.round(canvas.width*canvas.height/(density*density*134)))):0;
+   resume()
   });
   const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});
   resize.observe(canvas);observer.observe(canvas);

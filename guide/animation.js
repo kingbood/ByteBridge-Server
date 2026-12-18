@@ -154,7 +154,7 @@ export function animate(highlight){
     frame=0;
     if(document.hidden)return;
     const dt=min(70,now-last);
-    if(!dirty&&dt<(low?40:27))return request();
+    if(!dirty&&dt<15)return request();
     last=now;
     if(layout){
       sky();drawOrbit=orbit();
@@ -178,7 +178,7 @@ export function animate(highlight){
   button.onclick=()=>{frozen=!frozen;state()};
   motion.onchange=()=>{frozen=motion.matches;state()};
   document.getElementById("drawer").addEventListener("close",refresh);
-  document.addEventListener("visibilitychange",refresh);
+  document.addEventListener("visibilitychange",()=>{cancelAnimationFrame(frame);frame=0;refresh()});
   addEventListener("scroll",refresh,{passive:true});
   addEventListener("resize",resize);
   new MutationObserver(resize).observe(document.documentElement,{attributes:true,attributeFilter:["class"]});

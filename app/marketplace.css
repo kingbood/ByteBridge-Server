@@ -800,7 +800,6 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .jr-featured .jr-art,.jr-cards .jr-art{display:block;width:100%;aspect-ratio:24/13;overflow:hidden}
 .jr-art canvas{display:block;width:100%;height:auto;pointer-events:none}
 .jr-assembly-art{display:block;width:100%;height:auto}
-html:not(.dark) :is(.jr-art:not([data-ink]),bb-cloud) canvas,
 html:not(.dark) canvas.promo-sky{
  filter:url("#bb-paper-ink")
 }
