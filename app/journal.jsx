@@ -12,28 +12,35 @@ function Credit({id}){
  const href=code==="pd"?url:"https://creativecommons.org/"+(zero?"publicdomain/":"licenses/")+code+"/";
  return <small className="jr-credit">Фото · <a href={url} target="_blank" rel="noopener noreferrer">{name}</a> · <a href={href} target="_blank" rel="noopener noreferrer">{license}</a></small>
 }
-function Cover({start,guide=false,label}){
+function AssemblyIntro({start,label}){
  return <div className="jr-cover">
   <div><span className="jr-label">Практикум　/　{chapters.length} шагов</span>
-  {guide?<h1>Как собрать<br/>свой ПК</h1>:<h2>Как собрать<br/>свой ПК</h2>}
+  <h1>Как собрать<br/>свой ПК</h1>
   <p>От пустого корпуса до первого запуска. Разберёмся, куда вставить каждую деталь, как отличить похожие кабели и что проверить до включения.</p>
-  <button className="jr-primary" onClick={start}>{label} <span aria-hidden="true">{guide?"↓":"↗"}</span></button></div>
-  {guide?<Constellation/>:<AssemblyCover/>}
+  <button className="jr-primary" onClick={start}>{label} <span aria-hidden="true">↓</span></button></div>
+  <Constellation/>
  </div>
 }
 const guides=[
- {href:"#why-bytebridge",tag:"С чего начать",title:"Для чего нужен ByteBridge",summary:"Почему новые детали дорожают, стоит ли бояться майнинга и как проверить покупку с рук.",icon:"M3 5h18v14H3z M9 9a3 3 0 1 1 4 3l-1 1 M12 16h.01"},
+ {href:"#pc-guide",tag:"Практикум",title:"Как собрать свой ПК",summary:"От пустого корпуса до первого запуска. Покажем, куда вставить каждую деталь и как подключить кабели.",icon:"M3 4h18v13H3z M8 21h8 M12 17v4 M9 8l-2 2 2 2 M15 8l2 2-2 2"},
  {href:"#notebook-guide",tag:"Диагностика",title:"Как проверяется ноутбук",summary:"Разберитесь, как осмотреть ноутбук, запустить проверку и прочитать результаты.",icon:"M4 5h16v12H4z M2 20h20"},
  {passport:true,href:"./method.html?v=1.5.3",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Разберитесь, что означают звёзды и класс состояния, как рассчитан балл и каких данных может не хватать.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
  {href:"./ByteBridge-3D.html?v=1.5.3#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
 ];
 export function Journal({go}){
  return <section className="jr"><div className="jr-mast"><h1>Журнал ByteBridge</h1><span>Сборка и диагностика</span></div>
- <Cover start={()=>go("pc-guide")} label="Открыть инструкцию"/>
+ <div className="jr-cover jr-featured">
+  <div><span className="jr-label">Гид покупателя　/　3 минуты</span>
+   <h2>Для чего нужен ByteBridge</h2>
+   <p>Почему новые детали дорожают, стоит ли бояться майнинга и как проверить покупку с рук? Разберёмся на примере двух одинаковых видеокарт с разницей в цене 6 000 ₽.</p>
+   <button className="jr-primary" onClick={()=>go("why-bytebridge")}>Читать статью <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg></button>
+  </div>
+  <GuideArt shared modelId={8}/>
+ </div>
  <h2 className="jr-heading">Ещё в журнале</h2>
  <div className="jr-cards">{guides.map(({href,tag,title,summary,icon,passport})=>
  <a key={href} href={href} onClick={e=>{if(href.startsWith("#")&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();go(href.slice(1))}}} target={href.startsWith("#")?"_self":"_blank"} rel="noopener noreferrer">
- {href==="#why-bytebridge"?<GuideArt shared modelId={8}/>:href==="#notebook-guide"?<NotebookArt/>:<GuideArt passport={passport}/>}
+ {href==="#pc-guide"?<AssemblyCover/>:href==="#notebook-guide"?<NotebookArt/>:<GuideArt passport={passport}/>}
  <span className="jr-label"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={icon}/></svg>{tag}</span>
  <strong>{title} <span aria-hidden="true"><svg width="0.8em" height="0.8em" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg></span></strong><span>{summary}</span>
  </a>)}</div></section>
@@ -89,7 +96,7 @@ export function Assembly({go,fromBuild=false}){
  },[]);
  return <article ref={root} className="jr jr-guide">
  <button className="jr-back" onClick={()=>go(fromBuild?"build":"hub")}>← {fromBuild?"К конфигуратору":"Журнал ByteBridge"}</button>
- <Cover guide start={()=>jump(pending<0?chapters.length:pending)} label={pending<0?"ПК в сборе":done.length?"Продолжить с шага "+(pending+1):"Начать сборку"}/>
+ <AssemblyIntro start={()=>jump(pending<0?chapters.length:pending)} label={pending<0?"ПК в сборе":done.length?"Продолжить с шага "+(pending+1):"Начать сборку"}/>
  <div className="jr-bar" ref={bar}>
  <button onClick={()=>go(fromBuild?"build":"hub")}>← {fromBuild?"К сборке":"Журнал"}</button>
  <select aria-label="Перейти к разделу" value={active} onChange={e=>jump(Number(e.target.value))}>
