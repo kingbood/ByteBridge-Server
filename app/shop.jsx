@@ -9,7 +9,7 @@ import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
 import { canPost, observeLayout, publishing, desktopOnly } from "./publishing";
-import {PortableNotebook,launchNotebook} from "./laptop-view";
+import {NotebookOrder,PortableNotebook,launchNotebook} from "./laptop-view";
 import { usesTester, launchTester, BuyerCheck, Comparison } from "./tester";
 import { Sun, Moon } from "lucide-react";
 import { badges, outcomes } from "./moderation";
@@ -158,7 +158,7 @@ function Fps({ gpu }) {
     active = sizes.includes(res) ? res : sizes[0],
     shown = rows.filter((x) => x.resolution === active);
   return (
-    <section className="panel fps">
+    <section className="fps">
       <div className="row">
         <h2>FPS в играх</h2>
         <select
@@ -721,6 +721,7 @@ export default function Shop({ initialId = "" }) {
           <button className="city-trigger" aria-label={`Выбрать город: ${city || "Все города"}`} onClick={() => open("city")}>
             <MapPin size={19} /><span>{city || "Все города"}</span><ChevronDown size={14} />
           </button>
+          <div className="nav-actions">
           <button
             className="navheart"
             title="Корзина"
@@ -757,6 +758,7 @@ export default function Shop({ initialId = "" }) {
           >
             <UserRound size={22} />
           </button>
+          </div>
         </nav>
       </header>}
       {screen !== "profile" && <BrandHeader brand={mark} screen={screen} go={go} open={open} />}
@@ -1547,7 +1549,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       </div>
     </div>
     <section className="bb-order-check" aria-label="Сверка и действия по заказу">
-      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>Когда получите товар, подтвердите получение. Затем можно будет проверить комплектующее.</p></>}
+      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>Когда получите товар, подтвердите получение. Затем можно будет сверить товар с паспортом.</p></>}
       {o.state === "ordered" && (
         <button
           className="primary"
@@ -1556,6 +1558,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
           Подтвердить получение
         </button>
       )}
+      {p.cat==="laptop"&&<NotebookOrder order={o} update={update} busy={busy}/> }
       {usesTester(p.cat)&&!p.report&&!o.invalidSignature&&!p.invalidSignature&&<BuyerCheck order={o} p={p} busy={busy} update={update} toast={toast} />}
       {o.invalidSignature ? <p role="alert">Подпись проверки не подтверждена</p> : o.recheck && <ReportFacts report={o.recheck} />}
       {o.state === "received" && p.report && <TestConnection id={o.id} purpose="recheck" db={db} update={update} busy={busy} toast={toast} />}
@@ -1564,7 +1567,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
           {p.report || p.invalidSignature ?
             o.recheck?.comparison === "MATCH" && o.recheck.result === "PASS" && !p.invalidSignature &&
             <button className="primary" disabled={busy} onClick={()=>update("check",o.id,{confirm:true,reportId:o.recheck.id})}>Подтвердить соответствие</button>
-            : !usesTester(p.cat)&&<button className="primary" onClick={() => open("check", o.id)}>Повторная диагностика</button>}
+            : p.cat!=="laptop"&&!usesTester(p.cat)&&<button className="primary" onClick={() => open("check", o.id)}>Повторная диагностика</button>}
           <button
             className="secondary"
             onClick={() => open("dispute", o.id)}
@@ -1577,7 +1580,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       {o.decision && <b>{outcomes[o.decision]}</b>}
       {o.result && <b>Решение · {o.result}</b>}
 
-      {o.state==="done"&&!o.buyerReport&&!o.recheck&&!o.invalidSignature&&<p>Сделка завершена. Отчёт о сверке недоступен.</p>}
+      {o.state==="done"&&!o.notebookCheck&&!o.buyerReport&&!o.recheck&&!o.invalidSignature&&<p>Сделка завершена. Отчёт о сверке недоступен.</p>}
     </section>
   </article>;
 }

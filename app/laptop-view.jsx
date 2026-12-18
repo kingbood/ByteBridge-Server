@@ -1,4 +1,4 @@
-import {referenceFor,parseReference,rememberLaunch,checkIdentity,readPacket} from "./notebook-identity.js";
+import {parseReference,rememberLaunch,checkIdentity,readPacket} from "./notebook-identity.js";
 import React,{useEffect,useRef,useState} from "react";
 const slot=id=>"bb.nb."+id;
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,"0")).join("");
@@ -71,12 +71,6 @@ export function NotebookCard({p,update,busy,toast,editable}){
  if(!editable)return pin?.fingerprint?<div className="stack">
   <button className="secondary" onClick={start}>Сверить экземпляр</button>
   <small>На этом ноутбуке выберите в тестере «Сверить экземпляр без нагрузки». Дождитесь ответа здесь.</small>
-  {!p.portable&&p.notebookPin&&<button className="link" onClick={async()=>{
-   const url=new URL(location.href);
-   url.search="";url.hash="verify-notebook/"+referenceFor(p);
-   try{await navigator.clipboard.writeText(url.href);status("Ссылка скопирована. Сохраните её до передачи и откройте на полученном ноутбуке.")}
-   catch{status(<input aria-label="Ссылка для сверки" readOnly value={url.href} onFocus={e=>e.target.select()}/>)}
-  }}>Скопировать ссылку для сверки</button>}
   <strong role="status">{message}</strong>
  </div>:null;
  return <section className="panel stack">
@@ -106,5 +100,64 @@ export function PortableNotebook({code}){
  <p>Сравните этот код с сохранённым паспортом. Используйте ссылку, которую вы сохранили до получения ноутбука. Данные в ссылке не подписаны сервером.</p>
  <NotebookCard p={p} editable={false}/>
  <a className="link" download href="./ByteBridge-Setup.exe?v=1.5.3">Скачать тестер для Windows x64</a>
+ </section>
+}
+
+export function NotebookOrder({order,update,busy}){
+ const {id,lot,state,notebookName,notebookCheck:result}=order;
+ const key="bb.nb.order."+id;
+ const [secret,setSecret]=useState(()=>sessionStorage.getItem(key));
+ const [message,status]=useState("");
+ const ref=useRef(update);ref.current=update;
+ const ready=state==="received"&&!!notebookName;
+ async function start(){
+  const data=await update("beginNotebookOrder",id);
+  if(!data?.session?.secret)return;
+  const token=data.session.secret;
+  sessionStorage.setItem(key,token);
+  setSecret(token);
+  status("");
+  location.href="bytebridge://laptop/"+lot.replaceAll("-","")+"/"+token;
+ }
+ useEffect(()=>{
+  if(!ready||!secret||location.origin!=="https://kingbood.github.io")return;
+  const controller=new AbortController();
+  const ticket=lot.replaceAll("-","");
+  let timer;
+  function stop(){
+   controller.abort();clearTimeout(timer);clearTimeout(limit);
+  }
+  function finish(msg){
+   stop();
+   if(sessionStorage.getItem(key)===secret){
+    sessionStorage.removeItem(key);setSecret(null);status(msg);
+   }
+  }
+  const limit=setTimeout(()=>finish("Ответ не получен. Запустите сверку ещё раз."),21600000);
+  async function poll(){
+   let report;
+   try{report=await receive(ticket,secret,controller.signal)}catch{}
+   if(controller.signal.aborted)return;
+   if(!report){timer=setTimeout(poll,3000);return}
+   const data=await ref.current("finishNotebookOrder",id,{secret,report});
+   finish(data?"":"Ответ не подтверждён. Повторите сверку.");
+  }
+  timer=setTimeout(poll,1800);
+  return stop;
+ },[ready,secret,key,id,lot]);
+ if(state==="ordered")return null;
+ if(!notebookName)return <p>В этом заказе нет отпечатка ноутбука. Подтвердить совпадение по названию модели нельзя.</p>;
+ const matched=result?.comparison==="MATCH";
+ return <section className="stack">
+  <h2>Сверка с паспортом продавца</h2>
+  <b>{notebookName}</b>
+  {result&&<strong role="status">{matched?"Производитель, модель и аппаратный отпечаток совпали.":"Совпадение не подтверждено. Проверьте модель и повторите сверку. Если расхождение останется, свяжитесь с продавцом."}</strong>}
+  {ready&&<>
+   <p>На полученном ноутбуке откройте тестер и выберите «Сверить экземпляр без нагрузки». Оставьте вкладку открытой. Результат появится здесь автоматически.</p>
+   <small>Сверка подтверждает экземпляр. Для оценки состояния нужна диагностика.</small>
+   <button className="secondary" disabled={busy} onClick={start}>{secret?"Открыть тестер повторно":result?"Повторить сверку":"Проверить ноутбук"}</button>
+   <span role="status">{secret?"Ждём ответ из тестера…":message}</span>
+   {matched&&!secret&&<button className="primary" disabled={busy} onClick={()=>update("check",id,{confirm:true,reportId:result.id})}>Подтвердить соответствие</button>}
+  </>}
  </section>
 }

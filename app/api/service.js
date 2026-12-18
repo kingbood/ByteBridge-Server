@@ -1,3 +1,4 @@
+import {notebookSnapshot,launchDigest,compareNotebook} from "../notebook-order.js";
 import {validBuild} from "../build-selection.js";
 import {bindNotebook,checkIdentity} from "../notebook-identity.js";
 import {normalizeLaptop,laptopAdvice} from "../laptop.js";
@@ -298,7 +299,12 @@ export async function handleRequest(req, env, user) {
           if (!await validOriginal(key)) return fail("Отчёт недоступен или подпись неверна");
           const simulate=env.BB_PAGES&&a.previewOrder===true;
           const original=await one("SELECT seller,data FROM lots WHERE id=?",key);
-          const passport=original&&JSON.parse(original.data).hardwareCheck;
+          const listing=original&&JSON.parse(original.data);
+          let passport=listing?.hardwareCheck;
+          if(listing?.cat==="laptop"){
+            try{passport=notebookSnapshot(listing,key)}
+            catch{return fail("Нужен паспорт ноутбука с подтверждённым отпечатком.")}
+          }
           if(simulate&&(!passport||original.seller!==id))return fail("Нужен свой опубликованный товар с отчётом");
           const r = await env.DB.batch([
             stmt(
@@ -321,6 +327,25 @@ export async function handleRequest(req, env, user) {
         next = uuid;
         break;
       }
+      case "beginNotebookOrder":
+      case "finishNotebookOrder": {
+        if(!env.BB_PAGES)return fail("Недоступно");
+        const row=await one("SELECT o.lot,p.saleRef,p.buyerReport FROM orders o JOIN order_passports p ON p.orderId=o.id WHERE o.id=? AND o.buyer=? AND o.state='received'",key,id);
+        const sale=row&&JSON.parse(row.saleRef);
+        if(sale?.kind!=="laptop"||sale.lot!==row.lot)return fail("Нет паспорта в заказе.");
+        let result;
+        if(a.type==="beginNotebookOrder"){
+          const secret=(crypto.randomUUID()+crypto.randomUUID()).replaceAll("-","");
+          result={digest:await launchDigest(secret),started:now};
+          session={secret};
+        }else{
+          try{result=await compareNotebook(sale,JSON.parse(row.buyerReport),a,now)}
+          catch(e){return fail(e.message)}
+        }
+        const write=await run("UPDATE order_passports SET buyerReport=? WHERE orderId=? AND buyerReport IS ? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND state='received')",JSON.stringify(result),key,row.buyerReport,key);
+        if(!write.meta.changes)return fail("Заказ изменился. Обновите страницу.");
+        break;
+      }
       case "receive":
       case "check":
       case "dispute":
@@ -332,7 +357,16 @@ export async function handleRequest(req, env, user) {
         let protectedCheck=false;
         if (a.type === "check") {
           const pin=await one("SELECT * FROM order_passports WHERE orderId=?",key);
-          if(pin||env.BB_PILOT){
+          const saleRef=pin&&!env.BB_PILOT&&JSON.parse(pin.saleRef);
+          if(saleRef?.kind==="laptop"){
+            const latest=JSON.parse(pin.buyerReport);
+            if(saleRef.lot!==order.lot||latest?.comparison!=="MATCH"||a.confirm!==true||latest.id!==a.reportId)
+              return fail("Сначала подтвердите совпадение ноутбука с паспортом.");
+            protectedCheck=true;
+          }else if(!pin&&env.BB_PAGES&&(seeds.find(s=>s.id===order.lot)?.cat==="laptop"||
+            JSON.parse((await one("SELECT data FROM lots WHERE id=?",order.lot))?.data||"{}").cat==="laptop")){
+            return fail("В заказе нет отпечатка ноутбука.");
+          }else if(pin||env.BB_PILOT){
             const latest=pin?.buyerReport&&JSON.parse(pin.buyerReport);
             if(!latest||(!env.BB_PILOT&&!bbSamePlan(JSON.parse(pin.saleRef),latest.summary))||latest.comparison!=="MATCH"||latest.summary.state!=="completed"||latest.summary.errors!==0||
                 a.confirm!==true||latest.id!==a.reportId||(env.BB_PILOT&&!env.BB_PILOT.validConfirmation(order,pin,latest)))
@@ -485,6 +519,11 @@ export async function handleRequest(req, env, user) {
       questions, subscriptions, activity, popularity,
       orders: orders.map(({comparisonData,saleRef,...o}) => {
         let buyerReport=null,invalidSignature=byOrder.has(o.id) && !byOrder.get(o.id);
+        const snapshot=saleRef&&!env.BB_PILOT&&JSON.parse(saleRef);
+        if(snapshot?.kind==="laptop"){
+          const result=JSON.parse(comparisonData);
+          return {...o,notebookName:snapshot.name,notebookCheck:result?.comparison?result:null};
+        }
         if(comparisonData){
           try{
             const r=JSON.parse(comparisonData);

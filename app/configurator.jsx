@@ -1,11 +1,10 @@
 import React from "react";
-import {Box,Plus,Trash2,ChevronRight,Bookmark,BookOpen,RotateCcw,ShieldCheck,TriangleAlert,ArrowLeftRight} from "lucide-react";
+import {Plus,Trash2,ChevronRight,Bookmark,BookOpen,RotateCcw,ShieldCheck,TriangleAlert,ArrowLeftRight} from "lucide-react";
 import {cats,slots,examples,money} from "./parts.js";
 
 export function Configurator({build,setBuild,summary,choose,open,go,Photo,Fps,dark,busy,buildSaved}){
  const {rows,count,issues,watts,total,unpriced,changes,unavailable}=summary;
  const complete=count===slots.length;
- const [budget,setBudget]=React.useState(()=>{try{return localStorage.getItem("bb.build.budget")||""}catch{return ""}});
  return <section className="pc-config">
   <div className="row flex"><h1>Конфигуратор ПК</h1>
    <div className="line"><button className="link" onClick={()=>setBuild(examples)}><RotateCcw size={16}/>Пример сборки</button>
@@ -33,14 +32,9 @@ export function Configurator({build,setBuild,summary,choose,open,go,Photo,Fps,da
    <aside className="stack">
     <div className="stack pc-summary">
      <small>{unpriced?"Сумма известных цен":"Стоимость сборки"}</small><strong>{money(total)}</strong>
-     <label className="pc-budget">Бюджет, ₽<input type="text" inputMode="numeric" placeholder="Без ограничения" value={budget} onChange={e=>{
-      const value=e.target.value.replace(/[^0-9]/g,"").slice(0,9);
-      setBudget(value);try{localStorage.setItem("bb.build.budget",value)}catch{}
-     }}/></label>
-     {Number(budget)>0&&<div aria-live="polite" className={total>Number(budget)?"notice warn":""}>{total>Number(budget)?"Сверх бюджета на ":"Осталось "}{money(Math.abs(Number(budget)-total))}{unpriced>0?" · без позиций с неизвестной ценой":""}</div>}
      {changes.length>0&&<small>Цены обновлены по объявлениям. Сохраните сборку ещё раз, чтобы зафиксировать новые цены.</small>}
      <div className={"notice "+(issues.length?"warn":"")} aria-live="polite">
-      <div className="line">{issues.length?<TriangleAlert/>:<ShieldCheck/>}<b>{issues.length?"Проверьте совместимость":complete?"Явных конфликтов нет":"Сборка не завершена"}</b></div>
+      <div className="line" data-compatibility={issues.length?"conflict":complete?"compatible":"pending"}>{issues.length?<TriangleAlert/>:<ShieldCheck/>}<b>{issues.length?"Проверьте совместимость":complete?"Явных конфликтов нет":"Сборка не завершена"}</b></div>
       {issues.map(t=><p key={t}>{t}</p>)}
       {!complete&&<p>Осталось выбрать {slots.length-count} из {slots.length}.</p>}
       {rows.case&&!rows.case[6]&&<p>Уточните допустимую высоту кулера для корпуса.</p>}
@@ -50,7 +44,6 @@ export function Configurator({build,setBuild,summary,choose,open,go,Photo,Fps,da
      <button className="primary" disabled={busy||!count||(buildSaved&&!changes.length)} onClick={()=>open("save-build")}><Bookmark size={18}/>{buildSaved&&!changes.length?"Сохранено":"Сохранить сборку"}</button>
      <button className="secondary" onClick={()=>go("saved-builds")}>Сохранённые сборки <ChevronRight size={16}/></button>
      <button className="link" onClick={()=>choose("pc-guide")}><BookOpen size={18}/>Как собрать свой ПК</button>
-     <button className="link" onClick={()=>choose("hub")}><Box size={17}/>Журнал ByteBridge</button>
     </div>
     {complete&&!issues.length&&rows.gpu[4]&&<Fps gpu={rows.gpu[4]}/>}
    </aside>

@@ -181,7 +181,7 @@ export function Detail({
     mine&&published&&h("details",{onKeyDown:e=>{if(e.key==="Escape")e.currentTarget.open=false},onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}},
       h("summary",{className:"bb-heart",title:"Действия с объявлением","aria-label":"Действия с объявлением"},glyph("more")),
       h("div",null,h("button",{disabled:busy,onClick:()=>{if(confirm("Снять объявление с публикации? Оно останется в вашем профиле."))update("withdraw",p.id)}},"Снять с публикации"),
-      db.localDemo&&p.hardwareCheck&&h("button",{disabled:busy,onClick:()=>update("buy",p.id,{previewOrder:true})},"Создать демозаказ для сверки"))));
+      db.localDemo&&(p.hardwareCheck||p.laptopReport?.info?.fingerprint)&&h("button",{disabled:busy,onClick:()=>update("buy",p.id,{previewOrder:true})},"Создать демозаказ для сверки"))));
   const archive=globalThis.bbPages?.archive;
   const expired=archive&&mine&&p.state==="ready"&&p.hardwareCheck&&!archive.fresh(p.hardwareCheck);
   const candidates=archive&&posting&&mine&&tester&&p.state==="draft"?archive.list().filter(r=>r.kind===p.cat&&archive.usable(r)):[];

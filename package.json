@@ -13,7 +13,7 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "pages": "node tools/build-pages.mjs",
-    "test": "node --test tools/check-handoff.mjs tools/check-calibration.mjs && node tools/check.mjs && node tools/check-tester.mjs && node tools/check-condition.mjs && node tools/check-brand.mjs && node tools/check-buyer.mjs",
+    "test": "node --test tools/check-orders-and-cities.mjs tools/check-handoff.mjs tools/check-calibration.mjs && node tools/check.mjs && node tools/check-tester.mjs && node tools/check-condition.mjs && node tools/check-brand.mjs && node tools/check-buyer.mjs",
     "test:worker": "node tools/check-worker.mjs",
     "db:local": "node tools/local-db.mjs"
   },

@@ -1,31 +1,12 @@
-// Названия и регионы по данным Википедии, сгруппированы для поиска.
-// https://github.com/pensnarik/russian-cities/tree/e4ba0919bcdfb00debe96798a0810d9091a7bfc2 · https://creativecommons.org/licenses/by-sa/4.0/
 import React from "react";
-import places from "./cities.json";
-const key = s => s.trim().toLowerCase().replaceAll("ё","е").replace(/[\s,‐‑–-]+/g," ");
-const counts = new Map();
-for(const [city] of places) counts.set(key(city), (counts.get(key(city))||0)+1);
-const cities = places.map(([city,region]) => ({
-  city,region,name:key(city),area:key(region),
-  value:counts.get(key(city))>1 ? city+", "+region : city
-}));
-
+import {cityKey as key,searchCities} from "./city-search.js";
 export default function ListingCity({value,onChange}) {
   const id=React.useId(), field=React.useRef(null), list=React.useRef(null);
   const [open,setOpen]=React.useState(false), [active,setActive]=React.useState(-1);
   const [limit,setLimit]=React.useState(60), [up,setUp]=React.useState(false);
   const [all,setAll]=React.useState(false);
   const query=all?"":key(value);
-  const matches=React.useMemo(()=>{
-    if(!query)return cities;
-    const groups=[[],[],[],[]];
-    for(const c of cities){
-      const rank=c.name===query?0:c.name.startsWith(query)?1:c.name.includes(query)?2:
-        c.area.includes(query)||key(c.value).includes(query)?3:-1;
-      if(rank>=0)groups[rank].push(c);
-    }
-    return groups.flat();
-  },[query]);
+  const matches=React.useMemo(()=>searchCities(query),[query]);
   function show(full){
     const box=field.current.getBoundingClientRect();
     setUp(innerHeight-box.bottom<270 && box.top>innerHeight-box.bottom);
@@ -70,7 +51,7 @@ export default function ListingCity({value,onChange}) {
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       {open&&<div className={"bb-city-menu"+(up?" above":"")}>
-        <div ref={list} id={id+"-list"} role="listbox" aria-label="Города России"
+        <div ref={list} id={id+"-list"} role="listbox" aria-label="Города"
           onMouseDown={e=>e.preventDefault()}
           onScroll={e=>{const el=e.currentTarget;if(el.scrollTop+el.clientHeight>=el.scrollHeight-60&&limit<matches.length)setLimit(limit+60)}}>
           {matches.slice(0,limit).map((c,i)=><div key={c.value} role="option" id={id+"-"+i}

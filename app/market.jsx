@@ -1,3 +1,4 @@
+import {cityKey,searchCities} from "./city-search.js";
 import React, { useState, useSyncExternalStore } from "react";
 import { Check, MapPin, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { money } from "./parts";
@@ -55,15 +56,16 @@ const popularCities = [
   "Владивосток", "Иркутск", "Волгоград", "Саратов", "Хабаровск", "Томск",
 ];
 
-export const cityKey = (name = "") => name.trim().toLowerCase().replaceAll("ё", "е").replace(/[\s-]+/g, " ");
+export {cityKey};
 
 export function CityPicker({ current, listings, choose }) {
   const [query, setQuery] = useState("");
-  const cities = new Map(
-    [...popularCities, ...listings.filter(Boolean), ...(current ? [current] : [])]
-      .map((city) => [cityKey(city), city]),
-  );
-  const results = [...cities.values()].filter((city) => cityKey(city).includes(cityKey(query)));
+  const [limit,setLimit]=useState(60);
+  const local=[...popularCities,...listings,...(current?[current]:[])].filter(Boolean);
+  const matches=searchCities(query).map(c=>c.value);
+  const extra=local.filter(c=>cityKey(c).includes(cityKey(query)));
+  const ordered=query.trim()?[...matches,...extra]:[...extra,...matches];
+  const results=[...new Map(ordered.map(c=>[cityKey(c),c])).values()];
   return (
     <>
       <h2 id="city-title">Выберите город</h2>
@@ -74,15 +76,15 @@ export function CityPicker({ current, listings, choose }) {
           aria-label="Поиск города"
           placeholder="Например, Казань"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {setLimit(60);setQuery(event.target.value)}}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing && results.length === 1)
               choose(results[0]);
           }}
         />
       </label>
-      <ul className="city-list">
-        {(!query.trim() ? ["", ...results] : results).map((city) => (
+      <ul key={query} className="city-list" onScroll={({currentTarget:e})=>{if(e.scrollHeight-e.scrollTop-e.clientHeight<80&&limit<results.length)setLimit(limit+60)}}>
+        {(!query.trim() ? ["", ...results] : results).slice(0,limit).map((city) => (
           <li key={city}>
             <button type="button" aria-pressed={cityKey(city) === cityKey(current)} onClick={() => choose(city)}>
               <MapPin size={17} /> {city || "Все города"}
