@@ -38,7 +38,7 @@ export function normalizeLaptop(r,id,now=Date.now()){
   check(validCycle(stage)&&(kind!=="gpu"||stage.values.dxMode===1));
   return stage;
  });
- return {schema,ticket:id.replaceAll("-",""),started,finished,info:{maker,model,family,batteries,online:true},manual,stages,complete:true};
+ return {schema,ticket:id.replaceAll("-",""),started,finished,info:{maker,model,family,batteries,online:true,...(info.fingerprint?{fingerprint:text(info.fingerprint,64)}:{})},manual,stages,complete:true};
 }
 export function laptopAdvice(r){
  const results=r.stages.map(assessCondition);

@@ -1,3 +1,5 @@
+import {Configurator} from "./configurator";
+import {compatibleCandidate,loadDraft,storeDraft,selection,evaluateBuild} from "./build-selection.js";
 import {NotebookGuide} from "./notebook-guide";
 import {bbIsExample,bbExamples} from "./buyer-examples.js";
 "use client";
@@ -7,7 +9,7 @@ import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
 import { canPost, observeLayout, publishing, desktopOnly } from "./publishing";
-import {launchNotebook} from "./laptop-view";
+import {PortableNotebook,launchNotebook} from "./laptop-view";
 import { usesTester, launchTester, BuyerCheck, Comparison } from "./tester";
 import { Sun, Moon } from "lucide-react";
 import { badges, outcomes } from "./moderation";
@@ -57,9 +59,7 @@ import {
   pic,
   money,
   inventory,
-  examples,
   problems,
-  power,
   seeds,
   colorFor,
 } from "./parts";
@@ -81,7 +81,7 @@ const statuses = {
   closed: "Спор закрыт",
 };
 const lotStatus = p => p.hardwareCheck && p.state === "ready" ? "Отчёт получен" : statuses[p.state];
-const defaults = { fav: [], dark: true, build: examples, savedBuilds: [] };
+const defaults = { fav: [], dark: true, build: {}, savedBuilds: [] };
 function Photo({ p, dark = false }) {
   if(p.cat==="laptop")dark=false;
   let n = p.img ?? pic(p.cat);
@@ -244,6 +244,16 @@ export default function Shop({ initialId = "" }) {
     loaded = useRef(false),
     lock = useRef(false);
   const { fav, dark, build, savedBuilds } = prefs;
+  const [checkFit,filterFit]=state(false);
+  const [returnSlot,setReturnSlot]=state(()=>{try{return sessionStorage.getItem("bb.build.return")||""}catch{return ""}});
+  function rememberSlot(k){
+    setReturnSlot(k);
+    try{if(k)sessionStorage.setItem("bb.build.return",k);else sessionStorage.removeItem("bb.build.return")}catch{}
+  }
+  function chooseBuild(k){
+    rememberSlot(k);
+    if(slots.includes(k))catalog(k);else go(k);
+  }
   const toast = (s) => {
     T(s);
     clearTimeout(timer.current);
@@ -278,7 +288,7 @@ export default function Shop({ initialId = "" }) {
       if (!r.ok) throw Error(d.error);
       D(d);
       if (!loaded.current || a?.type === "prefs") {
-        P({ ...defaults, ...d.prefs });
+        P({ ...defaults, ...d.prefs,...(!loaded.current&&globalThis.bbPages?{build:loadDraft()??d.prefs?.build??{}}:{}) });
         loaded.current = true;
       }
       return d;
@@ -353,6 +363,7 @@ export default function Shop({ initialId = "" }) {
         : "ByteBridge — комплектующие для ПК";
   }, [screen, current?.name]);
   const go = (s) => {
+    if(s==="build")rememberSlot("");
     if (s !== screen)
       history.pushState({ screen: s, from:s.startsWith("vendor/")?screen:undefined }, "", s === "home" ? "/" : "/#" + s);
     S(s);
@@ -381,6 +392,7 @@ export default function Shop({ initialId = "" }) {
     return d;
   };
   const reset = (k = "") => {
+    filterFit(false);
     C(k);
     A([]);
     J([]);
@@ -407,6 +419,7 @@ export default function Shop({ initialId = "" }) {
   };
   const setBuild = (b) => {
     P({ ...prefs, build: b });
+    if(globalThis.bbPages)try{storeDraft(b)}catch{toast("Не удалось сохранить черновик в браузере")}
     Save(false);
   };
   const update = async (type, id, extra = {}) => {
@@ -468,7 +481,10 @@ export default function Shop({ initialId = "" }) {
     (!range[0] || p.price >= +range[0]) &&
     (!range[1] || p.price <= +range[1]) &&
     (!grade.length || grade.includes(p.grade)) && matchesDiagnostics(p, diagnostics);
-  const results = nearby.filter(matches).sort(compareListings(sort, db.popularity));
+  const summary=evaluateBuild(build,live);
+  const known=summary.base;
+  const choosing=returnSlot===cat&&slots.includes(cat);
+  const results = nearby.filter(matches).filter(p=>!choosing||!checkFit||compatibleCandidate(known,p)).sort(compareListings(sort, db.popularity));
   const directoryRows = useMemo(
     () =>
       !directory
@@ -487,10 +503,8 @@ export default function Shop({ initialId = "" }) {
             ),
     [data, cat, brands, models, search, directory],
   );
-  const issues = problems(build),
-    total = slots.reduce((t, k) => t + (inventory[k][build[k]]?.[1] || 0), 0),
-    complete = slots.every((k) => inventory[k][build[k]]);
-  const mark = stripBrand({screen,current,draft,brands,models,results,cat,modal,pick,inventory,build});
+
+  const mark = stripBrand({screen,current,draft,brands,models,results,cat,modal,pick,inventory,build:known});
   const color = colorFor(mark);
   const feed = bbFresh(live,db.me.city||city,cityKey,homeSort);
   const detail = current && screen === "lot";
@@ -747,6 +761,8 @@ export default function Shop({ initialId = "" }) {
       </header>}
       {screen !== "profile" && <BrandHeader brand={mark} screen={screen} go={go} open={open} />}
       <main className="wrap">
+        {returnSlot&&screen!=="build"&&screen!=="pc-guide"&&<div className="pc-return"><button className="link" onClick={()=>go("build")}><ChevronLeft size={17}/>К конфигуратору</button>
+        <span>{summary.count} / 8 · {money(summary.total)}</span><button aria-label="Скрыть возврат" onClick={()=>rememberSlot("")}><X size={15}/></button></div>}
         {screen === "home" ? (
           <>
             <Promotions catalog={catalog} sell={sell} />
@@ -799,11 +815,12 @@ export default function Shop({ initialId = "" }) {
             {screen === "cart" && (
               <Cart ids={cart} products={all} member={db.me.id} remove={(id) => setCart((ids) => ids.filter((item) => item !== id))} open={open} catalog={() => catalog()} Photo={(props) => <Photo {...props} dark={dark} />} />
             )}
+            {screen.startsWith("verify-notebook/")&&<PortableNotebook key={screen} code={screen.slice("verify-notebook/".length)}/>}
             {screen === "passport" && <PublicPassport local={db.lots.find(p=>p.id===focus&&p.laptopReport&&!p.invalidSignature&&["published","reserved","sold"].includes(p.state))} BuyerAdvice={BuyerAdvice} key={focus} id={focus} Passport={Passport} toast={toast} open={open} />}
-            {screen === "pc-guide" && <Assembly go={go} />}
+            {screen === "pc-guide" && <Assembly go={go} fromBuild={returnSlot==="pc-guide"} />}
             {screen === "notebook-guide" && <NotebookGuide go={go} />}
             {screen === "hub" && <ContentHub go={go} />}
-            {screen === "gpu-guide" && <GpuGuide gpu={inventory.gpu[build.gpu]?.[0]} go={go} />}
+            {screen === "gpu-guide" && <GpuGuide gpu={summary.rows.gpu?.[0]} go={go} />}
             {["news", "passport-notes"].includes(screen) && <Story screen={screen} go={go} />}
             {screen === "about" && (
               <About open={open} sell={sell} catalog={catalog} />
@@ -818,7 +835,7 @@ export default function Shop({ initialId = "" }) {
                   db={db}
                   edit={() => {
                     const {id, cat, name, city, price, descr, phone, condition, photo, photos} = current;
-                    W({id, cat, name, city, price, descr, phone, condition, photo, photos});
+                    W({id, cat, name, city, price, descr, phone, condition, photo, photos,renameNotebook:cat==="laptop"&&current.state==="draft"&&!current.notebookPin});
                     go("sell");
                   }}
                   Photo={(props) => <Photo {...props} dark={dark} />}
@@ -834,7 +851,7 @@ export default function Shop({ initialId = "" }) {
                     }
                   }}
                   add={() => {
-                    setBuild({ ...build, [current.cat]: current.index });
+                    setBuild({ ...build, [current.cat]: selection(current) });
                     go("build");
                   }}
                   love={() => save({ fav: toggle(fav, current.id) })}
@@ -863,6 +880,7 @@ export default function Shop({ initialId = "" }) {
                 <div className="layout">
                   {filters}
                   <div className="results">
+                    {choosing&&!directory&&<label className="pc-filter"><input type="checkbox" checked={checkFit} onChange={e=>filterFit(e.target.checked)}/>Только модели из справочника без новых конфликтов</label>}
                     <div className="row flex">
                       <div className="tabs">
                         <button
@@ -976,156 +994,7 @@ export default function Shop({ initialId = "" }) {
                 </div>
               </>
             )}
-            {screen === "build" && (
-              <>
-                <div className="row flex">
-                  <h1>Конфигуратор ПК</h1>
-                  <div className="line">
-                    <button className="link" onClick={() => setBuild(examples)}>
-                      <RotateCcw size={16} />
-                      Пример сборки
-                    </button>
-                    <button className="secondary" onClick={() => setBuild({})}>
-                      Очистить
-                    </button>
-                  </div>
-                </div>
-                <div className="two">
-                  <div className="panel">
-                    <div className="row">
-                      <h2>Моя сборка</h2>
-                      <small>
-                        {slots.filter((k) => inventory[k][build[k]]).length} из
-                        8
-                      </small>
-                    </div>
-                    {slots.map((k) => {
-                      let item = inventory[k][build[k]];
-                      return (
-                        <div key={k} className="entry line">
-                          <button
-                            className="grow line"
-                            onClick={() => {
-                              U(k);
-                              querySet("");
-                              open("choose");
-                            }}
-                          >
-                            <div className="thumb">
-                              <Photo dark={dark} p={{ cat: k, img: item?.[3] }} />
-                            </div>
-                            <div className="grow">
-                              <small>{cats[k]}</small>
-                              <h3>{item?.[0] || "Выбрать"}</h3>
-                              {item && <small>{item[2]}</small>}
-                            </div>
-                            <b>{item && (item[1] ? money(item[1]) : "—")}</b>
-                            {item ? <Pencil size={17} /> : <Plus />}
-                          </button>
-                          {item && (
-                            <button
-                              aria-label="Убрать"
-                              onClick={() => {
-                                let b = { ...build };
-                                delete b[k];
-                                setBuild(b);
-                              }}
-                            >
-                              <Trash2 size={17} />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div>
-                    <div className="panel stack">
-                      <div className="row">
-                        <h2>
-                          {slots.some(
-                            (k) => inventory[k][build[k]]?.[1] === null,
-                          )
-                            ? "Часть суммы"
-                            : "Итого"}
-                        </h2>
-                        <h2>{money(total)}</h2>
-                      </div>
-                      <small>
-                        Демонстрационные цены
-                        {slots.some(
-                          (k) => inventory[k][build[k]]?.[1] === null,
-                        ) && " · без учёта позиций с прочерком"}
-                      </small>
-                      <div
-                        className={"notice " + (issues.length ? "warn" : "")}
-                      >
-                        <div className="line">
-                          {issues.length ? <TriangleAlert /> : <ShieldCheck />}
-                          <b>
-                            {issues.length
-                              ? "Проверь совместимость"
-                              : complete
-                                ? "Явных конфликтов нет"
-                                : "Сборка не завершена"}
-                          </b>
-                        </div>
-                        {issues.map((t) => (
-                          <p key={t}>{t}</p>
-                        ))}
-                        {build.case != null &&
-                          !inventory.case[build.case]?.[6] && (
-                            <p>
-                              Для этого корпуса нет данных о допустимой высоте
-                              кулера. Проверь её вручную.
-                            </p>
-                          )}
-                      </div>
-                      {build.cpu != null && build.gpu != null && (
-                        <b>Рекомендуем от {power(build)} Вт</b>
-                      )}
-                      <details>
-                        <summary>Что проверяем</summary>
-                        <p>
-                          Сокет, DDR, формат платы, длину видеокарты, высоту
-                          кулера при наличии данных и ориентировочную мощность с
-                          запасом 20%. Для части процессоров применяем
-                          коэффициент к TDP. Размеры видеокарт ориентировочные.
-                          Для конкретной версии сверь габариты, разъёмы,
-                          крепления, поддержку BIOS и охлаждение. Все SSD
-                          подборки используют M.2 NVMe.
-                        </p>
-                      </details>
-                      <button
-                        disabled={busy || buildSaved || !slots.some((slot) => inventory[slot][build[slot]])}
-                        className="primary"
-                        onClick={() => open("save-build")}
-                      >
-                        <Bookmark size={18} />
-                        {buildSaved ? "Сохранено" : "Сохранить сборку"}
-                      </button>
-                      <button className="secondary" onClick={() => go("saved-builds")}>
-                        <Bookmark size={18} /> Сохранённые сборки
-                      </button>
-                      <button className="secondary" onClick={() => go("gpu-guide")}>
-                        <BookOpen size={18} /> Гайд по установке видеокарты
-                      </button>
-                    </div>
-                    {complete && !issues.length ? (
-                      <Fps gpu={inventory.gpu[build.gpu][4]} />
-                    ) : (
-                      <div className="panel fps stack">
-                        <Gamepad2 />
-                        <b>FPS в играх</b>
-                        <p>
-                          Заверши сборку и устрани несовместимости, чтобы
-                          увидеть замеры.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
+            {screen === "build" && <Configurator {...{build,setBuild,summary,choose:chooseBuild,open,go,Photo,Fps,dark,busy,buildSaved}}/>}
             {screen === "saved-builds" && (
               <>
                 <h1>Сохранённые сборки</h1>
@@ -1135,7 +1004,7 @@ export default function Shop({ initialId = "" }) {
                     <article className="saved-build" key={id}>
                       <div className="stack">
                         <strong>{name}</strong>
-                        <small>{slots.map((slot) => inventory[slot][saved[slot]]?.[0]).filter(Boolean).join(" · ")}</small>
+                        <small>{slots.map((slot) => saved[slot]?.name||inventory[slot][saved[slot]]?.[0]).filter(Boolean).join(" · ")}</small>
                       </div>
                       <button className="secondary" onClick={() => { setBuild({ ...saved }); go("build"); }}>Открыть</button>
                       <button disabled={busy} aria-label={`Удалить сборку ${name}`} onClick={() => save({ savedBuilds: savedBuilds.filter((entry) => entry.id !== id) }, "Сборка удалена")}><Trash2 size={18} /></button>
@@ -1203,7 +1072,7 @@ export default function Shop({ initialId = "" }) {
                     <label>
                       Бренд и модель
                       <input
-                        readOnly={!!draft.id}
+                        readOnly={!!draft.id&&!draft.renameNotebook}
                         list="model"
                         placeholder={draft.cat === "laptop" ? "Например, Lenovo Legion 5 Pro 16ACH6H" : "Например, NVIDIA GeForce GTX 1660 SUPER"}
                         required
@@ -1455,8 +1324,11 @@ export default function Shop({ initialId = "" }) {
                 event.preventDefault();
                 const name = new FormData(event.currentTarget).get("name").trim();
                 if (!name) return toast("Введите название сборки");
-                const entry = { id: crypto.randomUUID(), name, build };
-                if (await save({ build, savedBuilds: [entry, ...savedBuilds] }, "Сборка сохранена в профиле")) {
+                const snapshot={...build};
+                for(const k of summary.changes)snapshot[k]={...build[k],price:summary.rows[k][1]};
+                const entry = { id: crypto.randomUUID(), name, build:snapshot };
+                if (await save({ build:snapshot, savedBuilds: [entry, ...savedBuilds] }, "Сборка сохранена в профиле")) {
+                  if(globalThis.bbPages)try{storeDraft(snapshot)}catch{}
                   Save(true);
                   M("");
                 }
@@ -1499,9 +1371,9 @@ export default function Shop({ initialId = "" }) {
                 </label>
                 {inventory[pick].map((item, i) => {
                   let b = { ...build, [pick]: i },
-                    warnings = problems(b).filter(
+                    warnings = problems({...known,[pick]:i}).filter(
                       (x) =>
-                        !problems({ ...build, [pick]: undefined }).includes(x),
+                        !problems({ ...known, [pick]: undefined }).includes(x),
                     );
                   return !has(item[0] + " " + item[2], query) ||
                     (compat && warnings.length) ? null : (
@@ -1526,7 +1398,7 @@ export default function Shop({ initialId = "" }) {
                         ))}
                       </div>
                       <b>{item[1] ? money(item[1]) : "—"}</b>
-                      {build[pick] === i && <Check size={18} />}
+                      {known[pick] === i && <Check size={18} />}
                     </button>
                   );
                 })}
@@ -1534,9 +1406,9 @@ export default function Shop({ initialId = "" }) {
                   (item, i) =>
                     !has(item[0] + " " + item[2], query) ||
                     (compat &&
-                      problems({ ...build, [pick]: i }).some(
+                      problems({ ...known, [pick]: i }).some(
                         (t) =>
-                          !problems({ ...build, [pick]: undefined }).includes(
+                          !problems({ ...known, [pick]: undefined }).includes(
                             t,
                           ),
                       )),

@@ -1,10 +1,12 @@
+import {referenceFor,parseReference,rememberLaunch,checkIdentity,readPacket} from "./notebook-identity.js";
 import React,{useEffect,useRef,useState} from "react";
 const slot=id=>"bb.nb."+id;
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,"0")).join("");
 const utf=s=>new TextEncoder().encode(s);
-export function launchNotebook(id){
+export function launchNotebook(id,save=true){
  const secret=hex(crypto.getRandomValues(new Uint8Array(32)));
  sessionStorage.setItem(slot(id),secret);
+ if(save)void rememberLaunch(id,secret).catch(()=>{});
  location.href="bytebridge://laptop/"+id.replaceAll("-","")+"/"+secret;
 }
 async function receive(id,secret,signal){
@@ -15,7 +17,7 @@ async function receive(id,secret,signal){
  const res=await fetch("http://127.0.0.1:"+port+"/bytebridge/result",{headers:{"X-ByteBridge-Job":proof},signal,referrerPolicy:"no-referrer",cache:"no-store",redirect:"error",credentials:"omit"});
  if(!res.ok)return;
  const data=await res.text();
- if(!data.startsWith("#laptop/")||data.length>90000)return;
+ if(!data.startsWith("#laptop/")||data.length>190000)return;
  const bytes=Uint8Array.from(atob(data.slice(8)),c=>c.charCodeAt(0));
  const aes=await crypto.subtle.importKey("raw",key,"AES-GCM",false,["decrypt"]);
  const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:utf("bb-laptop-1/"+id)},aes,bytes.slice(12));
@@ -24,8 +26,14 @@ async function receive(id,secret,signal){
 export function NotebookCard({p,update,busy,toast,editable}){
  const ref=useRef(update);ref.current=update;
  const [attempt,retry]=useState(0);
+ const [message,status]=useState("");
+ const pin=p.notebookPin||p.laptopReport?.info;
+ function start(){
+  status("Ждём ответ из тестера. Оставьте эту вкладку открытой.");
+  launchNotebook(p.id,editable);retry(n=>n+1)
+ }
  useEffect(()=>{
-  if(!editable||location.origin!=="https://kingbood.github.io")return;
+  if((!editable&&!pin?.fingerprint)||location.origin!=="https://kingbood.github.io")return;
   const secret=sessionStorage.getItem(slot(p.id));
   if(!secret)return;
   const controller=new AbortController();
@@ -36,24 +44,67 @@ export function NotebookCard({p,update,busy,toast,editable}){
    try{
     const report=await receive(p.id.replaceAll("-",""),secret,controller.signal);
     if(report&&!controller.signal.aborted){
-     clearInterval(timer);sessionStorage.removeItem(slot(p.id));
-     await ref.current("attachLaptop",p.id,{report});
+     clearTimeout(limit);clearInterval(timer);sessionStorage.removeItem(slot(p.id));
+     try{
+      const data=await readPacket(report,p.id,secret);
+      if(data.schema==="bb-nb-match-1"){
+       if(!Number.isSafeInteger(data.finished)||Math.abs(Date.now()-data.finished)>300000)throw Error("Запустите сверку повторно.");
+       checkIdentity(p.name,data.info,pin?.fingerprint?pin:null);
+       if(editable&&!pin?.fingerprint){
+        await rememberLaunch(p.id,secret);
+        if(!await ref.current("pinLaptop",p.id,{report}))return status("Не удалось привязать экземпляр.");
+        status("Модель совпала. Экземпляр закреплён за черновиком. Для полного теста снова откройте тестер с сайта.");
+       }else status("Производитель, модель и отпечаток совпали с паспортом.");
+      }else if(editable){
+       await rememberLaunch(p.id,secret);
+       status("");
+       await ref.current("attachLaptop",p.id,{report});
+      }else status("Выберите «Сверить экземпляр без нагрузки» в тестере.");
+     }catch(e){status("Сверка не пройдена. "+e.message)}
     }
    }catch{}finally{active=false}
   },5000);
-  const limit=setTimeout(()=>clearInterval(timer),6*3600000);
+  const limit=setTimeout(()=>{clearInterval(timer);status("Время ожидания истекло. Откройте тестер ещё раз.")},editable?6*3600000:240000);
   return ()=>{clearTimeout(limit);clearInterval(timer);controller.abort()};
  },[p.id,editable,attempt]);
  const r=p.laptopReport;
+ if(!editable)return pin?.fingerprint?<div className="stack">
+  <button className="secondary" onClick={start}>Сверить экземпляр</button>
+  <small>На этом ноутбуке выберите в тестере «Сверить экземпляр без нагрузки». Дождитесь ответа здесь.</small>
+  {!p.portable&&p.notebookPin&&<button className="link" onClick={async()=>{
+   const url=new URL(location.href);
+   url.search="";url.hash="verify-notebook/"+referenceFor(p);
+   try{await navigator.clipboard.writeText(url.href);status("Ссылка скопирована. Сохраните её до передачи и откройте на полученном ноутбуке.")}
+   catch{status(<input aria-label="Ссылка для сверки" readOnly value={url.href} onFocus={e=>e.target.select()}/>)}
+  }}>Скопировать ссылку для сверки</button>}
+  <strong role="status">{message}</strong>
+ </div>:null;
  return <section className="panel stack">
+ <strong role="status">{message}</strong>
  {editable&&<details open={!r}><summary style={{cursor:"pointer"}}>{r?"Повторить проверку":"Проверка ноутбука"}</summary><div className="stack">
  <p>Разрешите браузеру локальное подключение и оставьте вкладку открытой. Тестер проверит плату, накопители, процессор, память и графику по очереди. Экран, клавиши и разъёмы нужно проверить вручную.</p>
- <button className="primary" disabled={busy} onClick={()=>{launchNotebook(p.id);retry(n=>n+1)}}>Открыть тестер</button>
- <a className="secondary" href="./ByteBridge-Setup.exe?v=1.5.2" download>Скачать тестер 1.5.2 · Windows x64</a>
- <label>Или загрузите JSON за последние 7 дней<input type="file" accept=".json" disabled={busy} onChange={async e=>{
+ <small>{pin?.fingerprint?"Экземпляр закреплён. Повторный отчёт должен совпасть с ним.":"Перед нагрузкой можно выбрать «Сверить экземпляр без нагрузки» и закрепить ноутбук за черновиком. Укажите точное название из тестера."}</small>
+ <button className="primary" disabled={busy} onClick={start}>Открыть тестер</button>
+ <a className="secondary" href="./ByteBridge-Setup.exe?v=1.5.3" download>Скачать тестер 1.5.3 · Windows x64</a>
+ <label>JSON из этого черновика за 7 дней · в том же браузере<input type="file" accept=".json" disabled={busy} onChange={async e=>{
   const file=e.target.files[0];e.target.value="";if(!file)return;
-  try{if(file.size>100000)throw Error();await update("attachLaptop",p.id,{report:JSON.parse(await file.text())})}
+  try{if(file.size>150000)throw Error();await update("attachLaptop",p.id,{report:JSON.parse(await file.text())})}
   catch{toast("Не удалось прочитать отчёт ноутбука.")}
  }}/></label></div></details>}
+ </section>
+}
+
+
+export function PortableNotebook({code}){
+ const p=parseReference(code);
+ if(!p)return <p role="alert">Ссылка для сверки повреждена. Скопируйте её заново из объявления.</p>;
+ return <section className="panel stack" style={{maxWidth:580,margin:"30px auto",overflowWrap:"anywhere"}}>
+ <span className="eyebrow">Сверка экземпляра · без нагрузки</span>
+ <h1>{p.name}</h1>
+ <p>Код модели · {p.notebookPin.model||p.notebookPin.family}</p>
+ <b>Отпечаток · {p.notebookPin.fingerprint.slice(0,12).toUpperCase()}</b>
+ <p>Сравните этот код с сохранённым паспортом. Используйте ссылку, которую вы сохранили до получения ноутбука. Данные в ссылке не подписаны сервером.</p>
+ <NotebookCard p={p} editable={false}/>
+ <a className="link" download href="./ByteBridge-Setup.exe?v=1.5.3">Скачать тестер для Windows x64</a>
  </section>
 }

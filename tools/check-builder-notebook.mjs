@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import {validBuild,selection,evaluateBuild,compatibleCandidate} from "../app/build-selection.js";
+import {checkIdentity,readPacket,exportKey} from "../app/notebook-identity.js";
+import {inventory,examples,seeds} from "../app/parts.js";
+import {createHmac} from "node:crypto";
+const product=seeds.find(p=>p.id==="gpu0");
+const draft=validBuild({...examples,gpu:selection(product)});
+assert.equal(draft.gpu.listingId,"gpu0");
+assert.equal(evaluateBuild(draft,seeds).total,evaluateBuild(examples,seeds).total);
+assert.deepEqual(evaluateBuild(draft,[]).unavailable,["gpu"]);
+const changed=evaluateBuild(draft,[{...product,price:product.price+50}]);
+assert.equal(changed.total,evaluateBuild(draft,seeds).total+50);
+assert.deepEqual(changed.changes,["gpu"]);
+assert(compatibleCandidate(examples,product));
+assert(!compatibleCandidate(examples,{...product,name:"not in the directory"}));
+assert(!compatibleCandidate(examples,{cat:"cpu",name:inventory.cpu.find(c=>c[4]!==inventory.mb[0][4])[0]}));
+const info={maker:"LENOVO",family:"ThinkPad T480",model:"20L5",fingerprint:"abcdef09".repeat(8)};
+assert(checkIdentity("Lenovo ThinkPad T480",info));
+assert(checkIdentity("ASUS X550CC",{...info,maker:"ASUSTeK COMPUTER INC.",model:"X550CC",family:""}));
+for(const name of ["Lenovo","ASUS ThinkPad T480","Lenovo ThinkPad T480s","Lenovo T480"]){
+ assert.throws(()=>checkIdentity(name,info));
+}
+assert.throws(()=>checkIdentity("Lenovo ThinkPad T480",info,{...info,fingerprint:"12345678".repeat(8)}));
+const secret="0a".repeat(32),ticket="bc".repeat(16);
+const key=createHmac("sha256",Buffer.from(secret,"hex")).update("bb-nb-export/"+ticket).digest();
+assert.equal(key.toString("hex"),await exportKey(ticket,secret));
+const body=Buffer.from(JSON.stringify({ticket,info}));
+const packet={schema:"bb-nb-export-1",payload:body.toString("base64"),mac:createHmac("sha256",key).update(body).digest("hex")};
+assert.deepEqual(await readPacket(packet,ticket,secret),{ticket,info});
+await assert.rejects(readPacket(packet,"ab".repeat(16),secret));
+await assert.rejects(readPacket({...packet,payload:body.toString("base64").slice(4)},ticket,secret));
+console.log("Listing selection, price changes, compatibility, notebook identity and authenticated files passed");
+import {referenceFor,parseReference} from "../app/notebook-identity.js";
+const ref={id:crypto.randomUUID(),name:"Lenovo ThinkPad T480",notebookPin:info};
+const code=referenceFor(ref);
+assert.deepEqual(parseReference(code),{...ref,portable:true});
+assert.equal(parseReference("bad/../"),null);
+assert.equal(parseReference(referenceFor({...ref,name:"Dell 20L5"})),null);

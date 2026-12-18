@@ -24,6 +24,10 @@ export function notebookData(p){
  add("Модель",info?[info.maker,info.family||info.model].join(" "):p.name,"identity");
  add("Экран",n?n.screen:{ok:"Проверен вручную",issue:"Есть проблема",unknown:"Не проверен"}[r.manual.screen],"manual");
  panels.identity=info?[["Производитель",info.maker],["Семейство",info.family||"—"],["Код модели",info.model||"—"],["Питание","От сети"],["Весь цикл с паузами",duration((r.finished-r.started)/1000)]]:[["Ноутбук",p.name],["Экран",n.screen],["Питание","От сети"]];
+ if(info){
+  add("Отпечаток",info.fingerprint?info.fingerprint.slice(0,12).toUpperCase():"Нет данных","identity");
+  panels.identity.push(["Привязка",info.fingerprint?"Локальный отпечаток для этого объявления. Сверьте устройство при встрече.":"Старый отчёт без отпечатка"]);
+ }
  const stages=r?.stages||[
   ["mb","Системная плата",null,[["Ошибки устройств Windows",0],["Опрос платы","Завершён"]]],
   ["ssd",n.ssd+" ГБ",diskC,[["Наработка",hours+" ч"],["Остаток ресурса",life+"%"],["Ошибки чтения",0]]],

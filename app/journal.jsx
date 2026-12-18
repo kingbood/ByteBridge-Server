@@ -23,8 +23,8 @@ function Cover({start,guide=false,label}){
 }
 const guides=[
  {href:"#notebook-guide",tag:"Диагностика",title:"Как проверяется ноутбук",summary:"Разберитесь, как осмотреть ноутбук, запустить проверку и прочитать результаты.",icon:"M4 5h16v12H4z M2 20h20"},
- {passport:true,href:"./method.html?v=1.5.2",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Разберитесь, что означают звёзды и класс состояния, как рассчитан балл и каких данных может не хватать.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
- {href:"./ByteBridge-3D.html?v=1.5.2#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
+ {passport:true,href:"./method.html?v=1.5.3",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Разберитесь, что означают звёзды и класс состояния, как рассчитан балл и каких данных может не хватать.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
+ {href:"./ByteBridge-3D.html?v=1.5.3#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
 ];
 export function Journal({go}){
  return <section className="jr"><div className="jr-mast"><h1>Журнал ByteBridge</h1><span>Сборка и диагностика</span></div>
@@ -59,7 +59,7 @@ const problems=[
  ["В BIOS нет накопителя","Посмотрите список NVMe или SATA в BIOS. Новый пустой диск может не отображаться в списке загрузки. Уточните совместимость слота и общие линии с другими портами. Обесточьте ПК перед проверкой разъёмов."],
  ["Компьютер выключается или перегревается","Прекратите запуски. Отключите сеть и проверьте крепление охлаждения, снята ли плёнка с основания и подключены ли вентилятор и помпа. При повторном отключении обратитесь в сервис. Не разбирайте блок питания."]
 ];
-export function Assembly({go}){
+export function Assembly({go,fromBuild=false}){
  const [done,setDone]=useState(saved),[active,setActive]=useState(0),[stored,setStored]=useState(true);
  const root=useRef(null),bar=useRef(null),refs=useRef([]),finish=useRef(null);
  const pending=chapters.findIndex((_,i)=>!done.includes(i));
@@ -87,10 +87,10 @@ export function Assembly({go}){
  return ()=>{cancelAnimationFrame(frame);window.removeEventListener("scroll",update);window.removeEventListener("resize",update)}
  },[]);
  return <article ref={root} className="jr jr-guide">
- <button className="jr-back" onClick={()=>go("hub")}>← Журнал ByteBridge</button>
+ <button className="jr-back" onClick={()=>go(fromBuild?"build":"hub")}>← {fromBuild?"К конфигуратору":"Журнал ByteBridge"}</button>
  <Cover guide start={()=>jump(pending<0?chapters.length:pending)} label={pending<0?"ПК в сборе":done.length?"Продолжить с шага "+(pending+1):"Начать сборку"}/>
  <div className="jr-bar" ref={bar}>
- <button onClick={()=>go("hub")}>← Журнал</button>
+ <button onClick={()=>go(fromBuild?"build":"hub")}>← {fromBuild?"К сборке":"Журнал"}</button>
  <select aria-label="Перейти к разделу" value={active} onChange={e=>jump(Number(e.target.value))}>
  {chapters.map((s,i)=><option key={i} value={i}>{done.includes(i)?"✓ ":""}{pad(i+1)}　{s.topic}</option>)}
  <option value={chapters.length}>ПК в сборе и помощь</option></select>
