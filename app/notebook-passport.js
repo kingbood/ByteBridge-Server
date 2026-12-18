@@ -74,8 +74,8 @@ export function notebookData(p){
   const load=r&&k==="gpu"?bbLoadSummary(s):null;
   if(r&&k==="gpu"){
    add("Режим GPU",gpuTarget(s.values).split(" · ")[0],k);
-   if(load?.adaptive)add("Адаптивный стресс-тест GPU",load.adaptive.status,k);
-   if(load&&!load.adaptive?.passed)add("Длительная нагрузка GPU",load.status,k);
+   if(load?.adaptive)add("Адаптивный стресс-тест GPU",load.adaptive.status,"adaptive");
+   if(load&&!load.adaptive?.passed)add("Длительная нагрузка GPU",load.status,"sustained");
   }
   if(s.missingCount)panels.missing.push([label,s.missingCount+" пропусков в отчёте"]);
   panels[k]=[["Устройство",s.model],["План",duration(s.seconds)],["Оценка",mark],

@@ -1,4 +1,4 @@
-import {LoadChart} from "./load-chart";
+import {LoadChart,LoadCriterion} from "./load-chart";
 import {bbOrderTable,bbOrderInfo,bbSamePlan,bbSellerPlan} from "./order-profile.js";
 import {RecoveryLink} from "./recovery-link";
 import React, { useEffect, useState } from "react";
@@ -161,6 +161,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {r.absent.length<r.missingCount&&<p>Остальные пропуски указаны в полном отчёте тестера.</p>}
     {!r.missingCount&&<p>В отчёте нет отмеченных пропусков. У профиля есть ограничения.</p>}
   </>;
+  if(topic==="adaptive"||topic==="sustained")return <LoadCriterion r={r} topic={topic}/>;
   const [title,match]=all?["Этапы и показатели",null]:topics[topic];
   const modern=r.version===currentTester;
   const showStages=topic==="cycle"||all;

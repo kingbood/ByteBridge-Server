@@ -1,4 +1,4 @@
-import {LoadChart} from "./load-chart";
+import {LoadChart,LoadCriterion} from "./load-chart";
 import {RecoveryLink} from "./recovery-link";
 import React, { useId, useState } from "react";
 import { Star, Copy, ChevronDown } from "lucide-react";
@@ -55,6 +55,7 @@ import {devices} from "./laptop.js";
 function NotebookDetails({book,topic}){
  const {panels,example,stages}=book;
  const gpu=stages.find(stage=>stage.kind==="gpu");
+ if(gpu&&(topic==="adaptive"||topic==="sustained"))return <LoadCriterion r={gpu} topic={topic}/>;
  const table=k=><>
   {k==="gpu"&&gpu?.values&&<LoadChart r={gpu}/>}
   <div className="pp-table">{panels[k].filter(([label])=>label!=="Как измеряли").map(([label,value],i)=><div key={i}><span>{label}</span><b>{value}</b></div>)}</div></>;

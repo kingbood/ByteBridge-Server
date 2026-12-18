@@ -139,13 +139,13 @@ export function bbLoadSummary(r){
     adaptive={passed,status:result,duration,fact,effect,question:"Попросите показать нужную игру после прогрева. Обратите внимание на рывки и искажения изображения."};
   }
   const rule=adaptive?" "+adaptive.fact+" Для подтверждения нужны завершённый тест без ошибок, замеры за 90 % этапа DirectX и загрузка от 70 % не менее 80 % планового времени этапа, включая минуту подряд.":"";
-  return {status,high,adaptive,details:details+pulses+rule+(v.dxCoolingSec>0?" Для охлаждения тестер снижал нагрузку на протяжении "+clock(v.dxCoolingSec)+".":"")};
+  return {status,high,adaptive,measured,details:details+pulses+rule+(v.dxCoolingSec>0?" Для охлаждения тестер снижал нагрузку на протяжении "+clock(v.dxCoolingSec)+".":"")};
 }
 export function bbLoadRows(r){
   const load=bbLoadSummary(r);
   return load&&(load.adaptive||Number.isFinite(r.values.dxObservedSec)||Number.isFinite(r.values.dxCoolingSec))?[
-    ...(load.adaptive?[["Адаптивный стресс-тест",load.adaptive.status,"render"],["GPU ≥ 70 % · мин:с",load.adaptive.duration,"render"]]:[]),
-    ...(load.adaptive?.passed?[]:[["GPU ≥ 90 % · мин:с",load.high,"render"],["Длительная нагрузка",load.status,"render"]])]:[];
+    ...(load.adaptive?[["Адаптивный стресс-тест",load.adaptive.status,"adaptive"],["GPU ≥ 70 % · мин:с",load.adaptive.duration,"adaptive"]]:[]),
+    ...(load.adaptive?.passed?[]:[["GPU ≥ 90 % · мин:с",load.high,"sustained"],["Длительная нагрузка",load.status,"sustained"]])]:[];
 }
 export const bbLoadRule="Для подтверждения длительной нагрузки от 90 % нужны замеры за 90 % этапа DirectX и загрузка от 90 % не менее минуты подряд и 80 % этапа суммарно. Обе доли считаем от планового времени. Пропуски дольше двух секунд не учитываем. В слабом и стандартном режимах цель ниже. Отметка не влияет на балл.";
 function bbExtraMeasurements(r){

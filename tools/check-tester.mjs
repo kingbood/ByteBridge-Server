@@ -316,6 +316,7 @@ const sample=exampleCard(),summary=evidence(sample);
   const report=(patch={})=>({...sample,peaks:{...sample.peaks,hotspot:73,memoryC:70},values:{...v,...patch}});
   const limitedGpu={dxMode:2,dxLoad:78,dxPulseCount:0,dxHighSec:8,dxLongestHighSec:8,dxTargetSec:400,dx70Sec:480,dx70LongestSec:60};
   const adaptive=patch=>report({...limitedGpu,...patch});
+  assert.deepEqual(bbLoadRows(adaptive({dx70Sec:479})).map(row=>row[2]),["adaptive","adaptive","sustained","sustained"]);
   assert.equal(bbLoadSummary(adaptive()).adaptive.status,"Подтверждён");
   const buyer=bbGuide({cat:"gpu"},adaptive(),assessCondition,bbLoadSummary,Date.now());
   assert(buyer.problems.some(x=>x.fact.includes("тест GPU · подтверждён")&&x.level===0));

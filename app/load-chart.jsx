@@ -8,7 +8,7 @@ export function LoadChart({r}){
   const minutes=renderMinutes(r);
   const time=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
   const pct=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %";
-  const load=bbLoadSummary(r);
+
   const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
     ["Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
     ["Время с замерами",Number.isFinite(total)&&time(total)],
@@ -38,7 +38,45 @@ export function LoadChart({r}){
         {r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
     </figure>:<p>В этом отчёте нет поминутных замеров.</p>}
     {avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
-    {load?.adaptive&&<p>Адаптивный тест · {load.adaptive.status}</p>}
     <div className="pp-table">{metrics.map(([k,n])=><div key={k}><span>{k}</span><b>{n}</b></div>)}</div>
+  </>;
+}
+
+export function LoadCriterion({r,topic}){
+  const adaptive=topic==="adaptive";
+  const load=bbLoadSummary(r), v=r.values;
+  const limit=adaptive?70:90;
+  const status=adaptive?load?.adaptive?.status:load?.status;
+  const seconds=adaptive?v.dx70Sec:v.dxHighSec;
+  const longest=adaptive?v.dx70LongestSec:v.dxLongestHighSec;
+  const plan=r.seconds/2;
+  const known=load?.measured&&Number.isFinite(seconds)&&Number.isFinite(longest);
+  const passed=adaptive?load?.adaptive?.passed:status==="Подтверждена";
+  const clock=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+  const checks=[
+    ["При загрузке от "+limit+" %",seconds,plan*.8],
+    ["Подряд",longest,60],
+    ["Замеры датчика",v.dxObservedSec,plan*.9]
+  ];
+  const reason=r.state!=="completed"?"Тест не завершён.":
+    r.errors?"При проверке обнаружены ошибки.":
+    !known?"В отчёте недостаточно замеров.":
+    v.dxObservedSec>plan?"Время замеров превышает длительность этапа.":
+    v.dxObservedSec<plan*.9?"Датчик передавал данные меньше 90 % времени.":
+    seconds<plan*.8?"Карта работала при загрузке от "+limit+" % меньше 80 % времени.":
+    longest<60?"Загрузка не держалась на этом уровне минуту подряд.":
+    passed?"Все условия выполнены.":
+    v.displayResets?"Зафиксирован сброс видеодрайвера.":
+    v.wheaEvents?"Windows зарегистрировала аппаратные ошибки.":
+    v.thermalFlags?"Сработало ограничение по температуре.":"Проверка не прошла все условия профиля.";
+  return <>
+    <b>{adaptive?"Адаптивный тест":"Длительная нагрузка"}</b>
+    <p><strong>{status||"Нет данных"}</strong> · {reason}</p>
+    <div className="pp-table">
+      <div><span>Время, мин:с</span><b>Факт / минимум</b></div>
+      {checks.map(([name,value,min])=><div key={name}><span>{name}</span>
+        <b>{known?clock(value):"—"} / {clock(min)}</b></div>)}
+    </div>
+    {!passed&&known&&r.state==="completed"&&!r.errors&&seconds<plan*.8&&<small>Само по себе это не означает поломку.</small>}
   </>;
 }
