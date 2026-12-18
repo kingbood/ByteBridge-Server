@@ -1,3 +1,4 @@
+import {Pro} from "./pro";
 import {Diagnostics} from "./operations"
 import {CalibrationConsent} from "./calibration/Consent"
 import { Support } from "./trade";
@@ -130,7 +131,7 @@ function bbTestRows(tests,open,go,render,Row,icon,create){
   })});
 }
 
-export default function Account({createFromTest, db, update, products, go, open, save, busy, prefs, toast }) {
+export default function Account({Photo,dark,createFromTest, db, update, products, go, open, save, busy, prefs, toast }) {
   const [view, setView] = useState(()=>{const b=globalThis.bbPages;if(!b?.showTests)return "";b.showTests=false;return "tests"});
   const [data, setData, ready] = useAccount(db.me.id);
   const [amount, setAmount] = useState("1000");
@@ -168,7 +169,7 @@ export default function Account({createFromTest, db, update, products, go, open,
       {view ? <button className="link" onClick={() => navigate("")}><ArrowLeft size={17} />В кабинет</button> : <span className="account-eyebrow">ВАШ BYTEBRIDGE</span>}
       <div className="line"><button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button><button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>
     </div>
-    {view ? <>
+    {view==="pro"?<Pro interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
       <h1>{sections[view]}</h1>
       {demoNotice}
       <section className="account-detail panel stack">
@@ -239,7 +240,6 @@ export default function Account({createFromTest, db, update, products, go, open,
           }}><label>Кого оценить<select name="participant">{pending.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label><label>Оценка<select value={reviewStars} onChange={(e) => setReviewStars(Number(e.target.value))}>{[5, 4, 3, 2, 1].map((stars) => <option key={stars} value={stars}>{stars} из 5</option>)}</select></label><label>Ваш отзыв<textarea required maxLength={1000} value={reviewText} onChange={(e) => setReviewText(e.target.value)} /></label><button className="primary">Сохранить демоотзыв</button></form> : <p>Все участники получили оценку.</p>}
         </>}
         {view === "contacts" && <form className="stack" onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); patch({ contacts: { phone: form.get("phone"), social: form.get("social"), address: form.get("address") } }); toast("Контакты сохранены в браузере"); }}><label>Телефон<input type="tel" name="phone" maxLength={30} defaultValue={data.contacts.phone} autoComplete="tel" /></label><p>Номер не подтверждён. Проверка по SMS и звонки появятся после подключения сервиса.</p><label>Соцсеть или ник<input name="social" maxLength={100} defaultValue={data.contacts.social} placeholder="@username" /></label><label>Адрес или пункт выдачи<input name="address" maxLength={200} defaultValue={data.contacts.address} autoComplete="street-address" /></label><button className="primary">Сохранить контакты</button></form>}
-        {view === "pro" && <><span className="account-eyebrow">BYTEBRIDGE PRO</span><h2>Больше железа. Больше возможностей.</h2><ul className="account-steps"><li>Пакетная загрузка объявлений и управление остатками.</li><li>Сводная аналитика продаж и продвижения.</li><li>Командный доступ для магазина или мастерской.</li></ul><p>Планируемая цена — 1 000 ₽ в месяц. Комиссия за продажу на старте — 0%.</p><button className="primary" onClick={() => patch({ pro: !data.pro })}>{data.pro ? "Интерес отмечен · Отменить" : "Мне интересен Pro"}</button><small>Выбор сохраняется локально. Подписка и рассылка не оформляются.</small></>}
         {view === "help" && <Support db={db} update={update} busy={busy} />}
         {view === "help" && <><h2>Поможем разобраться</h2>{[["Как проверить железо?", "Откройте цифровой паспорт в карточке товара. У примеров есть метка «Демо». В серверной версии отдельная страница показывает результаты стенда и статус подписи."], ["Как работает бронь?", "Согласуйте сумму и срок с продавцом. В кабинете доступен пример заявки без фактического резервирования и списаний."], ["Что делать при споре?", "В тестовом заказе можно подтвердить получение и запустить проверку. При несовпадении создаётся тестовый спор."]].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}<button className="secondary" onClick={() => go("gpu-guide")}>Гайд по сборке</button><button className="link" onClick={() => go("about")}>Как устроен ByteBridge</button></>}
         {view === "identity" && <>
@@ -281,7 +281,17 @@ export default function Account({createFromTest, db, update, products, go, open,
         <div className="account-column">
           <Group title="Мастерская продавца"><Row icon={LayoutDashboard} title="Мои объявления" value={own.length} onClick={() => go("seller")} /><Row icon={ShieldCheck} title="Мои тесты" value={myTests.length} onClick={() => navigate("tests")} /><Row icon={Sparkles} title="Бонус за доверие" caption="Предложения для обеих сторон" onClick={() => navigate("offers")} /><Row icon={Truck} title="Маршрут доставки" onClick={() => navigate("delivery")} /><Row icon={TrendingUp} title="Моя статистика" caption="Продажи и активные товары" onClick={() => navigate("sales")} /></Group>
           <button className="account-invite" onClick={() => navigate("invite")}><Gift /><span><strong>Позвать своих</strong><small>Бонусы за друзей и их первые сделки</small></span><ChevronRight size={19} /></button>
-          <section className="account-section"><h2>Может пригодиться</h2><div className="account-group">{eligible.slice(0, 3).map((p) => <button className="account-recommendation" key={p.id} onClick={() => open("lot", p.id)}><span><strong>{p.name}</strong><small>{money(p.price)} · {p.city}</small></span><ChevronRight size={18} /></button>)}</div></section>
+          {eligible.length>0&&<section className="account-section">
+            <h2>Может пригодиться</h2>
+            <div className="bb-mini-lots">{eligible.slice(0,3).map(p=>
+              <button key={p.id} onClick={()=>open("lot",p.id)}>
+                <span aria-hidden="true"><Photo p={p} dark={dark}/></span>
+                <strong>{money(p.price)}</strong>
+                <b>{p.name}</b>
+                <small>{p.city}</small>
+              </button>)}
+            </div>
+          </section>}
           <button className="account-pro" onClick={() => navigate("pro")}><span className="account-pro-label">BB PRO</span><strong>Работайте масштабнее.</strong><span>Для магазинов, мастеров и команд <ArrowUpRight size={16} /></span></button>
           <Group title="Рядом, когда нужно"><Row icon={CircleHelp} title="Центр поддержки" onClick={() => navigate("help")} /><Row icon={Store} title="Журнал и инструкции" onClick={() => go("hub")} />{db.me.admin && <Row icon={ShieldCheck} title="Управление площадкой" onClick={() => go("admin")} />}</Group>
         </div>

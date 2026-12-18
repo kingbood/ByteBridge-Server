@@ -628,25 +628,28 @@ export function Complete({jump}){
 }
 
 // Sample the passport typography into the same point format as the hardware meshes.
+export const guidePalette={blue:"#368cff",ice:"#b6ddff",gold:"#ffac39"};
+export function cloudLayer(ctx,points,z,amount){
+ const {width:w,height:h}=ctx.canvas;
+ const pixels=ctx.getImageData(0,0,w,h).data;
+ for(let i=0;i<pixels.length;i+=4){
+ if(pixels[i+3]<90||Math.random()>amount)continue;
+ const x=i/4%w,y=Math.floor(i/(w*4));
+ const spread=Math.random()<.04?7:.8;
+ const l=(.4+Math.random()*.86)/255;
+ points.push((x-w/2)/2+(Math.random()-.5)*spread,(h/2-y)/2+(Math.random()-.5)*spread,z+Math.random(),0,pixels[i]*l,pixels[i+1]*l,pixels[i+2]*l,Math.random())
+ }
+ ctx.save();ctx.resetTransform();ctx.clearRect(0,0,w,h);ctx.restore()
+ }
 function passportCloud(basic){
  const paper=document.createElement("canvas");
  paper.width=520;paper.height=460;
  const ctx=paper.getContext("2d",{willReadFrequently:true});
- const points=[],blue="#368cff",ice="#b6ddff",gold="#ffac39";
+ const points=[],{blue,ice,gold}=guidePalette;
  function box(x,y,w,h,r,color,width){
  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.stroke()
  }
- function layer(z,amount){
- const pixels=ctx.getImageData(0,0,520,460).data;
- for(let i=0;i<pixels.length;i+=4){
- if(pixels[i+3]<90||Math.random()>amount)continue;
- const x=i/4%520,y=Math.floor(i/2080);
- const spread=Math.random()<.04?7:.8;
- const l=(.4+Math.random()*.86)/255;
- points.push((x-260)/2+(Math.random()-.5)*spread,(230-y)/2+(Math.random()-.5)*spread,z+Math.random(),0,pixels[i]*l,pixels[i+1]*l,pixels[i+2]*l,Math.random())
- }
- ctx.clearRect(0,0,520,460)
- }
+ const layer=(z,amount)=>cloudLayer(ctx,points,z,amount);
  for(let z=-10;z<0;z+=3){box(12,12,496,436,35,blue,4);layer(z,basic?.09:.19)}
  box(12,12,496,436,35,ice,5);box(22,22,476,416,27,blue,3);
  box(45,235,430,89,16,blue,4);
@@ -667,14 +670,19 @@ function passportCloud(basic){
  layer(4,basic?.24:.5);
  return new Float32Array(points)
 }
-export function GuideArt({passport,modelId=0,shared=false}){
- const host=useRef(null);
+export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=false}){
+ const host=useRef(null),controls=useRef(null);
+ useEffect(()=>{controls.current?.(chapter,paused)},[chapter,paused]);
  useEffect(()=>{
  const node=host.current,reduce=matchMedia("(prefers-reduced-motion: reduce)");
  let visible=false,frame,last=-1000,driver,canvas,basic,disposed=false,ready=!passport;
+ let current=chapter,requested=chapter,still=paused,progress=0,clock=0;
+ const clouds=[];
+ function scene(i){return clouds[i]??=art(i,basic)}
  function init(fallback=false){
+ clouds.length=0;
  canvas=document.createElement("canvas");node.replaceChildren(canvas);
- canvas.width=960;canvas.height=520;
+ canvas.width=960;canvas.height=art?720:520;
  if(shared){
  // Reuse the assembly guide's context across the eight scrolling scenes.
  const ctx=canvas.getContext("2d");
@@ -693,19 +701,29 @@ export function GuideArt({passport,modelId=0,shared=false}){
  basic=!driver;
  if(basic){
  canvas=document.createElement("canvas");node.replaceChildren(canvas);
- canvas.width=640;canvas.height=347;driver=software(canvas)
+ canvas.width=640;canvas.height=art?480:347;driver=software(canvas)
  }else canvas.onwebglcontextlost=()=>{
  if(disposed)return;
  driver=null;init(true);restart()
  };
- driver.set(passport?passportCloud(basic):source(0,basic?.35:.84))
+ driver.set(art?scene(current):passport?passportCloud(basic):source(0,basic?.35:.84))
  }
  function draw(now){
  if(!visible||disposed||!ready||document.hidden)return;
  if(!driver)init();
  if(now-last>=(basic?95:32)){
+ const dt=Math.min(now-last,100);
  last=now;
- const t=reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
+ let burst=0;
+ if(art){
+  if(!still)clock+=dt;
+  progress=still?1:Math.min(1,progress+dt/500);
+  if(current!==requested&&(still||progress===1)){
+   current=requested;driver.set(scene(current));progress=still?1:0;
+  }
+  burst=current!==requested?progress:1-progress;
+ }
+ const t=art?clock/1000:reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
  const pose=poses[modelId];
  const motion=passport||modelId===0?{}:modelId>=13?{
  scale:h/([240,220,213,241][modelId-13]),
@@ -723,16 +741,20 @@ export function GuideArt({passport,modelId=0,shared=false}){
  pitch:passport?.13+.07*Math.sin(t):.35+.06*Math.sin(t*.8),
  yaw:passport?-.31+.25*Math.sin(t*.79):-.34+.12*Math.sin(t*.86),
  roll:passport?.105+.035*Math.cos(t):.16+.025*Math.cos(t),
- ...motion,time:t*2.35,pointSize:basic?1.98:2.55,burst:0,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
+ ...motion,...(art?{scale:h/340}:{}),time:t*2.35,pointSize:basic?1.98:2.55,burst,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
  }
- if(!reduce.matches)frame=requestAnimationFrame(draw)
+ if(art?!still:!reduce.matches)frame=requestAnimationFrame(draw)
  }
  function restart(){cancelAnimationFrame(frame);last=-1000;if(!disposed&&visible&&ready)frame=requestAnimationFrame(draw)}
+ if(art)controls.current=(next,frozen)=>{
+  if(next!==requested)progress=0;
+  requested=next;still=frozen;restart()
+ };
  if(passport)Promise.allSettled([document.fonts.load("117px Anton"),document.fonts.load('700 67px "Pixelify Sans"')]).then(()=>{ready=true;restart()});
  const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()});
  obs.observe(node);reduce.addEventListener("change",restart);document.addEventListener("visibilitychange",restart);
- return ()=>{disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
- },[passport,modelId,shared]);
+ return ()=>{controls.current=null;disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
+ },[passport,modelId,shared,art]);
  return <span className="jr-art" ref={host} aria-hidden="true"/>
 }
 

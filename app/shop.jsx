@@ -1023,7 +1023,7 @@ export default function Shop({ initialId = "" }) {
                 {cards(live.filter((p) => fav.includes(p.id)))}
               </>
             )}
-            {screen === "profile" && <Account createFromTest={r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")}} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
+            {screen === "profile" && <Account Photo={Photo} dark={dark} createFromTest={r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")}} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
             {screen === "sell" && !posting && !draft.id && (
               <section className="stack panel">
                 <h1>Публикация с компьютера</h1>

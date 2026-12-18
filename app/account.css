@@ -109,3 +109,51 @@
 .bb-saved-test small,.bb-saved-test details div{color:var(--muted);font-size:13px;line-height:1.55}
 .bb-saved-test summary{cursor:pointer;font-weight:700;padding:6px 0}
 .bb-saved-test button{margin-top:5px;width:100%}
+
+.bb-mini-lots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1vw,16px)}
+.bb-mini-lots button{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;text-align:left;white-space:normal;min-width:0;padding:0;color:var(--ink)}
+.bb-mini-lots button>span{position:relative;display:grid;place-items:center;aspect-ratio:1.2;background:var(--surface);border-radius:12px;overflow:hidden;margin-bottom:5px}
+.bb-mini-lots .part{position:absolute;inset:4%;width:92%;height:92%;max-height:92%;object-fit:contain;transition:transform .28s}
+.bb-mini-lots button:hover .part{transform:scale(1.06)}
+.bb-mini-lots strong{font-size:clamp(14px,1.4vw,18px);letter-spacing:-.04em}
+.bb-mini-lots b{min-height:2.7em;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bb-mini-lots button:hover b{color:var(--interactive)}
+.bb-mini-lots small{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.bb-pro-show{--gold:#ffda74;background:#090a0d;color:#fff9ed;border-radius:26px;overflow:hidden;border:1px solid #ffffff24;box-shadow:0 12px 40px #0001}
+.pro-stage{display:grid;grid-template-columns:48% 52%;align-items:center;background:radial-gradient(ellipse at 74% 48%,#80521538,transparent 45%),radial-gradient(ellipse at 100% 95%,#17448333,transparent 42%)}
+.pro-copy{padding:clamp(24px,4vw,54px) 0 clamp(24px,4vw,54px) clamp(24px,4vw,54px)}
+.pro-meta{display:flex;align-items:center;gap:14px;font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--gold)}
+.pro-meta i{width:46px;height:1px;background:currentColor}
+.pro-copy h1{font:700 clamp(38px,4.7vw,65px)/1.07 Oswald,Manrope,sans-serif;letter-spacing:-.035em;text-transform:uppercase;text-wrap:balance;color:inherit;margin:22px 0 16px}
+.pro-copy p{font-size:clamp(14px,1.3vw,17px);line-height:1.6;color:#c3c4cc;margin:0;max-width:43ch}
+.bb-pro-show button{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:750;color:inherit}
+.bb-pro-show .pro-next{color:var(--gold);margin-top:22px;min-height:40px}
+.pro-scene{position:relative;touch-action:pan-y}
+.pro-scene canvas{width:100%;height:auto;display:block}
+.pro-scene button{position:absolute;top:4%;right:3%;background:#090a0d99;height:36px;width:36px;border-radius:50%;border:1px solid #fff4}
+.pro-tabs{display:grid;grid-template-columns:repeat(4,1fr);margin:0 5%;border-block:1px solid #ffffff26}
+.pro-tabs button{font-size:14px;padding:20px 0;color:#a6a7af}
+.pro-tabs button:is(:hover,[aria-pressed=true]){color:var(--gold)}
+.pro-tabs button[aria-pressed=true]{box-shadow:inset 0 2px var(--gold);background:linear-gradient(#ffca3414,transparent)}
+.pro-offer{display:flex;align-items:center;justify-content:space-between;margin:32px 5% 16px;gap:16px;flex-wrap:wrap}
+.pro-offer div{display:grid;gap:6px}
+.pro-offer strong{font-size:28px;letter-spacing:-.04em;line-height:1}
+.pro-offer strong span,.pro-offer b{font-size:15px;letter-spacing:normal}
+.pro-offer small,.pro-note{font-size:13px;color:#adaeb7}
+.pro-offer button{color:#211500;background:linear-gradient(112deg,#ffc23e,#ffe899);border-radius:14px;min-height:52px;padding:0 24px}
+.pro-offer button:hover{filter:brightness(1.08)}
+.pro-note{margin:0 5% 28px}
+@media(max-width:740px){
+ .pro-stage{display:flex;flex-direction:column-reverse;background:radial-gradient(ellipse at 52% 25%,#81511140,transparent 42%)}
+ .pro-copy{padding:0 6% 14px;width:100%}
+ .pro-copy h1{font-size:clamp(30px,8vw,40px);margin:14px 0 12px}
+ .pro-copy .pro-next{margin-top:10px}
+ .pro-scene{width:min(100%,390px)}
+ .pro-tabs button{flex-direction:column;gap:5px;font-size:clamp(10px,2.7vw,13px);padding:14px 0}
+ .pro-offer{margin-top:20px}
+ .pro-offer button{width:100%}
+ .pro-offer strong{font-size:23px}
+ .pro-offer b,.pro-offer strong span,.pro-offer small,.pro-note{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){.bb-mini-lots button:hover .part{transform:none}}
+.pro-scene .jr-art{display:block}.pro-scene .jr-art canvas{filter:none}
