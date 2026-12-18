@@ -176,7 +176,7 @@ export function BrandHeader({ brand, go, screen, open }) {
               key={key}
               className={
                 screen === key ||
-                (key === "hub" && ["pc-guide", "notebook-guide", "gpu-guide"].includes(screen)) ||
+                (key === "hub" && ["pc-guide", "notebook-guide", "why-bytebridge", "gpu-guide"].includes(screen)) ||
                 (key === "home" && ["catalog", "lot"].includes(screen))
                   ? "active"
                   : ""

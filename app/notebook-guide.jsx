@@ -41,16 +41,19 @@ export function NotebookArt({stage=-1}){
  const model=[11,12,13,4,14,15,16][stage]??10;
  return <GuideArt passport={stage===7} modelId={model} shared/>;
 }
-export function NotebookGuide({go}){
- const position=useRef(0),refs=useRef([]),[active,set]=useState(0),[level,choose]=useState(1);
- const jump=i=>refs.current[i]?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+export function useGuideScroll(count){
+ const position=useRef(0),refs=useRef([]),[active,set]=useState(0);
+ const anchor=()=>matchMedia("(max-width:800px)").matches?108+Math.min(innerWidth*.625,innerHeight*.31):64;
+ function jump(i){
+  const el=refs.current[i];
+  if(el)window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-anchor(),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+ }
  useEffect(()=>{
   function sync(){
-   const mobile=matchMedia("(max-width:800px)").matches;
-   const anchor=mobile?54+Math.min(innerWidth*.625,innerHeight*.31)+54:64;
-   const tops=refs.current.map(el=>el.getBoundingClientRect().top-anchor);
+   const offset=anchor();
+   const tops=refs.current.map(el=>el.getBoundingClientRect().top-offset);
    const i=Math.max(0,tops.filter(y=>y<=0).length-1);
-   const t=i===7?0:Math.min(1,Math.max(0,-tops[i]/(tops[i+1]-tops[i])));
+   const t=i===count-1?0:Math.min(1,Math.max(0,-tops[i]/(tops[i+1]-tops[i])));
    position.current=i+Math.max(0,Math.min(1,(t-.39)/.61));
    set(Math.round(position.current));
   }
@@ -58,7 +61,13 @@ export function NotebookGuide({go}){
   refs.current.forEach(el=>resize.observe(el));
   sync();window.addEventListener("scroll",sync,{passive:true});window.addEventListener("resize",sync);
   return ()=>{resize.disconnect();window.removeEventListener("scroll",sync);window.removeEventListener("resize",sync)};
- },[]);
+ },[count]);
+ return {position,refs,active,jump};
+}
+
+export function NotebookGuide({go}){
+ const {position,refs,active,jump}=useGuideScroll(steps.length);
+ const [level,choose]=useState(1);
  const total=["mb","ssd","cpu","ram","gpu"].reduce((t,k)=>t+minutes(k,level),8);
  return <article className="jr jr-guide nb-guide">
   <button className="jr-back" onClick={()=>go("hub")}>← Журнал ByteBridge</button>

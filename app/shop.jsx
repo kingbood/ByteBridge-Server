@@ -1,5 +1,6 @@
 import {Configurator} from "./configurator";
 import {compatibleCandidate,loadDraft,storeDraft,selection,evaluateBuild} from "./build-selection.js";
+import {WhyGuide} from "./why-guide";
 import {NotebookGuide} from "./notebook-guide";
 import {bbIsExample,bbExamples} from "./buyer-examples.js";
 "use client";
@@ -830,6 +831,7 @@ export default function Shop({ initialId = "" }) {
             {screen.startsWith("verify-notebook/")&&<PortableNotebook key={screen} code={screen.slice("verify-notebook/".length)}/>}
             {screen === "passport" && <PublicPassport local={db.lots.find(p=>p.id===focus&&p.laptopReport&&!p.invalidSignature&&["published","reserved","sold"].includes(p.state))} BuyerAdvice={BuyerAdvice} key={focus} id={focus} Passport={Passport} toast={toast} open={open} />}
             {screen === "pc-guide" && <Assembly go={go} fromBuild={returnSlot==="pc-guide"} />}
+            {screen === "why-bytebridge" && <WhyGuide go={go} />}
             {screen === "notebook-guide" && <NotebookGuide go={go} />}
             {screen === "hub" && <ContentHub go={go} />}
             {screen === "gpu-guide" && <GpuGuide gpu={summary.rows.gpu?.[0]} go={go} />}

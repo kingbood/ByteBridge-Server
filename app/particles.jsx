@@ -765,25 +765,60 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
 }
 
 import {assembly} from "./notebook-flight";
-export function NotebookFlight({position,stage,caption}){
+// Use the same WebGL buffers, fan animation and pointer field as the assembly guide.
+function storyPainter(scenes,ctx,basic){
+ const cache=new Map();
+ return (current,time,mouse)=>{
+  const left=Math.floor(current),mix=current-left;
+  for(const [index,weight] of [[left,1-mix],[left+1,mix]]){
+   if(weight<=0)continue;
+   const id=scenes[index],paper=id==="passport";
+   if(!cache.has(id))cache.set(id,paper?passportCloud(basic):source(id,basic?.31:.84));
+   const [pitch,yaw,roll,,height]=paper?[.13,-.31,.1,0,240]:poses[id];
+   const burst=(1-weight)*.78;
+   ctx.globalAlpha=weight;
+   stamp(ctx,cache.get(id),{scale:600/(height*1.35),pitch:pitch+.06*Math.sin(time)+mouse.tilt,
+    yaw:yaw+.17*Math.sin(.85*time)+mouse.turn,roll:roll+.03*Math.cos(time),time:time*2.35,
+    pointSize:2.55,burst,mx:mouse.x,my:mouse.y,power:mouse.power,radius:122});
+  }
+  ctx.globalAlpha=1;
+ }
+}
+export function NotebookFlight({position,stage,caption,scenes}){
  const ref=useRef(null);
  useEffect(()=>{
   const canvas=ref.current,ctx=canvas.getContext("2d");
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   let visible=false,raf,last=-1,render,current;
+  const mouse={x:0,y:0,power:0,turn:0,tilt:0};
+  const surface=canvas.parentElement;
+  function move(e){
+   if(reduced.matches)return;
+   const r=canvas.getBoundingClientRect();
+   const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+   Object.assign(mouse,{x:x*960,y:y*600,power:1,turn:(x-.5)*.8,tilt:(y-.5)*.45});
+  }
+  function leave(){mouse.power=mouse.turn=mouse.tilt=0}
+  if(scenes){
+   surface.addEventListener("pointermove",move);
+   surface.addEventListener("pointerleave",leave);
+   surface.addEventListener("pointercancel",leave);
+  }
   function paint(now){
    if(!visible||document.hidden)return;
    if(!reduced.matches)raf=requestAnimationFrame(paint);
    const basic=engine().basic;
    if(last>=0&&now-last<(basic?88:32)&&!reduced.matches)return;
-   const target=position.current;
+   // Settle on a complete object even when the reader stops between chapters.
+   const target=scenes?Math.round(position.current):position.current;
    if(last<0||reduced.matches)current=reduced.matches?Math.round(target):target;
    else current+=(target-current)*(1-Math.exp(-(now-last)/105));
    last=now;
-   render??=assembly(basic);
+   render??=scenes?storyPainter(scenes,ctx,basic):assembly(basic);
    const time=reduced.matches?0:now/1000;
-   const {points,field,pitch,yaw,roll}=render(current,time);
    ctx.clearRect(0,0,canvas.width,canvas.height);
+   if(scenes)return render(Math.abs(target-current)<.01?target:current,time,mouse);
+   const {points,field,pitch,yaw,roll}=render(current,time);
    stamp(ctx,points,{scale:canvas.height/field,pitch:pitch+.025*Math.sin(time),yaw:yaw+.055*Math.sin(.85*time),roll,time,pointSize:2.55});
   }
   function resume(){
@@ -798,13 +833,16 @@ export function NotebookFlight({position,stage,caption}){
   window.addEventListener("scroll",sync,{passive:true});
   window.addEventListener("resize",sync);
   return ()=>{
+   surface.removeEventListener("pointermove",move);
+   surface.removeEventListener("pointerleave",leave);
+   surface.removeEventListener("pointercancel",leave);
    observer.disconnect();cancelAnimationFrame(raf);
    document.removeEventListener("visibilitychange",resume);
    reduced.removeEventListener("change",resume);
    window.removeEventListener("scroll",sync);
    window.removeEventListener("resize",sync);
   };
- },[position]);
+ },[position,scenes]);
  return <div className="nb-figure"><div className="jr-art"><canvas ref={ref} width="960" height="600" role="img" aria-label={caption}/></div>
- <small><b>0{stage+1} / 08</b>　{caption}</small></div>
+ <small><b>0{stage+1} / 0{scenes?.length??8}</b>　{caption}</small></div>
 }
