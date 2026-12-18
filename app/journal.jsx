@@ -35,7 +35,7 @@ export function Journal({go}){
    <p>Почему новые детали дорожают, стоит ли бояться майнинга и как проверить покупку с рук? Разберёмся на примере двух одинаковых видеокарт с разницей в цене 6 000 ₽.</p>
    <button className="jr-primary" onClick={()=>go("why-bytebridge")}>Читать статью <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg></button>
   </div>
-  <GuideArt shared modelId={8}/>
+  <GuideArt shared cycle/>
  </div>
  <h2 className="jr-heading">Ещё в журнале</h2>
  <div className="jr-cards">{guides.map(({href,tag,title,summary,icon,passport})=>

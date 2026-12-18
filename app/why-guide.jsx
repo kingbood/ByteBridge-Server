@@ -43,7 +43,7 @@ export function WhyGuide({go}){
   <div className="jr-cover"><div><span className="jr-label">Гид покупателя　/　3 минуты</span>
    <h1>Для чего нужен ByteBridge</h1>
    <p>Две одинаковые видеокарты. Одна в магазине, другая с рук на 6 000 ₽ дешевле. Как понять, стоит ли экономить? ByteBridge помогает проверить деталь перед покупкой и разобраться в результатах.</p>
-   <button className="jr-primary" onClick={()=>jump(0)}>Читать ↓</button></div><GuideArt shared modelId={8}/></div>
+   <button className="jr-primary" onClick={()=>jump(0)}>Читать ↓</button></div><GuideArt shared cycle/></div>
   <div className="jr-bar" style={{"--read":(active+1)/story.length}}>
    <button onClick={()=>go("hub")}>← Журнал</button>
    <select aria-label="Глава статьи" value={active} onChange={e=>jump(+e.target.value)}>{story.map(({topic},i)=><option key={topic} value={i}>{i+1} · {topic}</option>)}</select>

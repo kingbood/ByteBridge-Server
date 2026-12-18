@@ -670,13 +670,67 @@ function passportCloud(basic){
  layer(4,basic?.24:.5);
  return new Float32Array(points)
 }
-export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=false,preview=false,active=false}){
+// One particle keeps its colour, depth and motion continuous across the loop.
+function coverSequence(basic){
+ const states=[source(0,basic?.31:.84),passportCloud(basic),source(8,basic?.31:.84)];
+ const poses=[[.35,-.34,.16,226],[.13,-.31,.105,300],[.52,-.36,.27,250]];
+ const count=basic?12000:34000;
+ const points=new Float32Array(count*8),arc=new Float32Array(count*3);
+ // Sample all parts of each model and vary the flight path and start time.
+ const clouds=states.map(data=>{
+  const out=new Float32Array(points.length);
+  for(let n=0;n<count;n++){
+   const k=Math.floor(n*data.length/(8*count))*8;
+   for(let j=0;j<8;j++)out[n*8+j]=data[k+j];
+   out[n*8+7]=n*.61803398875%1;
+  }
+  return out;
+ });
+ for(let n=0;n<count;n++){
+  const theta=n*2.39996;
+  arc[n*3]=Math.cos(theta)*62;
+  arc[n*3+1]=Math.sin(theta)*39;
+  arc[n*3+2]=Math.sin(n*17.3)*48;
+ }
+ return (t,options)=>{
+  const phase=t%12,from=Math.floor(phase/4),to=(from+1)%3;
+  const u=Math.max(0,(phase%4-2.45)/1.55),ease=u*u*(3-2*u);
+  const a=clouds[from],b=clouds[to];
+  if(u>0){
+   // Resolve the moving fan blades before interpolating to or from the GPU.
+   const cos=Math.cos(options.time*.58),sin=Math.sin(options.time*.58);
+   for(let i=0,k=0;i<points.length;i+=8,k+=3){
+    const seed=a[i+7],v=Math.min(1,Math.max(0,(u-seed*.24)/.76));
+    const f=v*v*(3-2*v),lift=4*f*(1-f);
+    let x=a[i],y=a[i+1],X=b[i],Y=b[i+1];
+    const fan=a[i+3]||b[i+3];
+    if(fan){
+     const s=fan>0?sin:-sin,dx=(from===0?x:X)-fan,dy=from===0?y:Y;
+     const rx=dx*cos-dy*s+fan,ry=dy*cos+dx*s;
+     if(from===0){x=rx;y=ry}else{X=rx;Y=ry}
+    }
+    points[i]=x+(X-x)*f+arc[k]*lift;
+    points[i+1]=y+(Y-y)*f+arc[k+1]*lift;
+    points[i+2]=a[i+2]+(b[i+2]-a[i+2])*f+arc[k+2]*lift;
+    for(let j=4;j<7;j++)points[i+j]=a[i+j]+(b[i+j]-a[i+j])*f;
+    points[i+7]=seed;
+   }
+  }
+  const pose=j=>poses[from][j]*(1-ease)+poses[to][j]*ease;
+  options.pitch=pose(0)+.06*Math.sin(t*.8);
+  options.yaw=pose(1)+.15*Math.sin(t*.86);
+  options.roll=pose(2)+.03*Math.cos(t);
+  options.scale=options.h/pose(3);
+  return u>0?points:a;
+ }
+}
+export function GuideArt({cycle=false,passport,modelId=0,shared=false,art,chapter=0,paused=false,preview=false,active=false}){
  const host=useRef(null),controls=useRef(null),hover=useRef(false);
  hover.current=active;
  useEffect(()=>{controls.current?.(chapter,paused)},[chapter,paused]);
  useEffect(()=>{
  const node=host.current,reduce=matchMedia("(prefers-reduced-motion: reduce)");
- let visible=false,frame,last=-1000,driver,canvas,basic,disposed=false,ready=!passport;
+ let visible=false,frame,last=-1000,driver,canvas,basic,disposed=false,ready=!passport&&!cycle;
  let current=chapter,requested=chapter,still=paused,progress=0,clock=0;
  const clouds=[];
  function scene(i){return clouds[i]??=art(i,basic)}
@@ -688,10 +742,11 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
  // Reuse the assembly guide's context across the eight scrolling scenes.
  const ctx=canvas.getContext("2d");
  basic=engine().basic;
- const points=passport?passportCloud(basic):source(modelId,basic?.31:.84);
+ const sequence=cycle?coverSequence(basic):null;
+ const points=cycle?null:passport?passportCloud(basic):source(modelId,basic?.31:.84);
  driver={draw:options=>{
  ctx.clearRect(0,0,canvas.width,canvas.height);
- stamp(ctx,points,options);
+ stamp(ctx,sequence?sequence(clock/1000,options):points,options);
  },dispose(){}};
  return
  }
@@ -714,6 +769,7 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
  if(!driver)init();
  if(now-last>=(basic?95:preview&&!hover.current?66:32)){
  const dt=Math.min(now-last,100);
+ if(cycle)clock=reduce.matches?0:clock+(last<0?0:now-last);
  last=now;
  let burst=0;
  if(art){
@@ -729,7 +785,7 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
   if(canvas.style.getPropertyValue("--cloud-radius")!==radius)
    canvas.style.setProperty("--cloud-radius",radius);
  }
- const t=art?clock/1000:reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
+ const t=art||cycle?clock/1000:reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
  const pose=poses[modelId];
  const motion=passport||modelId===0?{}:modelId>=13?{
  scale:h/([240,220,213,241][modelId-13]),
@@ -756,11 +812,11 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
   if(next!==requested)progress=0;
   requested=next;still=frozen;restart()
  };
- if(passport)Promise.allSettled([document.fonts.load("117px Anton"),document.fonts.load('700 67px "Pixelify Sans"')]).then(()=>{ready=true;restart()});
+ if(passport||cycle)Promise.allSettled([document.fonts.load("117px Anton"),document.fonts.load('700 67px "Pixelify Sans"')]).then(()=>{ready=true;restart()});
  const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()});
  obs.observe(node);reduce.addEventListener("change",restart);document.addEventListener("visibilitychange",restart);
  return ()=>{controls.current=null;disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
- },[passport,modelId,shared,art,preview]);
+ },[passport,modelId,shared,art,preview,cycle]);
  return <span className="jr-art" ref={host} aria-hidden="true"/>
 }
 
