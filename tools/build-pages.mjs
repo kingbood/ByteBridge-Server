@@ -221,6 +221,9 @@ await writeFile(join(root, "index.html"), `<!doctype html>
 <html lang="ru" class="dark">
 <head>
 <meta charset="utf-8">
+<script>try{document.documentElement.classList.toggle("dark",localStorage.getItem("bytebridge.guide.theme")!=="light")}catch{}</script>
+<link rel="stylesheet" href="./about/story.css?v=softedge1">
+<script type="module" src="./about/story.js?v=courier"></script>
 <meta name="bytebridge-build" content="tester-pages-0.8.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ByteBridge · Локальная демоверсия</title>
@@ -231,7 +234,7 @@ await writeFile(join(root, "index.html"), `<!doctype html>
 </head>
 <body>
 <p class="local-demo">Локальная демоверсия · Пробные заказы и сборки сохраняются в этом браузере</p>
-<div id="bytebridge"><p class="local-demo">Загружаем ByteBridge…</p></div>
+${await readFile(join(root,"tools/pages-loader.html"),"utf8")}
 <script>${script}</script>
 </body>
 </html>`);
