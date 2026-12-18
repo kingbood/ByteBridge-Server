@@ -707,7 +707,11 @@ export function GuideArt({passport,modelId=0,shared=false}){
  last=now;
  const t=reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
  const pose=poses[modelId];
- const motion=passport||modelId===0?{}:modelId>=10?{
+ const motion=passport||modelId===0?{}:modelId>=13?{
+ scale:h/([240,220,213,241][modelId-13]),
+ pitch:.46+.13*Math.sin(t*.8),yaw:-.34+.28*Math.sin(t*.79),
+ roll:.24+.06*Math.cos(t*.74)
+ }:modelId>=10?{
  scale:h/(modelId===12?304:271),cy:h*(.50+.014*Math.sin(t*1.35)),
  pitch:(modelId===12?.59:.31)+.063*Math.sin(t*.8),
  yaw:-.4+.22*Math.sin(t*.79),roll:.08+.035*Math.cos(t)

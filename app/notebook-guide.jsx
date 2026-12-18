@@ -31,13 +31,14 @@ const steps=[
  "87% ёмкости означает, что при полном заряде батарея вмещает около 87% от исходного запаса энергии. Это не текущий заряд и не прогноз в часах.",
  "Если ёмкость ниже 80%, есть замечания или не хватает обязательных данных, класс может отсутствовать. Прочитайте рекомендации под паспортом и проверьте спорные пункты при встрече."]
 ];
+const diagrams={2:"Плата ноутбука · теплотрубки и две турбины",4:"Мобильный процессор · распаян на плате",5:"Модуль SO-DIMM · в некоторых моделях память распаяна",6:"Дискретная графика · чип и видеопамять на плате"};
 const kinds=[[],[],["mb"],["ssd","hdd"],["cpu"],["ram"],["gpu"],[]];
 const minutes=(k,l)=>bbLevelDurations[k][l]/60;
 function cost(i,l){return kinds[i].map(k=>(i===3?k.toUpperCase()+" ":"")+minutes(k,l)+" мин").join(" · ")}
 
 // Use the original journal models and motion for each diagnostic stage.
 export function NotebookArt({stage=-1}){
- const model=[11,12,3,4,1,2,0][stage]??10;
+ const model=[11,12,13,4,14,15,16][stage]??10;
  return <GuideArt passport={stage===7} modelId={model} shared/>;
 }
 export function NotebookGuide({go}){
@@ -59,7 +60,7 @@ export function NotebookGuide({go}){
    <select aria-label="Уровень проверки" value={level} onChange={e=>choose(+e.target.value)}><option value="0">Basic</option><option value="1">Standard</option></select>
   </div>
   {steps.map(([topic,title,lead,...actions],i)=><section className="jr-step" key={i} ref={el=>refs.current[i]=el}>
-   <NotebookArt stage={i}/><div className="jr-text"><span className="jr-label">0{i+1} / 08　{topic}　{cost(i,level)}</span><h2>{title}</h2><p>{lead}</p>
+   <div className="nb-figure"><NotebookArt stage={i}/>{diagrams[i]&&<small>Пример · {diagrams[i]}</small>}</div><div className="jr-text"><span className="jr-label">0{i+1} / 08　{topic}　{cost(i,level)}</span><h2>{title}</h2><p>{lead}</p>
    {i===0&&<p>С одним SSD по плану около {Math.floor(total/60)} ч {total%60} мин с паузами, без ручного осмотра. Измените уровень в меню выше, чтобы сравнить время.</p>}
    <ol>{actions.map(line=><li key={line}>{line}</li>)}</ol>
    {i<7?<button className="jr-next" onClick={()=>jump(i+1)}>{steps[i+1][0]} ↓</button>:<a className="jr-next" href="#passport/laptop0">Открыть демо-паспорт ↗</a>}</div>
