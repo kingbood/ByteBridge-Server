@@ -897,3 +897,18 @@ nav .nav-actions sup { top: 0; right: 0; }
   .brandstrip .stripnav { gap: 7px; letter-spacing: -.2px; }
   .stripnav button { letter-spacing: inherit; }
 }
+
+/* Apply to the particle layer only. Controls and labels stay outside the mask. */
+:is(.jr-art,.jr-demo,.jr-pc) canvas,canvas:is(.jr-sky,.jr-assembly-art){
+  --cloud-edge:7%;
+  --cloud-mask:
+    radial-gradient(ellipse var(--cloud-radius,84%) var(--cloud-radius,84%) at center,
+      #000 55%,#000e 66%,#0007 80%,#0001 94%,transparent 100%),
+    linear-gradient(to right,transparent,#000 var(--cloud-edge) calc(100% - var(--cloud-edge)),transparent),
+    linear-gradient(to bottom,transparent,#000 var(--cloud-edge) calc(100% - var(--cloud-edge)),transparent);
+  -webkit-mask-image:var(--cloud-mask);
+  -webkit-mask-composite:source-in;
+  mask-image:var(--cloud-mask);
+  mask-composite:intersect;
+}
+.jr-pc canvas{--cloud-edge:3%}

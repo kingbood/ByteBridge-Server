@@ -51,7 +51,8 @@ html.guide{--night:#060911;--light:#f6f7fc;--soft:#b6c4d9;--gold:#ffce85;--rule:
 .g-hint{margin-top:19px;font-size:13px;font-weight:650;color:#c2d3ea;display:flex;align-items:center;gap:8px}
 .g-hint i{color:var(--gold)}
 .stage{width:125%;height:80svh;max-height:min(67vw,910px);min-height:320px;position:relative;margin:-8svh 0 -8svh -13%;background:radial-gradient(ellipse closest-side,#1c428633,transparent);mask-image:linear-gradient(to right,transparent,#000 7%,#000 94%,transparent);touch-action:pan-y pinch-zoom}
-.stage canvas{width:100%;height:100%;display:block;mask-image:linear-gradient(transparent,#000 6%,#000 94%,transparent)}
+.stage canvas{width:100%;height:100%;display:block}
+.stage canvas,#orbit{mask-image:radial-gradient(ellipse closest-side,#000 65%,#000e 72%,#0007 82%,#0001 94%,transparent 100%)}
 .reverse .stage{margin-left:-13%;grid-row:1;grid-column:1}
 .g-ratings .stage{width:118%;margin-left:-13%;background:radial-gradient(ellipse 42% 31%,#b77c241c,transparent)}
 .g-ratings .display{font-size:clamp(41px,min(4.62vw,7.3svh),80px);margin-bottom:.31em}

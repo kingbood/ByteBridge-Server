@@ -187,3 +187,33 @@
 }
 .account-page .pro-tabs .lucide-truck :is(path,circle){fill:none;stroke:currentColor}
 .profile-promo .promo-sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;mask-image:linear-gradient(90deg,#0007 32%,#000 65%)}
+
+/* Keep the campaign at its original profile height. Only the artwork floats. */
+.promo-bonus{min-height:calc(132px + clamp(52px,8vw,82px));grid-template-columns:60% 40%}
+.promo-bonus .promo-text{padding:18px 0 18px 28px;gap:8px}
+.promo-bonus strong{font-size:clamp(26px,4vw,41px);line-height:1}
+.promo-bonus .promo-text>span{font-size:13px}
+.promo-bonus .jr-art{position:absolute;right:4%;height:100%;width:40%;display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center}
+.promo-bonus .jr-art canvas{width:auto;height:auto;max-height:100%;max-width:100%;min-height:0;min-width:0}
+@media(max-width:760px){
+ .promo-bonus{min-height:195px;grid-template-columns:57% 43%}
+ .promo-bonus .promo-text{padding:15px 0 15px 18px}
+ .promo-bonus strong{font-size:clamp(21px,6.1vw,29px)}
+ .promo-bonus .promo-text>span{font-size:11px;max-width:24ch}
+ .promo-bonus .jr-art{right:1%;width:43%}
+}
+@media(max-width:370px){.promo-bonus{min-height:224px}}
+html:not(.dark) .profile-promo{
+ --shine:#805000;color:#172131;background:radial-gradient(ellipse at 82% 55%,rgb(var(--tint)/.2),transparent 58%),#fffbf0;
+}
+html:not(.dark) .promo-bonus{--shine:#1158a8;background:radial-gradient(ellipse at 78% 50%,#cde6ff,transparent 58%),#f3f9ff}
+html:not(.dark) .bb-pro-show{--gold:#805000;color:#172131;background:#fff;border-color:#dde3eb}
+html:not(.dark) .bonus-show{--gold:#1158a8}
+html:not(.dark) .pro-stage{background:radial-gradient(ellipse at 76% 45%,#ffecbc,transparent 55%),#fffcf6}
+html:not(.dark) .bonus-show .pro-stage{background:radial-gradient(ellipse at 76% 45%,#d1e8ff,transparent 55%),#f6fbff}
+html:not(.dark) :is(.promo-text>span,.pro-copy p,.pro-offer small,.pro-note,.bonus-details p,.bonus-details small,.pro-tabs button:not(:hover,[aria-pressed=true])){color:#45566d}
+html:not(.dark) :is(.pro-scene,.profile-promo) .jr-art canvas{filter:brightness(.5) saturate(1.62)}
+html:not(.dark) .promo-sky{filter:brightness(.48) saturate(2)}
+html:not(.dark) .pro-scene button{background:#fffd;border-color:#bccbda}
+html:not(.dark) :is(.pro-tabs,.bonus-actions button){border-color:#ccd8e4}
+html:not(.dark) .bonus-actions button:first-child{color:white;background:#1262b5;border-color:#1262b5}

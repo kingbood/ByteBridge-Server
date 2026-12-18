@@ -723,6 +723,11 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
    current=requested;driver.set(scene(current));progress=still?1:0;
   }
   burst=current!==requested?progress:1-progress;
+  // Fade the expanding cloud before it reaches the canvas, then reveal
+  // the complete silhouette as the points settle. Works with both renderers.
+  const radius=(84-36*Math.min(1,burst*3)).toFixed(1)+"%";
+  if(canvas.style.getPropertyValue("--cloud-radius")!==radius)
+   canvas.style.setProperty("--cloud-radius",radius);
  }
  const t=art?clock/1000:reduce.matches?0:now/1000,w=canvas.width,h=canvas.height;
  const pose=poses[modelId];
