@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { BookOpen, Box, Store, Info, ShieldCheck } from "lucide-react";
+import { BookOpen, Box, Store, Info } from "lucide-react";
 import {colorFor} from "./brand-identity.js";
 import marks from "./marks.json";
 import masks from "./brand-masks.json";
@@ -141,7 +141,7 @@ function wave(canvas, from, to, transitioning) {
     ctx.clearRect(0, 0, width, height);
   };
 }
-export function BrandHeader({ brand, go, screen, open }) {
+export function BrandHeader({ brand, go, screen }) {
   const baseColor = "#1f73c2";
   const color = brand ? colorFor(brand) : baseColor;
   const prev = useRef(color),
@@ -188,18 +188,7 @@ export function BrandHeader({ brand, go, screen, open }) {
             </button>
           ))}
         </div>
-        {brand ? (
-          <LogoMark name={brand} />
-        ) : (
-          <button
-            className="lookup"
-            aria-label="Проверить паспорт"
-            onClick={() => open("lookup")}
-          >
-            <ShieldCheck size={21} />
-            <span>Проверить паспорт</span>
-          </button>
-        )}
+        {brand && <LogoMark name={brand} />}
       </div>
     </div>
   );

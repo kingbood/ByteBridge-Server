@@ -35,12 +35,12 @@ export function Journal({go}){
    <p>Почему новые детали дорожают, стоит ли бояться майнинга и как проверить покупку с рук? Разберёмся на примере двух одинаковых видеокарт с разницей в цене 6 000 ₽.</p>
    <button className="jr-primary" onClick={()=>go("why-bytebridge")}>Читать статью <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg></button>
   </div>
-  <GuideArt shared cycle/>
+  <GuideArt nativeInk cycle/>
  </div>
  <h2 className="jr-heading">Ещё в журнале</h2>
  <div className="jr-cards">{guides.map(({href,tag,title,summary,icon,passport})=>
  <a key={href} href={href} onClick={e=>{if(href.startsWith("#")&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();go(href.slice(1))}}} target={href.startsWith("#")?"_self":"_blank"} rel="noopener noreferrer">
- {href==="#pc-guide"?<AssemblyCover/>:href==="#notebook-guide"?<NotebookArt/>:<GuideArt nativeInk passport={passport}/>}
+ {href==="#pc-guide"?<AssemblyCover/>:href==="#notebook-guide"?<NotebookArt nativeInk/>:<GuideArt nativeInk passport={passport}/>}
  <span className="jr-label"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={icon}/></svg>{tag}</span>
  <strong>{title} <span aria-hidden="true"><svg width="0.8em" height="0.8em" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg></span></strong><span>{summary}</span>
  </a>)}</div></section>

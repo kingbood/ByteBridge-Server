@@ -37,9 +37,9 @@ const minutes=(k,l)=>bbLevelDurations[k][l]/60;
 function cost(i,l){return kinds[i].map(k=>(i===3?k.toUpperCase()+" ":"")+minutes(k,l)+" мин").join(" · ")}
 
 // Use the original journal models and motion for each diagnostic stage.
-export function NotebookArt({stage=-1}){
+export function NotebookArt({stage=-1,nativeInk=false}){
  const model=[11,12,13,4,14,15,16][stage]??10;
- return <GuideArt passport={stage===7} modelId={model} shared/>;
+ return <GuideArt nativeInk={nativeInk} passport={stage===7} modelId={model} shared/>;
 }
 export function useGuideScroll(count){
  const position=useRef(0),refs=useRef([]),[active,set]=useState(0);

@@ -782,7 +782,7 @@ export default function Shop({ initialId = "" }) {
           </div>
         </nav>
       </header>}
-      {screen !== "profile" && <BrandHeader brand={mark} screen={screen} go={go} open={open} />}
+      {screen !== "profile" && <BrandHeader brand={mark} screen={screen} go={go} />}
       <main className="wrap">
         {returnSlot&&screen!=="build"&&screen!=="pc-guide"&&<div className="pc-return"><button className="link" onClick={()=>go("build")}><ChevronLeft size={17}/>К конфигуратору</button>
         <span>{summary.count} / 8 · {money(summary.total)}</span><button aria-label="Скрыть возврат" onClick={()=>rememberSlot("")}><X size={15}/></button></div>}

@@ -20,32 +20,66 @@ function stamp(ctx,points,options){
  driver.draw({w,h,pixel:1,cx:w/2,cy:h/2,scale:1,time:0,burst:0,pitch:0,yaw:0,roll:0,power:0,mx:0,my:0,radius:100,lagX:0,lagY:0,...options,pointSize:options.pointSize*(basic?1.27:1)});
  ctx.drawImage(el,0,0)
 }
+const paperMode=()=>!document.documentElement.classList.contains("dark");
+function watchTheme(refresh){
+ const observer=new MutationObserver(refresh);
+ observer.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
+ return ()=>observer.disconnect()
+}
+// Keep the canvas aspect ratio and avoid rendering unused pixels on phones.
+function compactCanvas(canvas,w,h){
+ const small=matchMedia("(max-width:800px)").matches;
+ const width=small?Math.min(w,Math.max(420,Math.round(canvas.clientWidth*1.5))):w;
+ canvas.width=width;canvas.height=Math.round(h*width/w);
+ return small
+}
 export function Constellation(){
  const ref=useRef(null);
  useEffect(()=>{
- const canvas=ref.current,ctx=canvas.getContext("2d"),reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const canvas=ref.current,small=compactCanvas(canvas,840,840),size=canvas.width;
+ const media=matchMedia("(prefers-reduced-motion: reduce)");
  const parts=[[4,.16,.244,.31],[1,.566,.147,.25],[5,.887,.234,.29],[0,.556,.554,.58],[3,.208,.817,.32],[2,.838,.88,.36]];
- const basic=engine().basic;
- const data=parts.map(([id,,,size])=>source(id,(basic?.15:.52)*size*1.35));
- let frame,last=-500,x=-300,y=-300,shown=false;
- const move=e=>{const box=canvas.getBoundingClientRect();x=(e.clientX-box.left)*840/box.width;y=(e.clientY-box.top)*840/box.height};
- const leave=()=>{x=y=-300};
- function tick(ms){
- if(!shown)return;
- if(ms-last>(basic?105:45)||reduce){
- last=ms;
- const time=reduce?0:ms*.001;
- ctx.clearRect(0,0,840,840);ctx.globalCompositeOperation="lighter";
- parts.forEach(([id,u,v,size],i)=>{
- const [pitch,yaw,roll,width]=poses[id];
- stamp(ctx,data[i],{time,pitch:pitch+.052*Math.sin(time*.71+i),yaw:yaw+.08*Math.sin(time*.48+i),roll:roll+.028*Math.sin(time*.5),scale:840*size/width,cx:840*u,cy:840*v,pointSize:2.1,power:reduce?0:1,mx:x,my:y,radius:130})
+ const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
+ let driver,clouds,frame,last=-500,x=-300,y=-300,shown=false;
+ // Six models share a single surface. Keep their static buffers across frames.
+ function init(){
+ driver=gl?gpu(canvas,gl):null;
+ clouds=parts.map(([id,,,weight])=>{
+ const points=source(id,(gl?(small?.32:.52):(small?.09:.15))*weight*1.35);
+ if(driver)return points;
+ const layer=software(canvas);layer.set(points);return layer
  })
  }
- if(!reduce)frame=requestAnimationFrame(tick)
+ const move=e=>{const box=canvas.getBoundingClientRect();x=(e.clientX-box.left)*size/box.width;y=(e.clientY-box.top)*size/box.height};
+ const leave=()=>{x=y=-300};
+ function tick(ms){
+ if(!shown||document.hidden)return;
+ if(ms-last>=15||media.matches){
+ if(!clouds)init();
+ last=ms;
+ const time=media.matches?0:ms*.001,paper=paperMode();
+ parts.forEach(([id,u,v,weight],i)=>{
+ const [pitch,yaw,roll,width]=poses[id];
+ if(driver)driver.set(clouds[i]);
+ (driver||clouds[i]).draw({w:size,h:size,pixel:1,overlay:i>0,paper,time,burst:0,lagX:0,lagY:0,
+ pitch:pitch+.052*Math.sin(time*.71+i),yaw:yaw+.08*Math.sin(time*.48+i),roll:roll+.028*Math.sin(time*.5),
+ scale:size*weight/width,cx:size*u,cy:size*v,pointSize:gl?(small?1.8:2.1):2.4,power:media.matches?0:1,mx:x,my:y,radius:size*.155})
+ })
  }
- const obs=new IntersectionObserver(([entry])=>{shown=entry.isIntersecting;cancelAnimationFrame(frame);if(shown)tick(performance.now())});
+ if(!media.matches)frame=requestAnimationFrame(tick)
+ }
+ function refresh(){cancelAnimationFrame(frame);last=-500;if(shown)frame=requestAnimationFrame(tick)}
+ function lost(e){e.preventDefault();cancelAnimationFrame(frame)}
+ function restored(){clouds=null;refresh()}
+ const obs=new IntersectionObserver(([entry])=>{shown=entry.isIntersecting;refresh()});
+ const stopTheme=watchTheme(refresh);
  obs.observe(canvas);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerleave",leave);
- return ()=>{obs.disconnect();cancelAnimationFrame(frame);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerleave",leave)}
+ canvas.addEventListener("webglcontextlost",lost);canvas.addEventListener("webglcontextrestored",restored);
+ document.addEventListener("visibilitychange",refresh);media.addEventListener("change",refresh);
+ return ()=>{stopTheme();obs.disconnect();cancelAnimationFrame(frame);driver?.dispose();
+ document.removeEventListener("visibilitychange",refresh);media.removeEventListener("change",refresh);
+ canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",restored);
+ canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerleave",leave)}
  },[]);
  return <canvas className="jr-sky" width="840" height="840" ref={ref} aria-label="Видеокарта, процессор, плата, память, SSD и жёсткий диск из частиц" role="img"/>
 }
@@ -237,12 +271,41 @@ function model(i){
  }
  return parts
 }
+function raster(ctx){
+ const {width:w,height:h}=ctx.canvas,frame=ctx.createImageData(w,h),a=frame.data;
+ return (points,pointSize,paper)=>{
+ a.fill(0);
+ for(let i=0;i<points.length;i+=8){
+ const x=Math.floor(points[i]+w/2),y=Math.floor(h/2-points[i+1]);
+ const radius=Math.max(1.05,pointSize*(.43+.58*points[i+7])),r=Math.ceil(radius);
+ if(x<r||y<r||x>=w-r||y>=h-r)continue;
+ let red=points[i+4],green=points[i+5],blue=points[i+6];
+ if(paper){
+ const l=Math.max(.045,.47-.27*green-.16*blue),warm=Math.max(0,Math.min(1,red-blue));
+ red=l+.83*warm;green=l+.012+.31*warm;blue=l+.035-.28*warm
+ }
+ const inv=1/(radius*radius);
+ for(let v=1-r;v<r;v++)for(let u=1-r;u<r;u++){
+ const alpha=1-(u*u+v*v)*inv;
+ if(alpha<=0)continue;
+ const n=4*((y+v)*w+x+u);
+ if(paper){
+ if(a[n+3]>alpha*255)continue;
+ a[n]=red*255;a[n+1]=green*255;a[n+2]=blue*255;a[n+3]=alpha*255
+ }else{
+ a[n]+=red*224*alpha;a[n+1]+=green*224*alpha;a[n+2]+=blue*224*alpha;a[n+3]+=alpha*240
+ }
+ }}
+ ctx.putImageData(frame,0,0)
+ }
+}
 function renderer(canvas,index){
+ const small=compactCanvas(canvas,840,580);
  const ctx=canvas.getContext("2d"),W=canvas.width,H=canvas.height;
 
  const groups=model(index),a=index>12?.09:index===10||index===12?.68:.41,b=index>12?.12:index===11?.44:.64;
  const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
- const basic=engine().basic;
+ const basic=small||engine().basic,paint=basic?raster(ctx):null;
  const output=new Float32Array(groups.reduce((sum,g)=>sum+g.points.length*2,0));
  const palette=[[.09,.22,.52],[.21,.49,1],[1,.59,.19],[.77,.88,1]];
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,k,dx,dy;
@@ -267,13 +330,14 @@ function renderer(canvas,index){
  output[out++]=seed;
  }}
  if(!measure){
- ctx.clearRect(0,0,W,H);
- stamp(ctx,output.subarray(0,out),{pointSize:2.4,time:p*9})
+ const points=output.subarray(0,out),paper=paperMode();
+ if(paint)paint(points,small?1.95:2.45,paper);
+ else{ctx.clearRect(0,0,W,H);stamp(ctx,points,{paper,pointSize:2.4,time:p*9})}
  if(index===13||index===14){
  ctx.save();ctx.translate(dx+20*k,dy-112*k);ctx.rotate(-.011)
- ctx.font="bold 31px monospace";ctx.fillStyle="#fff";
+ ctx.font="bold "+Math.round(W*31/840)+"px monospace";ctx.fillStyle="#fff";
  const labels=index===13?["DEL / F2","CPU + RAM","SSD • CPU_FAN"]:["USB","UEFI USB","SSD"]
- labels.forEach((v,n)=>{ctx.fillStyle=n===(p<.26?0:p<.71?1:2)?"#ffa800":canvas.closest(".dark")?"white":"#091b39";ctx.fillText(v,0,n*35*k)})
+ labels.forEach((v,n)=>{ctx.fillStyle=n===(p<.26?0:p<.71?1:2)?(paper?"#985008":"#ffa800"):paper?"#24272d":"white";ctx.fillText(v,0,n*35*k)})
  ctx.restore()
  }
  }
@@ -283,9 +347,9 @@ function renderer(canvas,index){
  return p=>render(p,false)
 }
 export function Motion({index,children}){
- const ref=useRef(null),[photo,setPhoto]=useState(false),[playing,play]=useState(true),[pos,set]=useState(0);
- const value=useRef(0),draw=useRef(null),visible=useRef(false),raf=useRef(0);
- function seek(p){value.current=p;set(p);if(visible.current)draw.current?.(p)}
+ const ref=useRef(null),[photo,setPhoto]=useState(false),[playing,play]=useState(true),[step,set]=useState(0);
+ const active=useRef(0),value=useRef(0),draw=useRef(null),visible=useRef(false),raf=useRef(0);
+ function seek(p){value.current=p;const cue=p<.26?0:p<.71?1:2;if(cue!==active.current){active.current=cue;set(cue)}if(visible.current)draw.current?.(p)}
  useEffect(()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)play(false)},[]);
  useEffect(()=>{
  if(photo){draw.current=null;return}
@@ -293,7 +357,7 @@ export function Motion({index,children}){
  let last=0;
  function tick(now){
  if(!last)last=now;
- if(now-last>42){seek((value.current+Math.min(now-last,110)/9300)%1);last=now}
+ if(now-last>=15){seek((value.current+Math.min(now-last,250)/9300)%1);last=now}
  raf.current=requestAnimationFrame(tick)
  }
  const obs=new IntersectionObserver(([entry])=>{
@@ -304,12 +368,11 @@ export function Motion({index,children}){
  if(playing)raf.current=requestAnimationFrame(tick)
  },{threshold:[0,.3]});
  obs.observe(el);
- const theme=new MutationObserver(()=>{if(visible.current)draw.current?.(value.current)});
- const site=el.closest(".site");if(site)theme.observe(site,{attributes:true,attributeFilter:["class"]});
- return ()=>{obs.disconnect();theme.disconnect();cancelAnimationFrame(raf.current);visible.current=false}
+ const stopTheme=watchTheme(()=>{if(visible.current)draw.current?.(value.current)});
+ return ()=>{obs.disconnect();stopTheme();cancelAnimationFrame(raf.current);visible.current=false}
  },[playing,photo,index]);
  function select(p){seek(p)}
- const step=pos<.26?0:pos<.71?1:2;
+
  return <div className="jr-demo">
  <div className="jr-tabs"><button aria-pressed={!photo} onClick={()=>setPhoto(false)}>Схема 3D</button><button aria-pressed={photo} onClick={()=>setPhoto(true)}>Фото деталей</button></div>
  {photo?children:<>
@@ -380,7 +443,7 @@ export function AssemblyCover(){
  let visible=false,frame,clock=0,previous=null,draw;
  function tick(now){
  if(!visible||document.hidden)return;
- if(previous===null||now-previous>=38){
+ if(previous===null||now-previous>=15){
  if(previous!==null)clock+=Math.min(now-previous,140);
  previous=now;
  draw??=flight(canvas,true);
@@ -392,41 +455,35 @@ export function AssemblyCover(){
  function lost(e){e.preventDefault();cancelAnimationFrame(frame)}
  function restored(){draw=null;resume()}
  const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});
- observer.observe(canvas);
+ const stopTheme=watchTheme(resume);observer.observe(canvas);
  canvas.addEventListener("webglcontextlost",lost);canvas.addEventListener("webglcontextrestored",restored);
  document.addEventListener("visibilitychange",resume);media.addEventListener("change",resume);
- return ()=>{observer.disconnect();cancelAnimationFrame(frame);canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",restored);document.removeEventListener("visibilitychange",resume);media.removeEventListener("change",resume);draw?.dispose()}
+ return ()=>{stopTheme();observer.disconnect();cancelAnimationFrame(frame);canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",restored);document.removeEventListener("visibilitychange",resume);media.removeEventListener("change",resume);draw?.dispose()}
  },[]);
  return <canvas className="jr-assembly-art" width="864" height="648" ref={ref} role="img" aria-label="Детали компьютера собираются в корпус и разлетаются в стороны"/>
 }
 function flight(canvas,cover=false){
+ const small=compactCanvas(canvas,cover?864:900,cover?648:900);
  const gl=canvas.getContext("webgl",{antialias:false,depth:false,stencil:false,alpha:true,powerPreference:"low-power"});
  const driver=gl?gpu(canvas,gl):null,basic=!driver;
  const ctx=basic?canvas.getContext("2d"):null;
- const size=canvas.width,height=canvas.height,frame=ctx?.createImageData(size,height);
+ const size=canvas.width,height=canvas.height,blit=basic?raster(ctx):null;
  // Software mode writes a single image per frame, avoiding thousands of CSS color parses.
  function paint(points,pointSize,time){
  if(driver){
  driver.set(points);
- driver.draw({w:size,h:height,pixel:1,cx:size/2,cy:height/2,scale:1,time,burst:0,pitch:0,yaw:0,roll:0,power:0,mx:0,my:0,radius:100,lagX:0,lagY:0,pointSize});
+ driver.draw({paper:paperMode(),w:size,h:height,pixel:1,cx:size/2,cy:height/2,scale:1,time,burst:0,pitch:0,yaw:0,roll:0,power:0,mx:0,my:0,radius:100,lagX:0,lagY:0,pointSize});
  return
  }
- const a=frame.data;
- a.fill(0);
- for(let i=0;i<points.length;i+=8){
- const x=Math.floor(points[i]+size/2),y=Math.floor(height/2-points[i+1]);
- const r=Math.max(1,Math.floor(pointSize*(.43+.58*points[i+7])));
- if(x<r||y<r||x>=size-r||y>=height-r)continue;
- for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
- const alpha=1-(u*u+v*v)/(r*r);
- if(alpha<=0)continue;
- const n=4*((y+v)*size+x+u);
- for(let c=0;c<3;c++)a[n+c]+=points[i+4+c]*224*alpha;
- a[n+3]+=alpha*240
- }}
- ctx.putImageData(frame,0,0)
+ blit(points,pointSize,paperMode())
  }
  const groups=model(15);
+ // Keep the model's sample order stable while animating and turning the camera.
+ for(const group of groups){
+  group.points=Float32Array.from(group.points);
+  if(group.assets)group.assets=Float32Array.from(group.assets);
+  if(group.axes)group.axes=Float32Array.from(group.axes)
+ }
  const buf=new Float32Array(groups.reduce((a,g)=>a+g.points.length*2,30000));
  const palette=[[.09,.22,.52],[.21,.49,1],[1,.59,.19],[.77,.88,1]];
  const home=[...overview,...views.map(()=>0)];
@@ -494,10 +551,11 @@ function flight(canvas,cover=false){
  }
  if(light<.01)continue;
  const spin=sec*(j===6?1.95:j===3?2.45:1.55),cos=Math.cos(spin),sin=Math.sin(spin);
- for(let n=0;n<s.length;n+=basic?12:4){
+ const stride=small?(cover?24:focus>.1?8:12):basic?12:4;
+ for(let n=0;n<s.length;n+=stride){
  let x=s[n],y=s[n+1],z=s[n+2];
  const h=s[n+3],orig=h<0,seed=orig?assets[-h-1]:(n*.618033989)%1;
- if(cover&&!basic&&orig&&(n%20>=12||((j===2||j===3||g.card)&&n%20>=8)))continue;
+ if(cover&&!small&&!basic&&orig&&(n%20>=12||((j===2||j===3||g.card)&&n%20>=8)))continue;
  if(seed>Math.min(1,light*1.25)||(!orig&&seed>.7&&h<8))continue;
  const axis=g.axes?.[n/4];
  if(axis){
@@ -511,7 +569,7 @@ function flight(canvas,cover=false){
  if(cover&&j===0)x+=(x+28)*.047;
  if(cover&&j===9)x-=7;
  if(pose&&pose.amount>0){
- const [ox,oy,oz]=pose.origin;
+ const ox=pose.origin[0],oy=pose.origin[1],oz=pose.origin[2];
  const u=x-ox,v=(y-oy)*pose.ca-(z-oz)*pose.sa;
  z=oz+(y-oy)*pose.sa+(z-oz)*pose.ca+pose.dz;
  x=ox+u*pose.cb-v*pose.sb+pose.dx;
@@ -544,7 +602,7 @@ function flight(canvas,cover=false){
  const glow=airflow*Math.sin(u*Math.PI);
  buf[out++]=.29*glow;buf[out++]=.85*glow;buf[out++]=glow;buf[out++]=i%10/10
  }
- paint(buf.subarray(0,out),(cover?1.82:(2.58+1.28*(zoom-1)+.72*(1-overviewWeight))*size/1080)*(basic?1.32:1),sec)
+ paint(buf.subarray(0,out),small?(cover?2.06:Math.max(2.16,(2.58+1.28*(zoom-1)+.72*(1-overviewWeight))*size/900)):(cover?1.82:(2.58+1.28*(zoom-1)+.72*(1-overviewWeight))*size/1080)*(basic?1.32:1),sec)
  }
  draw.dispose=()=>driver?.dispose();
  return draw
@@ -596,7 +654,7 @@ export function Complete({jump}){
  let frame,prev=-1000,visible=false;
  function tick(now){
  if(!visible)return;
- if(now-prev>31||media.matches){
+ if(now-prev>=15||media.matches){
  scene.current??=flight(el);scene.current(now,id,media.matches,rotation);prev=now
  }
  if(!media.matches)frame=requestAnimationFrame(tick)
@@ -606,8 +664,8 @@ export function Complete({jump}){
  function lost(e){e.preventDefault();cancelAnimationFrame(frame)}
  function restored(){scene.current=null;refresh()}
  el.addEventListener("webglcontextlost",lost);el.addEventListener("webglcontextrestored",restored);
- obs.observe(el);media.addEventListener("change",refresh);
- return ()=>{stop();resetButton?.removeEventListener("click",reset);
+ const stopTheme=watchTheme(refresh);obs.observe(el);media.addEventListener("change",refresh);
+ return ()=>{stopTheme();stop();resetButton?.removeEventListener("click",reset);
  for(const [name,handler] of Object.entries(events))el.removeEventListener(name,handler);
  visible=false;obs.disconnect();el.removeEventListener("webglcontextlost",lost);el.removeEventListener("webglcontextrestored",restored);media.removeEventListener("change",refresh);cancelAnimationFrame(frame)}
  },[id]);
@@ -732,13 +790,16 @@ export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=
  const node=host.current,reduce=matchMedia("(prefers-reduced-motion: reduce)");
  let visible=false,frame,last=-1000,driver,canvas,basic,disposed=false,ready=!passport&&!cycle;
  let current=chapter,requested=chapter,still=paused,progress=0,clock=0;
+
+ const compact=nativeInk&&matchMedia("(max-width:800px)").matches;
+ let sequence;
  const clouds=[];
  function scene(i){return clouds[i]??=art(i,basic)}
  function init(fallback=false){
  clouds.length=0;
  canvas=document.createElement("canvas");node.replaceChildren(canvas);
- canvas.width=preview?560:960;canvas.height=preview?420:art?720:520;
- if(shared){
+ canvas.width=compact?576:preview?560:960;canvas.height=compact?312:preview?420:art?720:520;
+ if(shared&&!nativeInk){
  // Reuse the assembly guide's context across the eight scrolling scenes.
  const ctx=canvas.getContext("2d");
  basic=engine().basic;
@@ -762,7 +823,8 @@ export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=
  if(disposed)return;
  driver=null;init(true);restart()
  };
- driver.set(art?scene(current):passport?passportCloud(basic):source(0,basic?.35:.84))
+ if(cycle)sequence=coverSequence(basic);
+ else driver.set(art?scene(current):passport?passportCloud(basic):source(modelId,basic?.35:compact?.53:.84))
  }
  function draw(now){
  if(!visible||disposed||!ready||document.hidden)return;
@@ -799,11 +861,13 @@ export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=
  scale:h/(pose[4]*1.4),pitch:pose[0]+.075*Math.sin(t*.8),
  yaw:pose[1]+.21*Math.sin(t*.79),roll:pose[2]+.035*Math.cos(t)
  };
- driver.draw({paper:nativeInk&&!document.documentElement.classList.contains("dark"),w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
+ const options={paper:nativeInk&&paperMode(),w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
  pitch:passport?.13+.07*Math.sin(t):.35+.06*Math.sin(t*.8),
  yaw:passport?-.31+.25*Math.sin(t*.79):-.34+.12*Math.sin(t*.86),
  roll:passport?.105+.035*Math.cos(t):.16+.025*Math.cos(t),
- ...motion,...(art?{scale:h/340}:{}),time:t*2.35,pointSize:preview?1.8:basic?1.98:2.55,burst,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
+ ...motion,...(art?{scale:h/340}:{}),time:t*2.35,pointSize:preview?1.8:basic?1.98:compact?1.97:2.55,burst,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0};
+ if(sequence)driver.set(sequence(clock/1000,options));
+ driver.draw(options)
  }
  if(art?!still:!reduce.matches)frame=requestAnimationFrame(draw)
  }
