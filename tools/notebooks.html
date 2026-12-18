@@ -11,11 +11,11 @@
 <h1>Ноутбуки в 3D <sup id="count"></sup></h1>
 <div class="bar"><input id="query" type="search" aria-label="Поиск по модели" placeholder="Поиск по модели"><select id="brand" aria-label="Бренд"><option value="">Все бренды</option></select></div>
 <div class="grid" id="grid"></div><p id="empty" hidden>По вашему запросу моделей нет. Попробуйте другое название.</p>
-<footer>ByteBridge Hardware Tester · 1.5.0</footer></main>
+<footer>ByteBridge Hardware Tester · 1.5.1</footer></main>
 <dialog id="view" aria-labelledby="name"><div class="pager"><span class="num" id="index"></span><button aria-label="Предыдущая модель" id="prev">←</button><button aria-label="Следующая модель" id="next">→</button><button id="close" aria-label="Закрыть">✕</button></div>
 <div class="body"><div class="stage"><canvas id="canvas" aria-label="Поверните ноутбук мышью или пальцем"></canvas><img hidden id="still" alt=""></div>
-<div class="info"><div class="tag" id="maker"></div><h2 id="name"></h2><p>Размеры корпуса<strong id="size"></strong></p><p id="features"></p><a id="ref" target="_blank" rel="noopener noreferrer">Фото и характеристики ↗</a><p id="hint">Вращайте мышью или пальцем. Для смены модели используйте стрелки.</p></div></div>
-<div class="tools" id="tools"><button id="minus" aria-label="Отдалить">−</button><button id="reset">Исходный вид</button><button id="plus" aria-label="Приблизить">+</button></div></dialog>
+<div class="info"><div class="tag" id="maker"></div><h2 id="name"></h2><p>Размеры корпуса<strong id="size"></strong></p><p id="features"></p><a id="ref" target="_blank" rel="noopener noreferrer">Фото и характеристики ↗</a><p id="hint">Вращайте мышью или пальцем. Чтобы рассмотреть разъёмы, выберите торец под моделью.</p></div></div>
+<div class="tools" id="tools"><select id="angle" aria-label="Ракурс"><option value="front">Общий вид</option><option value="keys">Клавиатура</option><option value="lid">Крышка</option><option value="left">Левый торец</option><option value="right">Правый торец</option></select><button id="minus" aria-label="Отдалить">−</button><button id="reset">Сброс</button><button id="plus" aria-label="Приблизить">+</button></div></dialog>
 <script>RENDERER</script><script>
 const thumbs=THUMBDATA
 const $=id=>document.getElementById(id),{models,viewer}=Laptop3D,all=models.map((_,i)=>i),vendor=m=>({lenovo:'Lenovo',acer:'Acer',dell:'Dell'})[m]||m.toUpperCase()
@@ -40,7 +40,7 @@ function show(){
  const id=Number(location.hash.slice(1))-1
  if(!all.includes(id)){if($('view').open)$('view').close();return}
  if(!filtered.includes(id)){$('brand').value=$('query').value='';filter()}
- current=id
+ $('angle').value='front';current=id
  const p=models[id]
  $('index').textContent=(filtered.indexOf(id)+1)+' / '+filtered.length
  $('name').textContent=p.name;$('maker').textContent=vendor(p.maker)
@@ -56,7 +56,8 @@ $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('close').onclick=
 $('view').onclose=()=>{draw?.(null);if(location.hash)history.replaceState(null,'',location.href.split('#')[0])}
 $('view').onkeydown=e=>{if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)}
 $('query').oninput=$('brand').onchange=filter
-$('reset').onclick=()=>draw(models[current]);$('plus').onclick=()=>draw.zoom(1.18);$('minus').onclick=()=>draw.zoom(1/1.18)
+$('angle').onchange=()=>draw.view($('angle').value)
+$('reset').onclick=()=>{$('angle').value='front';draw.view('front')};$('plus').onclick=()=>draw.zoom(1.18);$('minus').onclick=()=>draw.zoom(1/1.18)
 $('canvas').onwheel=e=>{e.preventDefault();draw.zoom(e.deltaY<0?1.1:1/1.1)}
 window.onhashchange=show;filter();show()
 </script></body></html>

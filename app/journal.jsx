@@ -21,8 +21,8 @@ function Cover({start,guide=false,label}){
  </div>
 }
 const guides=[
- {passport:true,href:"./method.html?v=1.5.0",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Разберитесь, что означают звёзды и класс состояния, как рассчитан балл и каких данных может не хватать.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
- {href:"./ByteBridge-3D.html?v=1.5.0#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
+ {passport:true,href:"./method.html?v=1.5.1",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Разберитесь, что означают звёзды и класс состояния, как рассчитан балл и каких данных может не хватать.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
+ {href:"./ByteBridge-3D.html?v=1.5.1#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
 ];
 export function Journal({go}){
  return <section className="jr"><div className="jr-mast"><h1>Журнал ByteBridge</h1><span>Сборка и диагностика</span></div>

@@ -67,7 +67,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
  {editable&&<details open={!r}><summary style={{cursor:"pointer"}}>{r?"Повторить проверку":"Проверка ноутбука"}</summary><div className="stack">
  <p>Разрешите браузеру локальное подключение и оставьте вкладку открытой. Тестер проверит плату, накопители, процессор, память и графику по очереди. Экран, клавиши и разъёмы нужно проверить вручную.</p>
  <button className="primary" disabled={busy} onClick={()=>{launchNotebook(p.id);retry(n=>n+1)}}>Открыть тестер</button>
- <a className="secondary" href="./ByteBridge-Setup.exe?v=1.5.0" download>Скачать тестер 1.5.0 · Windows x64</a>
+ <a className="secondary" href="./ByteBridge-Setup.exe?v=1.5.1" download>Скачать тестер 1.5.1 · Windows x64</a>
  <label>Или загрузите JSON за последние 7 дней<input type="file" accept=".json" disabled={busy} onChange={async e=>{
   const file=e.target.files[0];e.target.value="";if(!file)return;
   try{if(file.size>100000)throw Error();await update("attachLaptop",p.id,{report:JSON.parse(await file.text())})}
