@@ -30,3 +30,37 @@ jobs:
           cd "$RUNNER_TEMP/ByteBridge-Pilot"
           node --test pilot/ops-check.mjs
           node pilot/load.mjs
+      - name: Seal the tested archive
+        run: |
+          if unzip -Z1 ByteBridge-Pilot.zip | grep -E '(^|/)(private|backups|\.env|\.git)(/|$)|\.(pem|sqlite|db|key|pfx)$'; then exit 1; fi
+          sha256sum ByteBridge-Pilot.zip > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: closed-beta
+          if-no-files-found: error
+          path: |
+            ByteBridge-Pilot.zip
+            SHA256SUMS
+            pilot/version.json
+            pilot/release-notes.md
+  prerelease:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.repository == 'kingbood/ByteBridge-Server'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: closed-beta
+      - name: Publish new beta versions only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          version=$(jq -er .version pilot/version.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "ByteBridge $version · Закрытая бета" --notes-file pilot/release-notes.md ByteBridge-Pilot.zip SHA256SUMS
