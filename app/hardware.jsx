@@ -2,6 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { ArrowUpRight, Copy, QrCode, ShieldCheck } from "lucide-react";
 import { seeds } from "./parts";
+import { laptopAdvice } from "./laptop";
 import { passportId } from "./passport";
 
 const messages = {
@@ -58,6 +59,16 @@ export function ReportFacts({ report:r }) {
 }
 
 const noopSubscribe = () => () => {};
+// An offline text summary needs no server and carries no hardware identifiers or launch keys.
+function notebookSummary(p){
+  const r=p.laptopReport,a=laptopAdvice(r);
+  const model=[r.info.maker,r.info.family||r.info.model].join(" ").replace(/\s+/g," ").slice(0,90);
+  return ["ByteBridge · Локальная сводка без подписи",model,
+    new Date(r.finished).toLocaleDateString("ru-RU"),a.grade?"Класс "+a.grade+" · "+a.score+"/100":"Без общей оценки",
+    "Батарея — "+(a.battery.length?a.battery.join("% / ")+"%":"нет данных"),
+    a.verdict,"Не подтверждает совпадение устройства."].join("\n");
+}
+
 export function PassportLink({ p }) {
   const page = useSyncExternalStore(noopSubscribe, () => location.href, () => null);
   if (!page || (!p.report && !p.laptopReport && p.seller!=="demo")) return null;
@@ -68,7 +79,10 @@ export function PassportLink({ p }) {
   url.hash = "passport/" + (p.report?.id || p.id);
   return <div className="passport-link">
     <a className="link" href={url.href} target="_blank" rel="noopener">Открыть паспорт <ArrowUpRight size={16}/></a>
-    {p.laptopReport?<small>В этом браузере</small>:<details><summary><QrCode size={16}/> QR-код</summary>
+    {p.laptopReport?<><details><summary><QrCode size={16}/> QR-сводка</summary>
+      <div><QRCodeSVG value={notebookSummary(p)} size={224} level="M" marginSize={4} style={{maxWidth:"100%",height:"auto"}} title="Краткая сводка о ноутбуке"/>
+      <small>Наведите камеру телефона, чтобы прочитать текст. Сводка без подписи не заменяет сверку из заказа.</small></div>
+    </details><small style={{width:"100%"}}>Полный паспорт доступен только в этом профиле браузера. QR-код содержит краткую сводку без ссылки.</small></>:<details><summary><QrCode size={16}/> QR-код</summary>
       <div><QRCodeSVG value={url.href} size={180} level="M" marginSize={4} title={"Паспорт " + passportId(p)} />
         <small>{p.report ? "Публичная версия отчёта" : "Демонстрационный паспорт"}</small></div>
     </details>}
@@ -96,7 +110,7 @@ export function PublicPassport({ id, local, BuyerAdvice, Passport, toast, open }
       <span className="eyebrow"><ShieldCheck size={18}/>{local?"Локальный паспорт без подписи":demo ? "Демонстрационный паспорт" : "Подпись отчёта проверена"}</span>
       <h1>{p.name}</h1>
       {p.cat==="laptop"&&<BuyerAdvice p={p}/>}
-      {local?null:demo ? <p>Это пример оформления. Показатели условные, устройство не проходило сертификацию.</p> :
+      {local?<p>Этот паспорт хранится в текущем профиле браузера. На другом устройстве ссылка не откроется. Для проверки экземпляра используйте сверку в заказе.</p>:demo ? <p>Это пример оформления. Показатели условные, устройство не проходило сертификацию.</p> :
         <><ReportFacts report={report} /><a className="link" href={"/api/hardware?id="+report.id} target="_blank" rel="noopener">Подписанный JSON</a></>}
       <button className="secondary" onClick={() => open("lot",p.id)}>К объявлению</button>
     </div>

@@ -233,7 +233,7 @@ await writeFile(join(root, "index.html"), `<!doctype html>
 </style>
 </head>
 <body>
-<p class="local-demo">Локальная демоверсия · Пробные заказы и сборки сохраняются в этом браузере</p>
+<p class="local-demo">Демоверсия · Ваши объявления, заказы и сборки видны только в этом профиле браузера на этом устройстве.</p>
 ${await readFile(join(root,"tools/pages-loader.html"),"utf8")}
 <script>${script}</script>
 </body>

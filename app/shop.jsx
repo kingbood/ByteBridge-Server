@@ -45,7 +45,7 @@ import {
   Trash2,
   Package,
   TriangleAlert,
-  Cpu,
+  Cpu, Laptop,
   ShoppingCart,
   MapPin,
   BookOpen,
@@ -84,7 +84,12 @@ const statuses = {
 const lotStatus = p => p.hardwareCheck && p.state === "ready" ? "Отчёт получен" : statuses[p.state];
 const defaults = { fav: [], dark: true, build: {}, savedBuilds: [] };
 function Photo({ p, dark = false }) {
-  if(p.cat==="laptop")dark=false;
+  if(p.cat==="laptop"){
+    dark=false;
+    if(!p.photo&&!p.photos?.length&&p.seller!=="demo"&&p.name)
+      return <span className="bb-no-laptop-photo"><Laptop size={42} aria-hidden="true"/>Нет фото</span>;
+    if(!p.photo&&p.photos?.length)p={...p,photo:p.photos[0]};
+  }
   let n = p.img ?? pic(p.cat);
   return p.photo || n >= 0 ? (
     <img
@@ -1049,7 +1054,7 @@ export default function Shop({ initialId = "" }) {
             {screen === "sell" && !posting && !draft.id && (
               <section className="stack panel">
                 <h1>Публикация с компьютера</h1>
-                <p>{desktopOnly} Там можно запустить проверку комплектующего и прикрепить результат.</p>
+                <p>{desktopOnly} Там можно запустить проверку ноутбука или комплектующего и прикрепить результат.</p>
                 <button className="primary" onClick={() => go("seller")}>Мои объявления</button>
                 <button className="secondary" onClick={() => catalog()}>Перейти в каталог</button>
               </section>
@@ -1104,6 +1109,7 @@ export default function Shop({ initialId = "" }) {
                         value={draft.name || ""}
                         onChange={(e) => W({ ...draft, name: e.target.value })}
                       />
+                      {draft.cat==="laptop"&&!draft.testId&&<small>Укажите производителя и точную модель с наклейки или из тестера. Одного названия бренда недостаточно для привязки паспорта.</small>}
                       <datalist id="model">
                         {(data[draft.cat] || [])
                           .filter((pair) =>
@@ -1147,7 +1153,10 @@ export default function Shop({ initialId = "" }) {
                     <PhotoEditor draft={draft} change={W} toast={toast}/>
                     {!draft.id&&!draft.testId&&draft.cat==="laptop"?<>
                       <button value="test-laptop" className="primary" disabled={busy}>Проверить ноутбук</button>
-                      <small>Черновик сохранится. Оставьте вкладку открытой для получения паспорта.</small>
+                      <small>Сохраним черновик и откроем Hardware Tester. Запустите его на продаваемом ноутбуке с Windows 10 или 11 x64 и подключите зарядку. Отметьте, что проверили вручную. Тестер по очереди проверит плату, диски, процессор, память и графику.</small>
+                      <small>Разрешите доступ к локальной сети и отправку отчёта. Оставьте вкладку открытой. Когда появится паспорт, проверьте его и нажмите «Опубликовать объявление».</small>
+                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.4">Скачать установщик</a>
+                      <small>После установки нажмите «Проверить ноутбук» в этой форме. Скачивание само по себе не сохраняет черновик.</small>
                       <button value="save" className="link" disabled={busy}>Сохранить черновик</button>
                     </>:draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>
                       <button value="test-hardware" className="primary" disabled={busy}>Проверить комплектующее</button>
@@ -1558,7 +1567,7 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       </div>
     </div>
     <section className="bb-order-check" aria-label="Сверка и действия по заказу">
-      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>Когда получите товар, подтвердите получение. Затем можно будет сверить товар с паспортом.</p></>}
+      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>Когда получите товар, подтвердите получение. Это откроет сверку с паспортом. Для завершения сделки потребуется отдельное подтверждение соответствия.</p></>}
       {o.state === "ordered" && (
         <button
           className="primary"

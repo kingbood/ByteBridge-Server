@@ -5,7 +5,9 @@ export function Gallery({p,Photo}){
   const list=images(p),count=list.length||1,i=Math.min(at,count-1)
   const step=d=>select(Math.min(count-1,Math.max(0,i+d)))
   return <div className="bb-gallery">
-    <button className="productphoto" aria-label="Увеличить фото" onClick={()=>select(0)}><Photo p={p}/></button>
+    {p.cat==="laptop"&&p.seller!=="demo"&&!list.length&&!p.photo?
+      <div className="productphoto" style={{cursor:"default"}}><Photo p={p}/></div>:
+    <button className="productphoto" aria-label="Увеличить фото" onClick={()=>select(0)}><Photo p={p}/></button>}
     {count>1&&<div className="bb-thumbs">{list.slice(1,4).map((src,n)=>
       <button key={n} onClick={()=>select(n+1)} aria-label={'Фото '+(n+2)+' из '+count}>
         <img src={src} alt=""/>{n===2&&count>4&&<span>+{count-4}</span>}

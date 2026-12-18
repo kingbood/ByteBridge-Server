@@ -178,11 +178,11 @@ export function Detail({
   const actions=h("div",{className:"bb-lot-actions"},
     mine&&["draft","ready","published","hidden"].includes(p.state)&&action("edit","Изменить объявление",edit),
     published&&action("heart",liked?"Убрать из избранного":"В избранное",love),
-    published&&action("share","Поделиться",shareLot),
+    published&&!(mine&&db.localDemo)&&action("share","Поделиться",shareLot),
     mine&&published&&h("details",{onKeyDown:e=>{if(e.key==="Escape")e.currentTarget.open=false},onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}},
       h("summary",{className:"bb-heart",title:"Действия с объявлением","aria-label":"Действия с объявлением"},glyph("more")),
       h("div",null,h("button",{disabled:busy,onClick:()=>{if(confirm("Снять объявление с публикации? Оно останется в вашем профиле."))update("withdraw",p.id)}},"Снять с публикации"),
-      db.localDemo&&(p.hardwareCheck||p.laptopReport?.info?.fingerprint)&&h("button",{disabled:busy,onClick:()=>update("buy",p.id,{previewOrder:true})},"Создать демозаказ для сверки"))));
+      db.localDemo&&p.hardwareCheck&&h("button",{disabled:busy,onClick:()=>update("buy",p.id,{previewOrder:true})},"Создать демозаказ для сверки"))));
   const archive=globalThis.bbPages?.archive;
   const expired=archive&&mine&&p.state==="ready"&&p.hardwareCheck&&!archive.fresh(p.hardwareCheck);
   const candidates=archive&&posting&&mine&&tester&&p.state==="draft"?archive.list().filter(r=>r.kind===p.cat&&archive.usable(r)):[];
@@ -224,6 +224,10 @@ export function Detail({
               {actions}
             </div>
             <div className="bb-availability">{bbIsExample(p)?"Демо · Не продаётся":status} · {p.city}</div>
+            {db.localDemo&&mine&&p.cat==="laptop"&&<>
+              <small>В демоверсии другие пользователи не увидят это объявление. {published?"Попробуйте путь покупателя здесь, без оплаты и доставки.":"После публикации здесь можно будет создать пробный заказ."}</small>
+              {p.state==="published"&&p.laptopReport?.info?.fingerprint&&!p.invalidSignature&&<button className="secondary" disabled={busy} onClick={()=>update("buy",p.id,{previewOrder:true})}>Создать демозаказ для сверки</button>}
+            </>}
             {posting && !mine && p.cat==="laptop" && !["draft","ready"].includes(p.state) && <NotebookCard p={p} toast={toast} busy={busy} update={update}/>}
             {posting && mine && ["draft","ready"].includes(p.state) && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
             {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}

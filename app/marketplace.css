@@ -387,6 +387,8 @@ nav .sell { width: 44px; padding: 0; }
 .product-contact-dialog form + form { margin-top: 10px; }
 .public-passport { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 42px; align-items: start; max-width: 920px; margin: 30px auto; }
 .public-passport .stack { align-items: start; }
+.bb-no-laptop-photo { display: grid; place-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.bb-no-laptop-photo svg { max-width: 100%; }
 .passport-link { display: flex; justify-content: space-between; align-items: flex-start; margin: 19px auto 0; gap: 6px; max-width: 360px; font-size: 13px; flex-wrap: wrap; }
 .passport-link summary { display: flex; align-items: center; gap: 6px; font-weight: 750; cursor: pointer; }
 .passport-link details[open] { width: 100%; }

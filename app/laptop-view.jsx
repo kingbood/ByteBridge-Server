@@ -83,7 +83,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
  },[p.id,editable,attempt]);
  const r=p.laptopReport;
  if(!editable)return pin?.fingerprint?<div className="stack">
-  <button className="secondary" onClick={start}>Сверить экземпляр</button>
+  <button className="secondary" onClick={start}>Сверить с паспортом без нагрузки</button>
   <small>Тестер автоматически сверит данные ноутбука с паспортом без нагрузки. Результат появится здесь.</small>
   <strong role="status">{message}</strong>
  </div>:null;
@@ -175,12 +175,13 @@ export function NotebookOrder({order,update,busy}){
  return <section className="stack">
   <h2>Сверка с паспортом продавца</h2>
   <b>{notebookName}</b>
-  {result&&<strong role="status">{matched?"Производитель, модель и аппаратный отпечаток совпали.":"Совпадение не подтверждено. Проверьте модель и повторите сверку. Если расхождение останется, свяжитесь с продавцом."}</strong>}
+  {result&&<strong role="status">{matched?"Производитель, модель и аппаратный отпечаток совпали. Это тот же экземпляр по данным тестера. Проверьте состояние ноутбука перед завершением заказа.":"Совпадение не подтверждено. Проверьте модель и повторите сверку. Если расхождение останется, свяжитесь с продавцом."}</strong>}
   {ready&&<>
-   <p>Нажмите кнопку ниже на полученном ноутбуке и разрешите браузеру открыть тестер. Производитель, модель и аппаратный отпечаток автоматически сверятся с паспортом продавца без нагрузки. Оставьте вкладку открытой для результата.</p>
-   <small>Для оценки состояния нужна отдельная диагностика. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.4" download>обновите тестер до 1.6.4</a> и повторите сверку.</small>
-   <button className="secondary" disabled={busy} onClick={start}>{secret?"Открыть тестер повторно":result?"Повторить сверку":"Проверить ноутбук"}</button>
+   <p>Откройте тестер на полученном ноутбуке. Он сравнит производителя, модель и аппаратный отпечаток с паспортом продавца. Это проверка на подмену без нагрузки. Оставьте вкладку открытой и разрешите доступ к локальной сети.</p>
+   <small>Сверка не проверяет исправность. Для этого запустите полную диагностику в тестере. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.4" download>обновите тестер до 1.6.4</a> и повторите сверку.</small>
+   <button className="secondary" disabled={busy} onClick={start}>{secret?"Открыть тестер повторно":result?"Повторить сверку":"Сверить с паспортом без нагрузки"}</button>
    <span role="status">{secret?"Ждём ответ из тестера…":message}</span>
+   {matched&&!secret&&<small>Если всё в порядке, подтвердите соответствие, чтобы завершить заказ. Если обнаружили проблему, откройте спор.</small>}
    {matched&&!secret&&<button className="primary" disabled={busy} onClick={()=>update("check",id,{confirm:true,reportId:result.id})}>Подтвердить соответствие</button>}
   </>}
  </section>

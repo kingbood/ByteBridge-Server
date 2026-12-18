@@ -36,6 +36,14 @@ export function notebookData(p){
   ["gpu",n.gpu,n.gpuC,[["Видеопамять",vram?vram+" ГБ":"Общая с ОЗУ"],["Рендеринг","DirectX 11"],["Ошибки видеопамяти",0]]]
  ].map(([kind,model,temp,extra])=>({kind,model,peaks:{temp},extra,seconds:bbLevelDurations[kind][1],errors:0,missingCount:0}));
  panels.condition=[["Итог",score==null?"Без класса":score+"/100"]];
+ if(score==null){
+  const missing=stages.filter((s,i)=>a&&(!a.results[i].grade||!Number.isFinite(a.results[i].score))).map(s=>devices[s.kind]);
+  const reasons=[];
+  if(missing.length)reasons.push("Без оценки по этапам — "+missing.join(", ")+". Откройте «Этапы и показатели» и проверьте причины.");
+  if(!battery.length)reasons.push("Не удалось узнать ёмкость батареи. Проверьте её в Windows.");
+  else if(battery.some(v=>v<80))reasons.push("У батареи осталось менее 80% исходной ёмкости. Уточните время работы и стоимость замены.");
+  rating.reason=reasons.join(" ")||"Откройте показатели этапов, чтобы уточнить результаты.";
+ }
  if(a?.resumed.length){
   add("С перерывами",a.resumed.join(", "),"condition");
   panels.condition.push(["Нагрузка с перерывами",a.resumed.join(", ")+" · за время паузы ноутбук мог остыть"]);
