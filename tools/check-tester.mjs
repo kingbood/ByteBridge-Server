@@ -726,3 +726,32 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.deepEqual(renderMinutes({seconds:1200,values:{dxLoad:88}}),[]);
   assert.deepEqual(renderMinutes({seconds:1200,values:{dxMin0:2**49}}),[]);
 }
+
+// A chart supplement belongs to one local test and cannot renew a passport.
+{
+  const {localMinutes,attachMinutes}=await import("../app/passport-minutes.js");
+  const savedStorage=globalThis.localStorage,savedBridge=globalThis.bbPages;
+  const store=new Map();
+  try{
+    globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+    const r={kind:"gpu",model:"GeForce GT 720M",finished:1700000000000,version:"0.8.0",seconds:1200,
+      elapsed:1200,passes:41,errors:0,state:"completed",signed:false,unit:"device",peaks:{temp:64},values:{dxMode:2,dxLoad:31.3}};
+    const file={...r,finished:new Date(r.finished).toISOString(),plan:{kind:"gpu",seconds:1200},unitHash:r.unit,results:r.values,
+      samples:[{sec:360,phase:"render",temp:64,load:30},{sec:420,phase:"render",temp:63,load:32.6}]};
+    const copy=JSON.stringify(r);
+    assert.deepEqual(localMinutes(r).minutes,[]);
+    for(const patch of [{model:"Other"},{unitHash:"other"},{finished:new Date(r.finished+1).toISOString()},{samples:[]},{passes:42}]){
+      assert.throws(()=>attachMinutes(r,{...file,...patch}));
+    }
+    assert.throws(()=>attachMinutes({...r,signed:true},file));
+    attachMinutes(r,file);
+    assert.equal(JSON.stringify(r),copy);
+    assert.deepEqual(localMinutes(JSON.parse(copy)).minutes.slice(0,3),[30,33,null]);
+    assert.deepEqual(localMinutes({...r,model:"Other"}).minutes,[]);
+    assert.deepEqual(localMinutes({...r,signed:true}).minutes,[]);
+    store.clear();
+    globalThis.bbPages={archive:{list:()=>[{...r,values:{...r.values,dxMin0:31}}]}};
+    assert.equal(localMinutes(r).minutes[0],30);
+    assert.deepEqual(localMinutes({...r,finished:r.finished+1}).minutes,[]);
+  }finally{globalThis.localStorage=savedStorage;globalThis.bbPages=savedBridge}
+}

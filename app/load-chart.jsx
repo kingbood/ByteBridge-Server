@@ -1,11 +1,25 @@
 import React from "react";
-import {bbLoadSummary,renderMinutes} from "./tester-profile.js";
+import {attachMinutes,localMinutes,localChartEligible} from "./passport-minutes.js";
+import {bbLoadSummary} from "./tester-profile.js";
 
 
 export function LoadChart({r}){
   const v=r.values, total=v.dxObservedSec;
   const avg=Number.isFinite(v.dxLoad)&&v.dxLoad>=0&&v.dxLoad<=100?v.dxLoad:null;
-  const minutes=renderMinutes(r);
+  const [chart,setChart]=React.useState(()=>localMinutes(r));
+  const [error,setError]=React.useState("");
+  React.useEffect(()=>{setChart(localMinutes(r));setError("")},[r]);
+  const {minutes,source}=chart;
+  async function restore(event){
+    const file=event.target.files?.[0];
+    event.target.value="";
+    if(!file)return;
+    try{
+      if(file.size>32*1024*1024)throw Error("Выберите JSON до 32 МБ.");
+      attachMinutes(r,JSON.parse(await file.text()));
+      setChart(localMinutes(r));setError("");
+    }catch(e){setError(e instanceof SyntaxError?"Выберите JSON тестера.":e.message)}
+  }
   const time=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
   const pct=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %";
 
@@ -36,7 +50,12 @@ export function LoadChart({r}){
       </div>
       <small>Минуты 3D-теста{minutes.length>12?" · листайте вправо":""}
         {r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
-    </figure>:<p>В этом отчёте нет поминутных замеров.</p>}
+      {source&&<small>{source}</small>}
+    </figure>:localChartEligible(r)?<>
+      <p>Поминутных замеров в браузере нет. Выберите исходный JSON один раз. После обновления страницы график загрузится автоматически.</p>
+      <label className="pp-restore">Выбрать JSON тестера<input type="file" accept=".json,application/json" onChange={restore}/></label>
+      {error&&<p role="alert">{error}</p>}
+    </>:<p>В этом отчёте нет поминутных замеров.</p>}
     {avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
     <div className="pp-table">{metrics.map(([k,n])=><div key={k}><span>{k}</span><b>{n}</b></div>)}</div>
   </>;

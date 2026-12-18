@@ -84,10 +84,35 @@ function Fields({fields,control,panel}){
   </React.Fragment>);
 }
 
+// Only restore the open 3D panel on an actual page reload in the same tab.
+function useReloadChart(r,fields,active,setActive){
+  const key="bb:open-gpu-chart";
+  const index=fields.findIndex(([label])=>label==="Загрузка 3D · средняя");
+  React.useEffect(()=>{
+    if(index<0||r?.kind!=="gpu")return;
+    const token=JSON.stringify([location.hash,r.finished,r.model,r.seconds]);
+    function save(){
+      try{
+        if(active===index)sessionStorage.setItem(key,token);
+        else sessionStorage.removeItem(key);
+      }catch{}
+    }
+    const restore=requestAnimationFrame(()=>{try{
+      if(performance.getEntriesByType("navigation")[0]?.type==="reload"&&sessionStorage.getItem(key)===token){
+        sessionStorage.removeItem(key);
+        setActive(index);
+      }
+    }catch{}});
+    window.addEventListener("pagehide",save);
+    return ()=>{cancelAnimationFrame(restore);window.removeEventListener("pagehide",save)};
+  },[active,index,r?.kind,r?.finished,r?.model,r?.seconds,setActive]);
+}
+
 function Readings({fields,r,detail,example,ok,notebook}){
   const rating=notebook?.rating??assessCondition(r);
   const [active,setActive]=useState(null);
   const id=useId();
+  useReloadChart(r,fields,active,setActive);
   const toggle=(i,button)=>{
     setActive(prev=>prev===i?null:i);
     requestAnimationFrame(()=>{
@@ -210,6 +235,7 @@ function Brief({p,r,fields,example,notebook,ok,score,stars,grade,detail}){
   const names=new Set(["Модель",...(priority[p.cat]||[]),"Проверка",...byName.keys()]);
   const rows=[...names].map(name=>byName.get(name)).filter(row=>row&&row[0]!=="Серийный номер"&&row[0]!=="Отпечаток");
   const visible=(r?rows:fields).slice(0,10);
+  useReloadChart(r,visible,active,setActive);
   const demo=example||(!r&&!p.report&&p.seller==="demo");
   const note=demo?"Демо · состояние устройства не подтверждено.":
     notebook?(r.signed?"Подписана сводка · осмотр продавца":"Без подписи сервера · осмотр продавца"):

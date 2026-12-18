@@ -260,3 +260,6 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .pp-panel .pp-minutes .bb-bars div{position:relative}
 .pp-panel .pp-minutes .bb-bars span{font-size:9px;flex-shrink:0}
 .pp-panel .pp-minutes .bb-bars i{flex-shrink:0}
+.pp-restore{position:relative;display:block;padding:9px;border:1px solid var(--line);border-radius:8px;margin-top:8px;text-align:center;overflow:hidden}
+.pp-restore:focus-within{outline:2px solid currentColor}
+.pp-restore input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
