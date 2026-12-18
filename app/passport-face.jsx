@@ -153,7 +153,7 @@ function Calculation({rating,example}){
       {steps.some(([,v])=>v.startsWith("до "))&&<p>После вычетов применяется самый низкий из указанных пределов.</p>}
       <p>Оценка относится к условиям этой проверки. По ней нельзя предсказать срок службы.</p>
     </>}
-    <a className="bb-preview" href="./method.html?v=1.6.4" target="_blank" rel="noopener noreferrer">{version==="BB-1"?"Справка о новой методике BB-2":"Шкала и правила расчёта"}</a>
+    <a className="bb-preview" href="./method.html?v=guide10" target="_blank" rel="noopener noreferrer">{version==="BB-1"?"Справка о новой методике BB-2":"Шкала и правила расчёта"}</a>
   </>;
 }
 

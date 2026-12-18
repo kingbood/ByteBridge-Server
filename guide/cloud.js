@@ -1,8 +1,8 @@
-// ByteBridge Hardware Tester 0.7.0 — same six models, fan motion and pointer falloff.
+// Hardware Tester particle models plus the guide’s rating stars.
 export const poses=[ // pitch, yaw, roll, projected width and height in model units
  [.41,-.49,-.33,258,203],[.72,-.28,.48,211,197],[.40,-.48,.35,254,182],
  [.43,.39,-.27,221,238],[.42,-.49,.34,252,174],[.53,-.42,-.40,209,221],
- [.04,.02,0,292,166]
+ [.04,.02,0,292,166],[.46,-.44,-.06,260,211]
 ]
 const {sin,cos,random:rand,PI,abs,sqrt,hypot,min,max}=Math, TAU=2*PI
 const white=[.90,.96,1],pale=[.58,.8,1],blue=[.21,.49,1],navy=[.09,.22,.52],
@@ -203,6 +203,47 @@ export function model(which,density,lit=5){
   circle(38,-55,13,14,gold,3,3)
   circle(38,-55,14,8,white,2)
   pins(-57,-88,-4,30,2.6,8,10)
+ }else if(which===7){
+  // Open clamshell. The lid tilts back from the hinge in the XZ deck.
+  const lid=y=>-52-(y+32)*.17
+  const screen=(x,y,X,Y,c,n=2)=>line(x,y,lid(y),X,Y,lid(Y),c,n)
+  function rim(w,lo,hi,c){
+   for(const k of [-w,w])screen(k,lo,k,hi,c)
+   for(const y of [lo,hi])screen(-w,y,w,y,c)
+  }
+  rim(93,-32,88,white);rim(87,-23,81,blue)
+  for(let i=0;i<13000*density;i++){
+   const x=rand()*186-93,y=rand()*120-32
+   const frame=abs(x)>87||y>81||y< -23
+   dot(x,y,lid(y),frame?pale:blue,frame?1.25:.55)
+  }
+  circle(0,84,lid(84),1.4,sun,3)
+  // Live trace and reference grid on the display.
+  for(let y=-10;y<=70;y+=20)screen(-77,y,77,y,pale,.48)
+  const trace=[[-78,24],[-49,24],[-39,35],[-29,17],[-16,62],[-2,-3],[10,36],[19,24],[38,24],[46,32],[54,24],[78,24]]
+  for(let i=1;i<trace.length;i++)for(let d=-1;d<=1;d++){
+   const [x,y]=trace[i-1],[X,Y]=trace[i]
+   screen(x,y+d,X,Y+d,d?gold:sun,3)
+  }
+  function deck(x,z,w,h,c,n=1){
+   for(const a of [x,x+w])line(a,-32,z,a,-32,z+h,c,n)
+   for(const b of [z,z+h])line(x,-32,b,x+w,-32,b,c,n)
+  }
+  deck(-93,-52,186,121,white,2)
+  for(let i=0;i<8000*density;i++)dot(rand()*186-93,-33,rand()*121-52,blue,.83)
+  for(const x of [-93,93]){
+   line(x,-38,-52,x,-38,69,pale,2)
+   line(x*.87,-31,-51,x*.56,-31,-51,gold,4)
+   for(let z=-44;z<12;z+=17)line(x,-35,z,x,-35,z+10,gold,3)
+  }
+  line(-93,-38,69,93,-38,69,pale,2)
+  for(let r=0;r<6;r++)for(let k=0;k<15;k++){
+   const space=r===5&&k===4
+   deck(-81+k*11,-42+r*11,space?64:9,8,space?gold:pale,1.15)
+   if(space)k+=5
+  }
+  deck(-28,29,56,33,sun,1.6)
+  line(-27,-32,55,27,-32,55,pale)
  }else{
   // Five faceted stars in a shallow arc. The unlit stars retain their outline.
   for(let i=0;i<5;i++){

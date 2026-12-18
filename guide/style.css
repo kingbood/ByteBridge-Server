@@ -126,9 +126,9 @@ html.guide{--night:#060911;--light:#f6f7fc;--soft:#b6c4d9;--gold:#ffce85;--rule:
  .g-brand{font-size:18px;gap:6px}
  #motion{width:32px;min-height:32px}
  .g-bottom{min-height:54px;background:linear-gradient(0deg,#060911 38%,#060911df 77%,transparent);padding-top:7px}
- .rail{width:100%;gap:5px}
+ .rail{width:100%;gap:clamp(2px,.7vw,5px)}
  .rail a{min-width:0;flex:1;gap:7px;font-size:clamp(9px,2.6vw,13px);letter-spacing:0;padding:7px 0}
- .rail a:first-child,.rail a:nth-child(2),.rail a:last-child{flex:1.65}
+ .rail a[href="#laptop"],.rail a:first-child,.rail a:nth-child(2),.rail a:last-child{flex:1.65}
  .g-next{display:none}
  .g-wrap,.reverse .g-wrap,.g-last .g-wrap{display:flex;flex-direction:column;align-items:stretch;gap:10px;max-width:540px}
  .scene{padding:calc(var(--head) + 10px) var(--edge) 60px;min-height:auto}

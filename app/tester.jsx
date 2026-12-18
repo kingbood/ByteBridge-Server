@@ -63,7 +63,7 @@ export function TesterCard({p,toast,example=null}){
       {notebook?<div><small>Basic</small><b>{notebookRange(0)}</b><small>Standard</small><b>{notebookRange(1)}</b></div>:<div><small>Время</small><b>{durations[p.cat]}</b></div>}
     </div>
     <div role="group" className="bb-ticket-links" aria-label="О тестере">
-      <a className="bb-preview bb-method" href={notebook?"#notebook-guide":"./method.html?v=1.6.4"} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-method" href={notebook?"#notebook-guide":"./method.html?v=guide10"} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
       <a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.4#"+p.cat} target="_blank" rel="noopener noreferrer">
@@ -246,7 +246,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>}
       {r.state==="completed"&&score==null&&<p className="bb-warning">Нет подтверждения всех этапов профиля. Балл полноты не присвоен.</p>}
       {r.truncated&&<p className="bb-warning">Сводка сокращена для передачи в браузер. Полный отчёт можно сохранить в тестере.</p>}
-      <a className="bb-preview" href="./method.html?v=1.6.4" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
+      <a className="bb-preview" href="./method.html?v=guide10" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
     </>}
   </>;
 }
