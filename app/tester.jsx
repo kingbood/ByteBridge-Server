@@ -39,7 +39,7 @@ export function LaunchPanel({busy,waiting,recheck,start,download,notebook=false}
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge.</div>}
-    <small>Windows 10/11 x64 · 1.5.8 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 1.5.9 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"20 / 45 / 90 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
