@@ -24,8 +24,8 @@ function AssemblyIntro({start,label}){
 const guides=[
  {href:"#pc-guide",tag:"Практикум",title:"Как собрать свой ПК",summary:"От пустого корпуса до первого запуска. Покажем, куда вставить каждую деталь и как подключить кабели.",icon:"M3 4h18v13H3z M8 21h8 M12 17v4 M9 8l-2 2 2 2 M15 8l2 2-2 2"},
  {href:"#notebook-guide",tag:"Диагностика",title:"Как проверяется ноутбук",summary:"Разберитесь, как осмотреть ноутбук, запустить проверку и прочитать результаты.",icon:"M4 5h16v12H4z M2 20h20"},
- {passport:true,href:"./method.html?v=guide11",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Как оценить комплектующие и ноутбук по паспорту, понять износ батареи и узнать, что ещё стоит проверить.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
- {href:"./ByteBridge-3D.html?v=1.6.4-ink#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
+ {passport:true,href:"./method.html?v=guide12",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Как оценить комплектующие и ноутбук по паспорту, понять износ батареи и узнать, что ещё стоит проверить.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
+ {href:"./ByteBridge-3D.html?v=1.6.4-scroll#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
 ];
 export function Journal({go}){
  return <section className="jr"><div className="jr-mast"><h1>Журнал ByteBridge</h1><span>Сборка и диагностика</span></div>

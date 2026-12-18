@@ -70,7 +70,7 @@ export function TesterCard({p,toast,example=null}){
       <a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.4#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>
-      <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.6.4-ink#intro"} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.6.4-scroll#intro"} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
       </a>
     </div>

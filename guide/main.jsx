@@ -84,35 +84,3 @@ function deepLink(){
 }
 addEventListener("hashchange",deepLink);
 deepLink();
-
-// Page through viewport-sized scenes. A long card, the reading drawer, touch
-// scrolling and browser zoom retain the browser's own scrolling behaviour.
-const chapters=all(".scene");
-function adjacent(direction){
-  if(drawer.open||innerWidth<=760||current<0)return null;
-  const r=chapters[current].getBoundingClientRect();
-  if(direction>0&&r.bottom>innerHeight+2||direction<0&&r.top< -2)return null;
-  const target=chapters[current+direction];
-  if(!target)return null;
-  return ()=>target.scrollIntoView({block:direction>0?"start":"end"});
-}
-let lastTurn=-1000,lastWheel=-1000,travel=0;
-addEventListener("wheel",e=>{
-  if(e.ctrlKey||e.metaKey||e.shiftKey||drawer.open||!e.deltaY||innerWidth<=760)return;
-  const now=performance.now(),gap=now-lastWheel;
-  lastWheel=now;
-  if(now-lastTurn<560||gap<90&&now-lastTurn<900){e.preventDefault();return}
-  const move=adjacent(Math.sign(e.deltaY));
-  if(!move){travel=0;return}
-  e.preventDefault();
-  if(gap>145||travel*e.deltaY<0)travel=0;
-  travel+=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?innerHeight:1);
-  if(Math.abs(travel)<24)return;
-  travel=0;lastTurn=now;move();
-},{passive:false});
-addEventListener("keydown",e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.defaultPrevented)return;
-  const dir={ArrowDown:1,PageDown:1,ArrowUp:-1,PageUp:-1}[e.key];
-  const move=dir&&adjacent(dir);
-  if(move){e.preventDefault();move()}
-});
