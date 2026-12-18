@@ -268,3 +268,9 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .pp-fps>span{white-space:nowrap}
 .pp-fps abbr{text-decoration:none}
 .pp-fps strong{color:var(--ink);font-weight:750}
+.pp-table .pp-fps-row{margin:0;padding:0;border:0;border-bottom:1px solid var(--line);font-size:12px}
+.pp-fps-row>summary{display:flex;align-items:baseline;gap:6px;cursor:pointer;padding:6px 0;list-style:none}
+.pp-fps-row>summary::-webkit-details-marker{display:none}
+.pp-fps-row>summary>span:first-child{margin-right:auto}
+.pp-fps-row>summary:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg);flex:none}
+.pp-fps-row[open]>summary:after{transform:rotate(225deg)}

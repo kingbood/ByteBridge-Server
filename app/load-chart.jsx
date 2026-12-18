@@ -1,6 +1,6 @@
 import React from "react";
 import {attachMinutes,localMinutes,localChartEligible} from "./passport-minutes.js";
-import {bbLoadSummary} from "./tester-profile.js";
+import {fpsMinutes,bbLoadSummary} from "./tester-profile.js";
 
 
 // dxFps counts verified frame pairs per active second, not scene FPS.
@@ -13,6 +13,41 @@ function SceneFps({values:v}){
   return <span className="pp-fps">{readings.map(([label,short,n])=>
     <span key={label}><abbr title={label}>{short}</abbr> <strong>{valid(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2}):"—"}</strong></span>
   )}</span>;
+}
+
+function MinuteChart({minutes,r,source,fps=false}){
+  const ceiling=fps?Math.max(...minutes):100;
+  const minWidth=minutes.length*(fps?(ceiling>=100?36:27):21);
+  return <figure className="bb-temperatures pp-minutes">
+      <figcaption>{fps?"Средний FPS за минуту":"Средняя загрузка за минуту, %"}</figcaption>
+      <div className="pp-scroll" tabIndex={0} role="group" aria-label={fps?"FPS по минутам":"Загрузка GPU по минутам"}>
+        <div className="bb-bars" style={{minWidth:minWidth}}>
+          {minutes.map((value,i)=>{
+            const number=fps?value.toLocaleString("ru-RU",{maximumFractionDigits:2}):value;
+            const label="Минута "+(i+1)+" · "+(value==null?"нет замеров":number+(fps?" FPS":" %"));
+            return <div key={i} title={label} aria-label={label} role="img">
+              <span>{fps?value.toLocaleString("ru-RU",{maximumFractionDigits:1}):value??"–"}</span>
+              <i style={{height:100*(value??0)/ceiling+"%"}}/>
+            </div>;
+          })}
+        </div>
+        <div className="bb-axis" style={{minWidth:minWidth}}>
+          {minutes.map((_,i)=><span key={i}>{i+1}</span>)}
+        </div>
+      </div>
+      <small>Минуты 3D-теста{minWidth>300?" · листайте вправо":""}
+        {r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
+      {source&&<small>{source}</small>}
+    </figure>;
+}
+
+function FpsRow({r}){
+  const minutes=fpsMinutes(r);
+  return <details className="pp-fps-row">
+    <summary><span>FPS</span><SceneFps values={r.values}/></summary>
+    {minutes.length?<MinuteChart minutes={minutes} r={r} fps/>:
+      <p>В отчёте нет полного набора замеров FPS по минутам. Для графика пройдите тест в версии 1.6.23 или новее.</p>}
+  </details>;
 }
 
 export function LoadChart({r}){
@@ -35,7 +70,7 @@ export function LoadChart({r}){
   const time=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
   const pct=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %";
 
-  const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["FPS",<SceneFps values={v}/>],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
+  const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["FPS",<FpsRow key="fps" r={r}/>],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
     ["Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
     ["Время с замерами",Number.isFinite(total)&&time(total)],
     ["В цели",Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
@@ -44,32 +79,13 @@ export function LoadChart({r}){
     ["Стресс-тест · средняя",Number.isFinite(v.stressLoad)&&pct(v.stressLoad)]].filter(([,n])=>n);
   return <>
     <b>Загрузка в 3D</b>
-    {minutes.length?<figure className="bb-temperatures pp-minutes">
-      <figcaption>Средняя загрузка за минуту, %</figcaption>
-      <div className="pp-scroll" tabIndex={0} role="group" aria-label="Загрузка GPU по минутам">
-        <div className="bb-bars" style={{minWidth:minutes.length*21}}>
-          {minutes.map((value,i)=>{
-            const label="Минута "+(i+1)+" · "+(value==null?"нет замеров":value+" %");
-            return <div key={i} title={label} aria-label={label} role="img">
-              <span>{value??"–"}</span>
-              <i style={{height:(value??0)+"%"}}/>
-            </div>;
-          })}
-        </div>
-        <div className="bb-axis" style={{minWidth:minutes.length*21}}>
-          {minutes.map((_,i)=><span key={i}>{i+1}</span>)}
-        </div>
-      </div>
-      <small>Минуты 3D-теста{minutes.length>12?" · листайте вправо":""}
-        {r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
-      {source&&<small>{source}</small>}
-    </figure>:localChartEligible(r)?<>
+    {minutes.length?<MinuteChart minutes={minutes} r={r} source={source}/>:localChartEligible(r)?<>
       <p>Поминутных замеров в браузере нет. Выберите исходный JSON один раз. После обновления страницы график загрузится автоматически.</p>
       <label className="pp-restore">Выбрать JSON тестера<input type="file" accept=".json,application/json" onChange={restore}/></label>
       {error&&<p role="alert">{error}</p>}
     </>:<p>В этом отчёте нет поминутных замеров.</p>}
     {avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
-    <div className="pp-table">{metrics.map(([k,n])=><div key={k}><span>{k}</span>{k==="FPS"?n:<b>{n}</b>}</div>)}</div>
+    <div className="pp-table">{metrics.map(([k,n])=>k==="FPS"?n:<div key={k}><span>{k}</span><b>{n}</b></div>)}</div>
   </>;
 }
 

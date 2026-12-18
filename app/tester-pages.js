@@ -91,7 +91,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.22",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.23",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -170,7 +170,7 @@ function validate(r,job){
   ensure(r.unit==null||typeof r.unit==="string"&&/^[a-f0-9]{64}$/.test(r.unit));
   ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
   ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);
-  ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
+  ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,r.kind==="gpu"?143:128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
   if(r.state==="completed"){
     ensure(r.errors===0&&r.model.trim());
     if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&(r.level||[1200,1800].includes(r.seconds))&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester и повторите проверку GPU с выбранным уровнем.");

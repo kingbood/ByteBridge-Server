@@ -10,6 +10,10 @@ export function exampleCard() {
     tempSamples:1100,idleC:37,meanC:58.3,stressMhz:2430,stressLoad:74,stressWatts:163,thermalFlags:0,throttleReads:1100,
     clockChangePct:-0.62,sensorLosses:0,powerFlags:0,slowdownFlags:0,wheaEvents:0,displayResets:0,
     earlyRate:8280,lateRate:8210,rateChangePct:-0.85};
+  [38,42,45,41,39,43,40,44,37,39].forEach((fps,i)=>{
+    const key="fpsBin"+Math.floor(i/3);
+    values[key]=(values[key]||0)+fps*30*2**(17*(i%3));
+  });
   Object.assign(values,packRenderMinutes([62,74,79,83,86,80,74,81,84,77].map((load,i)=>({phase:"render",sec:360+60*i,load})),1200));
   [41,44,47,51,54,57,60,62,64,65,66,67,65,66,67,66,65,66,65,65].forEach((n,i)=>values["minute"+(i+1)]=n);
   return {version:"0.8.0",kind:"gpu",seconds:1200,model:"NVIDIA GeForce RTX 4070",elapsed:1200,errors:0,passes:4096,

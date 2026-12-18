@@ -249,3 +249,19 @@ export function renderMinutes({values,seconds}){
   });
   return bins.some(Number.isFinite)?bins:[];
 }
+
+// Core/GpuLoadEvidence records one pair for every two rendered frames.
+// Reject partial/legacy counters instead of interpolating the overall FPS.
+export function fpsMinutes({seconds,values:v}){
+  if(![1200,1800,2700,5400].includes(seconds)||!Number.isSafeInteger(v?.dxFrames)||v.dxFrames<=0)return [];
+  const count=Math.ceil(seconds/120), result=[];
+  let pairs=0;
+  for(let i=0;i<count;i++){
+    const block=v["fpsBin"+Math.floor(i/3)];
+    if(!Number.isSafeInteger(block)||block<0||block>=2**51)return [];
+    const n=Math.floor(block/2**(17*(i%3)))%131072;
+    pairs+=n;
+    result.push(2*n/Math.min(60,seconds/2-60*i));
+  }
+  return pairs===v.dxFrames?result:[];
+}

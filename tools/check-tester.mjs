@@ -2,7 +2,7 @@
 import {gzipSync} from "node:zlib";
 import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
 import {bbGuide} from "../app/buyer-guide.js";
-import {packRenderMinutes,renderMinutes,bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
+import {fpsMinutes,packRenderMinutes,renderMinutes,bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
 import {assessCondition} from "../app/condition.js";
 import {evidence,stageReadings} from "../app/tester-evidence.js";
 import {exampleCard} from "../app/passport-example.js";
@@ -186,7 +186,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.22");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.23");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -757,4 +757,22 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     assert.equal(localMinutes(r).minutes[0],30);
     assert.deepEqual(localMinutes({...r,finished:r.finished+1}).minutes,[]);
   }finally{globalThis.localStorage=savedStorage;globalThis.bbPages=savedBridge}
+}
+
+{
+  const demo=exampleCard();
+  assert.deepEqual(fpsMinutes(demo),[38,42,45,41,39,43,40,44,37,39]);
+  for(const seconds of [1200,1800,2700,5400]){
+    const values={dxFrames:seconds*10};
+    for(let i=0;i<seconds/120;i++){
+      const key="fpsBin"+Math.floor(i/3);
+      values[key]=(values[key]||0)+Math.min(60,seconds/2-i*60)*20*2**(17*(i%3));
+    }
+    assert.deepEqual(fpsMinutes({seconds,values}),Array(Math.ceil(seconds/120)).fill(40));
+    values.dxFrames++;
+    assert.deepEqual(fpsMinutes({seconds,values}),[]);
+    values.fpsBin0=2**51;
+    assert.deepEqual(fpsMinutes({seconds,values}),[]);
+  }
+  assert.deepEqual(fpsMinutes({seconds:1200,values:{dxFrames:1,sceneAvg:40}}),[]);
 }
