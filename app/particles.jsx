@@ -724,7 +724,7 @@ function coverSequence(basic){
   return u>0?points:a;
  }
 }
-export function GuideArt({cycle=false,passport,modelId=0,shared=false,art,chapter=0,paused=false,preview=false,active=false}){
+export function GuideArt({nativeInk=false,cycle=false,passport,modelId=0,shared=false,art,chapter=0,paused=false,preview=false,active=false}){
  const host=useRef(null),controls=useRef(null),hover=useRef(false);
  hover.current=active;
  useEffect(()=>{controls.current?.(chapter,paused)},[chapter,paused]);
@@ -799,7 +799,7 @@ export function GuideArt({cycle=false,passport,modelId=0,shared=false,art,chapte
  scale:h/(pose[4]*1.4),pitch:pose[0]+.075*Math.sin(t*.8),
  yaw:pose[1]+.21*Math.sin(t*.79),roll:pose[2]+.035*Math.cos(t)
  };
- driver.draw({w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
+ driver.draw({paper:nativeInk&&!document.documentElement.classList.contains("dark"),w,h,pixel:1,cx:w*.50,cy:h*(.51+.014*Math.sin(t*1.35)),scale:passport?h/300:h/226,
  pitch:passport?.13+.07*Math.sin(t):.35+.06*Math.sin(t*.8),
  yaw:passport?-.31+.25*Math.sin(t*.79):-.34+.12*Math.sin(t*.86),
  roll:passport?.105+.035*Math.cos(t):.16+.025*Math.cos(t),
@@ -814,10 +814,12 @@ export function GuideArt({cycle=false,passport,modelId=0,shared=false,art,chapte
  };
  if(passport||cycle)Promise.allSettled([document.fonts.load("117px Anton"),document.fonts.load('700 67px "Pixelify Sans"')]).then(()=>{ready=true;restart()});
  const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()});
+ const theme=nativeInk?new MutationObserver(restart):null;
+ theme?.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
  obs.observe(node);reduce.addEventListener("change",restart);document.addEventListener("visibilitychange",restart);
- return ()=>{controls.current=null;disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
- },[passport,modelId,shared,art,preview,cycle]);
- return <span className="jr-art" ref={host} aria-hidden="true"/>
+ return ()=>{theme?.disconnect();controls.current=null;disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
+ },[passport,modelId,shared,art,preview,cycle,nativeInk]);
+ return <span className="jr-art" data-ink={nativeInk?"native":undefined} ref={host} aria-hidden="true"/>
 }
 
 import {assembly} from "./notebook-flight";

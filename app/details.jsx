@@ -16,6 +16,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { passportId, metrics } from "./passport";
+import { passportGuide } from "./passport";
 import { PassportFace } from "./passport-face";
 import { cats, money, slots } from "./parts";
 import { assessCondition as bbAdviceScore } from "./condition.js";
@@ -283,6 +284,8 @@ export function Detail({
               {p.report && <ReportFacts report={p.report} />}
             </>
           )}
+          {!p.invalidSignature&&(p.state!=="draft"||p.hardwareCheck)&&
+            <a className="bb-preview bb-read-guide" href={passportGuide(p.cat)} target="_blank" rel="noopener noreferrer">Как читать паспорт ↗</a>}
         </div>
           {<BuyerAdvice p={p}/>}
         </div>
@@ -361,7 +364,7 @@ export function About({open:l,catalog:D,sell:s}){
  ['О ByteBridge','ByteBridge помогает покупать и продавать б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
  ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.','После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
  ['Как продать','Добавь модель, фото, описание и цену. Запусти диагностику, проверь паспорт и подтверди публикацию.','Результаты измерений продавец не редактирует. Проверка и размещение товара доступны на компьютере с Windows.',s?link('Создать объявление',s):null],
- ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=guide10'),link('Найти по ID',()=>l('lookup'))]
+ ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=guide11'),link('Найти по ID',()=>l('lookup'))]
  ]
  return el('div',{},el('bb-story',{},
  ...pages.map(([title,a,b,action,extra],i)=>el('section',{key:i,id:'bb'+(i+1),className:'bb-step'},

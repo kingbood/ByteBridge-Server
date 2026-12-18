@@ -28,6 +28,7 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 
 .bb-preview {display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--bb);font-weight:750;text-decoration:none}
 .bb-intro{display:flex;width:fit-content;margin-top:8px}
+.bb-pass-column .bb-read-guide{display:flex;width:100%;max-width:360px;margin:0 auto;min-height:40px;color:var(--ink)}
 .bb-preview:hover {text-decoration:underline}
 .bb-check details summary {font-weight:700;color:var(--bb)}
 .bb-buyer,.bb-compare{color:var(--ink);overflow-wrap:anywhere;min-width:0;max-width:100%;width:100%;display:grid;gap:12px}

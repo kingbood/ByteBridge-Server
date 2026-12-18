@@ -2,7 +2,7 @@ import {RecoveryLink} from "./recovery-link";
 import React, { useId, useState } from "react";
 import { Star, Copy, ChevronDown } from "lucide-react";
 import { assessCondition } from "./condition.js";
-import { metrics, checkedTime, passportId } from "./passport";
+import { metrics, checkedTime, passportId, passportGuide } from "./passport";
 import { duration } from "./tester-metrics";
 import { currentTester, bbLoadRows, bbLevelName, bbPlanTime } from "./tester-profile.js";
 
@@ -78,7 +78,7 @@ function Readings({fields,r,detail,example,ok,notebook}){
   const panel=(i,topic,name)=>(
     <div key={i+"panel"} id={id+"-"+i} style={typeof i==="number"?{order:2*(i-i%2)+3}:undefined} className="pp-panel" hidden={active!==i}
          role="region" aria-label={name}>
-      {active===i&&(topic==="condition"&&!notebook?<Calculation rating={rating} example={example}/>:detail(topic))}
+      {active===i&&(topic==="condition"&&!notebook?<Calculation kind={r.kind} rating={rating} example={example}/>:detail(topic))}
     </div>
   );
   return <>
@@ -138,7 +138,7 @@ function RatingSummary({rating,control}){
   </button>;
 }
 
-function Calculation({rating,example}){
+function Calculation({kind,rating,example}){
   const {score,grade,stars,steps,reason,version}=rating;
   return <>
     <b>{grade?"Расчёт оценки":"Без оценки"} · <span className="pp-code">{version}</span></b>
@@ -153,7 +153,7 @@ function Calculation({rating,example}){
       {steps.some(([,v])=>v.startsWith("до "))&&<p>После вычетов применяется самый низкий из указанных пределов.</p>}
       <p>Оценка относится к условиям этой проверки. По ней нельзя предсказать срок службы.</p>
     </>}
-    <a className="bb-preview" href="./method.html?v=guide10" target="_blank" rel="noopener noreferrer">{version==="BB-1"?"Справка о новой методике BB-2":"Шкала и правила расчёта"}</a>
+    <a className="bb-preview" href={passportGuide(kind)} target="_blank" rel="noopener noreferrer">{version==="BB-1"?"Справка о новой методике BB-2":"Шкала и правила расчёта"}</a>
   </>;
 }
 

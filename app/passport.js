@@ -184,3 +184,8 @@ function baseMetrics(p) {
     ],
   };
 }
+
+export function passportGuide(category){
+  const chapter=["gpu","cpu","ram","mb","ssd","hdd","laptop"].includes(category)?category:"intro";
+  return "./method.html?v=guide11#"+chapter;
+}

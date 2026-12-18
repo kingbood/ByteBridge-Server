@@ -1,6 +1,7 @@
 import {bbOrderTable,bbOrderInfo,bbSamePlan,bbSellerPlan} from "./order-profile.js";
 import {RecoveryLink} from "./recovery-link";
 import React, { useEffect, useState } from "react";
+import { passportGuide } from "./passport";
 import { PassportFace } from "./passport-face";
 import { Download, MonitorPlay } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -63,13 +64,13 @@ export function TesterCard({p,toast,example=null}){
       {notebook?<div><small>Basic</small><b>{notebookRange(0)}</b><small>Standard</small><b>{notebookRange(1)}</b></div>:<div><small>Время</small><b>{durations[p.cat]}</b></div>}
     </div>
     <div role="group" className="bb-ticket-links" aria-label="О тестере">
-      <a className="bb-preview bb-method" href={notebook?"#notebook-guide":"./method.html?v=guide10"} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-method" href={notebook?"#notebook-guide":passportGuide(p.cat)} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
       <a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.4#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>
-      <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.6.4#intro"} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.6.4-ink#intro"} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
       </a>
     </div>
@@ -246,7 +247,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>}
       {r.state==="completed"&&score==null&&<p className="bb-warning">Нет подтверждения всех этапов профиля. Балл полноты не присвоен.</p>}
       {r.truncated&&<p className="bb-warning">Сводка сокращена для передачи в браузер. Полный отчёт можно сохранить в тестере.</p>}
-      <a className="bb-preview" href="./method.html?v=guide10" target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
+      <a className="bb-preview" href={passportGuide(p.cat)} target="_blank" rel="noopener noreferrer">Методика проверки и источники</a>
     </>}
   </>;
 }

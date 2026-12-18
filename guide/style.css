@@ -212,4 +212,3 @@ html.guide:not(.dark){
 @media(max-width:760px){
  .guide:not(.dark) .g-bottom{background:linear-gradient(0deg,#fff 38%,#fffffff2 77%,transparent)}
 }
-.guide:not(.dark) :is(.stage canvas,#orbit,#sky){filter:url("#bb-paper-ink")}
