@@ -36,6 +36,9 @@ export function notebookData(p){
   ["gpu",n.gpu,n.gpuC,[["Видеопамять",vram?vram+" ГБ":"Общая с ОЗУ"],["Рендеринг","DirectX 11"],["Ошибки видеопамяти",0]]]
  ].map(([kind,model,temp,extra])=>({kind,model,peaks:{temp},extra,seconds:bbLevelDurations[kind][1],errors:0,missingCount:0}));
  panels.condition=[["Итог",score==null?"Без класса":score+"/100"]];
+ for(const {name,limit} of a?.faults||[])panels.condition.push([name,"Не выше "+gradeFor(limit).grade+" · "+limit+"/100"]);
+ if(a?.unknown.some(label=>Object.values(inspection).includes(label)))panels.condition.push(["Непроверенные функции","Без снижения оценки"]);
+ if(!battery.length||battery.some(v=>v<80))panels.condition.push(["Без класса",battery.length?"Осталось менее 80% ёмкости батареи":"Ёмкость батареи неизвестна"]);
  panels.missing=[];
  panels.all=[["Режим","По очереди, по одному устройству каждого типа"],["Время по плану","Без пауз и осмотра"]];
  for(const [i,s] of stages.entries()){
@@ -71,7 +74,7 @@ export function notebookGuide(p){
  const r=p.laptopReport,a=r&&laptopAdvice(r),n=!r&&p.seller==="demo"&&p.demo&&p.exampleNotebook;
  const problems=[];
  const add=(fact,effect,question)=>problems.push({fact,effect,question});
- if(a?.issues.length)add("При осмотре обнаружена проблема — "+a.issues.join(", ")+".","Может потребоваться ремонт.","Попросите показать неисправность и узнайте стоимость ремонта.");
+ for(const {name,effect} of a?.faults||[])add(name+" · продавец отметил проблему.",effect,"Попросите показать неисправность и узнайте стоимость ремонта.");
  if(a?.unknown.length){
   const checks={
    charger:"Подключите зарядку и убедитесь, что заряд растёт.",

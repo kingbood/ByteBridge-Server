@@ -2,6 +2,19 @@ import {assessCondition,gradeFor} from "./condition.js";
 import {validCycle,currentTester} from "./tester-profile.js";
 export const devices={mb:"Материнская плата",cpu:"Процессор",gpu:"Видеокарта",ssd:"SSD",hdd:"HDD",ram:"Оперативная память"};
 export const inspection={charger:"Зарядка",screen:"Экран",keyboard:"Клавиши",touchpad:"Тачпад",camera:"Камера",mic:"Микрофон",speakers:"Динамики",ports:"Разъёмы",wifi:"Wi-Fi",bluetooth:"Bluetooth",hinges:"Петли"};
+// The charger is a safety gate before load. Other reported faults cap the grade once.
+const faultLimits={
+ screen:[59,"Полосы или пятна могут мешать работе. Замена экрана бывает дорогой."],
+ hinges:[79,"Люфт крышки может привести к повреждению корпуса или шлейфа экрана."],
+ keyboard:[79,"Для набора текста может понадобиться внешняя клавиатура."],
+ ports:[79,"Может не работать подключение монитора, накопителя или другой периферии."],
+ wifi:[79,"Для доступа в интернет может потребоваться кабель или внешний адаптер."],
+ touchpad:[89,"Для управления курсором может понадобиться мышь."],
+ camera:[89,"Для видеозвонков может понадобиться отдельная камера."],
+ mic:[89,"Собеседник может вас не слышать без гарнитуры."],
+ speakers:[89,"Для прослушивания звука могут понадобиться наушники."],
+ bluetooth:[89,"Беспроводные наушники или мышь могут не подключаться."]
+};
 const week=604800000;
 export function normalizeLaptop(r,id,now=Date.now()){
  function check(ok){if(!ok)throw Error("Проверьте файл, привязку к объявлению и завершение всех этапов.");}
@@ -51,8 +64,11 @@ export function laptopAdvice(r){
  if(!battery.length)unknown.push("Ёмкость батареи");
  const weak=battery.some(n=>n<80);
  const graded=results.every(a=>a.grade&&Number.isFinite(a.score));
- const score=graded&&!issues.length&&!unknown.length&&!weak?Math.min(...results.map(a=>a.score)):null;
+ const faults=Object.entries(faultLimits).filter(([k])=>r.manual[k]==="issue")
+  .map(([k,[limit,effect]])=>({name:inspection[k],limit,effect})).sort((a,b)=>a.limit-b.limit);
+ const score=graded&&results.length&&battery.length&&!weak&&r.manual.charger==="ok"
+  ?Math.min(...results.map(a=>a.score),...faults.map(f=>f.limit)):null;
  const caution=r.stages.some((s,i)=>s.severity!=="ok"||results[i].borderline||results[i].confidence==="низкая"||results[i].score<80);
- return {battery,issues,unknown,results,score,grade:score==null?null:gradeFor(score).grade,
-  verdict:issues.length?"Нужна дополнительная проверка":score==null||caution?"Стоит уточнить детали":"Можно рассмотреть покупку"};
+ return {battery,issues,faults,unknown,results,score,grade:score==null?null:gradeFor(score).grade,
+  verdict:issues.length?"Нужна дополнительная проверка":unknown.length||score==null||caution?"Стоит уточнить детали":"Можно рассмотреть покупку"};
 }

@@ -30,7 +30,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.5.6");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.5.7");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -389,7 +389,26 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     assert.equal(valid.stages.length,6);
     assert(!valid.stages[0].signed);
     assert.equal(laptopAdvice(valid).battery[0],93);
-    assert.equal(laptopAdvice({...valid,manual:{...valid.manual,screen:"issue"}}).grade,null);
+    const {boardFields}=await import("../app/tester-profile.js");
+    const healthy={...valid,stages:valid.stages.map(s=>s.kind==="mb"?{...s,facts:{...s.facts,...Object.fromEntries(boardFields.map(k=>[k+" · устройств","2"]))}}:s.kind==="ssd"?{...s,values:{...s.values,percentageUsed:0,mediaErrors:0}}:s)};
+    const inspected=patch=>({...healthy,manual:{...healthy.manual,...patch}});
+    const base=laptopAdvice(healthy);
+    assert.ok(base.grade);
+    for(const k of Object.keys(inspection)){
+      if(k==="charger"){
+        for(const state of ["issue","unknown"])assert.throws(()=>normalizeLaptop({...report,manual:{...report.manual,charger:state}},id));
+        continue;
+      }
+      const skipped=inspected({[k]:"unknown"});
+      assert.equal(laptopAdvice(skipped).score,base.score);
+      assert.equal(laptopAdvice(skipped).verdict,"Стоит уточнить детали");
+      const broken=inspected({[k]:"issue"}),limit=k==="screen"?59:["keyboard","ports","wifi","hinges"].includes(k)?79:89;
+      assert.equal(laptopAdvice(broken).score,Math.min(base.score,limit));
+      assert.equal(notebookData({laptopReport:broken}).rating.grade,laptopAdvice(broken).grade);
+      assert.equal(notebookGuide({laptopReport:broken}).title,"Нужна дополнительная проверка");
+    }
+    assert.equal(laptopAdvice(inspected({screen:"issue",mic:"issue",wifi:"unknown"})).score,Math.min(base.score,59));
+    assert.equal(laptopAdvice({...healthy,info:{...healthy.info,batteries:[]}}).grade,null);
     assert.throws(()=>normalizeLaptop(valid,crypto.randomUUID()));
     assert.throws(()=>normalizeLaptop(valid,id,finished+604800000));
     assert.throws(()=>normalizeLaptop({...valid,complete:false},id));
