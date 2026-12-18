@@ -670,8 +670,9 @@ function passportCloud(basic){
  layer(4,basic?.24:.5);
  return new Float32Array(points)
 }
-export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=false}){
- const host=useRef(null),controls=useRef(null);
+export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=false,preview=false,active=false}){
+ const host=useRef(null),controls=useRef(null),hover=useRef(false);
+ hover.current=active;
  useEffect(()=>{controls.current?.(chapter,paused)},[chapter,paused]);
  useEffect(()=>{
  const node=host.current,reduce=matchMedia("(prefers-reduced-motion: reduce)");
@@ -682,7 +683,7 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
  function init(fallback=false){
  clouds.length=0;
  canvas=document.createElement("canvas");node.replaceChildren(canvas);
- canvas.width=960;canvas.height=art?720:520;
+ canvas.width=preview?560:960;canvas.height=preview?420:art?720:520;
  if(shared){
  // Reuse the assembly guide's context across the eight scrolling scenes.
  const ctx=canvas.getContext("2d");
@@ -711,12 +712,12 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
  function draw(now){
  if(!visible||disposed||!ready||document.hidden)return;
  if(!driver)init();
- if(now-last>=(basic?95:32)){
+ if(now-last>=(basic?95:preview&&!hover.current?66:32)){
  const dt=Math.min(now-last,100);
  last=now;
  let burst=0;
  if(art){
-  if(!still)clock+=dt;
+  if(!still)clock+=dt*(preview&&hover.current?2.3:1);
   progress=still?1:Math.min(1,progress+dt/500);
   if(current!==requested&&(still||progress===1)){
    current=requested;driver.set(scene(current));progress=still?1:0;
@@ -741,7 +742,7 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
  pitch:passport?.13+.07*Math.sin(t):.35+.06*Math.sin(t*.8),
  yaw:passport?-.31+.25*Math.sin(t*.79):-.34+.12*Math.sin(t*.86),
  roll:passport?.105+.035*Math.cos(t):.16+.025*Math.cos(t),
- ...motion,...(art?{scale:h/340}:{}),time:t*2.35,pointSize:basic?1.98:2.55,burst,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
+ ...motion,...(art?{scale:h/340}:{}),time:t*2.35,pointSize:preview?1.8:basic?1.98:2.55,burst,mx:0,my:0,power:0,radius:100,lagX:0,lagY:0})
  }
  if(art?!still:!reduce.matches)frame=requestAnimationFrame(draw)
  }
@@ -754,7 +755,7 @@ export function GuideArt({passport,modelId=0,shared=false,art,chapter=0,paused=f
  const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()});
  obs.observe(node);reduce.addEventListener("change",restart);document.addEventListener("visibilitychange",restart);
  return ()=>{controls.current=null;disposed=true;obs.disconnect();cancelAnimationFrame(frame);reduce.removeEventListener("change",restart);document.removeEventListener("visibilitychange",restart);driver?.dispose();node.replaceChildren()}
- },[passport,modelId,shared,art]);
+ },[passport,modelId,shared,art,preview]);
  return <span className="jr-art" ref={host} aria-hidden="true"/>
 }
 

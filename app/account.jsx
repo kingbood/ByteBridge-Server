@@ -1,12 +1,12 @@
-import {Pro} from "./pro";
+import {Pro,ProfileBanner} from "./pro";
 import {Diagnostics} from "./operations"
 import {CalibrationConsent} from "./calibration/Consent"
 import { Support } from "./trade";
 import React, { useState, useSyncExternalStore } from "react";
 import {
-  ArrowLeft, ArrowUpRight, Bell, Bookmark, Box, CalendarClock,
+  ArrowLeft, Bell, Bookmark, Box, CalendarClock,
   ChevronRight, CircleHelp, CreditCard, Gift, Heart, LayoutDashboard,
-  Mail, Megaphone, Phone, QrCode, Settings2, ShieldCheck, Sparkles,
+  Mail, Phone, QrCode, Settings2, ShieldCheck, Sparkles,
   Star, Store, TrendingUp, Truck, UserRound, Users,
 } from "lucide-react";
 import { money } from "./parts";
@@ -169,7 +169,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
       {view ? <button className="link" onClick={() => navigate("")}><ArrowLeft size={17} />В кабинет</button> : <span className="account-eyebrow">ВАШ BYTEBRIDGE</span>}
       <div className="line"><button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button><button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>
     </div>
-    {view==="pro"?<Pro interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
+    {view==="pro"||view==="offers"?<Pro key={view} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
       <h1>{sections[view]}</h1>
       {demoNotice}
       <section className="account-detail panel stack">
@@ -205,9 +205,6 @@ export default function Account({Photo,dark,createFromTest, db, update, products
             toast("Демозаявка на бронь создана");
           }}><label>Товар<select required value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">Выберите объявление</option>{eligible.map((p) => <option value={p.id} key={p.id}>{p.name} · {money(p.price)}</option>)}</select></label><label>Предоплата по согласованию<select value={deposit} onChange={(e) => setDeposit(e.target.value)}><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option></select></label>{product && <strong>Пример предоплаты: {money(Math.round(product.price * Number(deposit) / 100))}</strong>}<button className="primary" disabled={!product}>Создать демозаявку</button></form>
           {data.reservations.map((r) => <article className="account-reservation stack" key={r.id}><strong>{r.name}</strong><span>Предоплата {money(r.deposit)} · {({ requested: "Ожидает согласования", agreed: "Условия согласованы (демо)", cancelled: "Отменена" })[r.state]}</span>{r.state === "requested" && <button className="secondary" onClick={() => patch({ reservations: data.reservations.map((item) => item.id === r.id ? { ...item, state: "agreed" } : item) })}>Посмотреть подтверждение продавца · Демо</button>}{r.state !== "cancelled" && <button className="link" onClick={() => patch({ reservations: data.reservations.map((item) => item.id === r.id ? { ...item, state: "cancelled" } : item) })}>Отменить демобронь</button>}<small>Товар фактически не резервируется, предоплата не списывается.</small></article>)}
-        </>}
-        {view === "offers" && <>
-          <span className="account-eyebrow">АКЦИЯ «ВЫГОДНО ОБОИМ»</span><h2>Удачная сделка. Два бонуса.</h2><div className="account-bonus-pair"><div><Users /><strong>300 байт-баксов</strong><span>Покупателю на следующую доставку</span></div><div><Megaphone /><strong>300 байт-баксов</strong><span>Продавцу на продвижение</span></div></div><p>Планируем начислять бонусы обеим сторонам после получения товара и подтверждения совпадения с паспортом. Одна сделка — одно начисление для каждой стороны.</p><p>Предлагаемые условия: 1 байт-бакс = 1 ₽ скидки, срок 30 дней, оплата бонусами до 50% стоимости доставки или продвижения. Бонусы нельзя вывести или использовать как предоплату за товар. Акция начнёт действовать после запуска этих услуг.</p><div className="line flex"><button className="primary" onClick={() => go("catalog")}>Найти комплектующее</button><button className="secondary" onClick={() => go("sell")}>Выставить своё</button></div>
         </>}
         {view === "notifications" && <>
           <h2>Только то, что вам интересно</h2>{[["orders", "Изменения заказов и броней"], ["deals", "Акции для покупателей и продавцов"], ["newsletter", "Подборки железа и новости"]].map(([key, title]) => <label className="account-toggle" key={key}><span>{title}</span><input type="checkbox" checked={data.notifications[key]} onChange={(e) => patch({ notifications: { ...data.notifications, [key]: e.target.checked } })} /></label>)}<p>Предпочтения сохранены в браузере. Отправка писем, звонков и push-уведомлений пока не подключена.</p>
@@ -269,7 +266,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
           <button onClick={() => navigate("sales")}><strong>100%</strong><span>Доля выкупа</span></button>
         </div><small className="account-metrics-note">Демонстрационные показатели профиля</small></>}
       </section>
-      <button className="account-campaign" onClick={() => navigate("offers")}><span><small>ВЫГОДНО ОБОИМ</small><strong>Хорошая сделка<br />сближает.</strong><span>По 300 байт-баксов покупателю и продавцу</span><em>Посмотреть условия <ArrowUpRight size={16} /></em></span><span className="account-campaign-art" aria-hidden="true"><Gift size={64} /><span>+300</span><span>+300</span></span></button>
+      <ProfileBanner bonus onClick={()=>navigate("offers")}/>
       {demoNotice}
       <div className="account-columns">
         <div className="account-column">
@@ -292,7 +289,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
               </button>)}
             </div>
           </section>}
-          <button className="account-pro" onClick={() => navigate("pro")}><span className="account-pro-label">BB PRO</span><strong>Работайте масштабнее.</strong><span>Для магазинов, мастеров и команд <ArrowUpRight size={16} /></span></button>
+          <ProfileBanner onClick={()=>navigate("pro")}/>
           <Group title="Рядом, когда нужно"><Row icon={CircleHelp} title="Центр поддержки" onClick={() => navigate("help")} /><Row icon={Store} title="Журнал и инструкции" onClick={() => go("hub")} />{db.me.admin && <Row icon={ShieldCheck} title="Управление площадкой" onClick={() => go("admin")} />}</Group>
         </div>
       </div>

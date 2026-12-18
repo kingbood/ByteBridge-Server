@@ -1,12 +1,19 @@
 import {GuideArt,cloudLayer,guidePalette} from "./particles";
 import React,{useRef,useState} from "react";
-import {ArrowRight,Check,Layers3,ChartNoAxesCombined,Users,Diamond,Pause,Play} from "lucide-react";
+import {Gift,Truck,Megaphone,ShieldCheck,ArrowUpRight,ArrowRight,Check,Layers3,ChartNoAxesCombined,Users,Diamond,Pause,Play} from "lucide-react";
 
-const chapters=[
+const proChapters=[
  [Diamond,"BB Pro","Ваш магазин на ByteBridge","От первой партии видеокарт до сотен объявлений. Ведите каталог, следите за продажами и работайте вместе в одном кабинете."],
  [Layers3,"Каталог","Вся партия за один раз","Привезли 20 одинаковых видеокарт? Загрузите объявления пакетом и обновляйте остатки в одном месте. У каждого экземпляра останется свой паспорт."],
  [ChartNoAxesCombined,"Аналитика","Что приносит продажи?","Сравните просмотры, обращения и продажи. Так проще увидеть, какие объявления стоит продвигать, а где пора поменять фото или цену."],
  [Users,"Команда","Один магазин на всю команду","Мастер проверяет технику, менеджер публикует объявления, а вы следите за результатами. У каждого свой вход в общий кабинет."],
+];
+
+const benefits=[
+ [Gift,"Бонусы","Хорошая сделка сближает","После получения товара и подтверждения совпадения с паспортом каждому участнику планируем начислять по 300 байт-баксов."],
+ [Truck,"Покупателю","Меньше трат на доставку","Потратьте бонус на следующую доставку. Если она стоит 600 ₽, с 300 байт-баксами останется заплатить 300 ₽."],
+ [Megaphone,"Продавцу","Больше внимания к товару","Используйте бонус для продвижения следующего объявления. Например, из 400 ₽ можно покрыть бонусами 200 ₽, а 100 байт-баксов оставить на потом."],
+ [ShieldCheck,"Условия","30 дней на бонус","За одну сделку каждый получит бонус один раз. В течение 30 дней им можно покрыть до половины стоимости услуги. Бонусы нельзя вывести или внести за товар в качестве предоплаты."],
 ];
 
 // Use the journal passport sampler for every depth layer.
@@ -25,7 +32,60 @@ function shape(index,basic){
   c.beginPath();c.lineWidth=width;c.strokeStyle=color;
   points.forEach(([x,y])=>c.lineTo(x,y));c.stroke();
  }
- if(index===0){
+ if(index===4){
+  // Separate sides, lid and ribbon so the edges have depth as the gift turns.
+  for(let z=-25;z<=0;z+=4){
+   rect(-123,-28,246,144,8,blue,2);
+   rect(-139,-60,278,40,7,blue,2);
+   layer(z,.16)
+  }
+  rect(-123,-28,246,144,8,blue,1,true);
+  rect(-139,-60,278,40,7,blue,1,true);layer(0,.044);
+  rect(-123,-28,246,144,8,white,3);
+  rect(-139,-60,278,40,7,white,3);
+  rect(-114,-12,228,118,4,blue,2);layer(1,.38);
+  rect(-19,-59,38,174,3,gold,1,true);
+  rect(-19,-59,38,174,3,white,2);
+  for(const sign of [-1,1]){
+   c.save();c.scale(sign,1);
+   c.beginPath();c.moveTo(0,-62);c.bezierCurveTo(35,-160,119,-123,72,-78);c.quadraticCurveTo(52,-58,0,-62);
+   c.strokeStyle=gold;c.lineWidth=12;c.stroke();
+   c.strokeStyle=white;c.lineWidth=2;c.stroke();c.restore();
+  }
+  layer(5,.32);
+  rect(-16,-76,32,24,8,gold,1,true);
+  for(const x of [-77,77]){
+   c.save();c.translate(x,50);c.textAlign="center";c.fillStyle=white;
+   c.font="900 33px sans-serif";c.fillText("+300",0,10);c.restore();
+  }
+  layer(8,.58)
+ }else if(index===5){
+  rect(-134,-95,210,152,12,blue,1,true);layer(-9,.055);
+  rect(-134,-95,210,152,12,white,4);
+  path([[76,-52],[131,-52],[167,0],[167,57],[76,57]],blue,6);
+  path([[96,-37],[122,-37],[143,-5],[96,-5],[96,-37]],white,3);
+  for(let i=0;i<3;i++)path([[-195+i*9,-45+i*27],[-93+i*9,-45+i*27]],gold,5)
+  path([[-38,-19],[-14,6],[36,-47]],gold,11);
+  layer(0,.42);
+  for(const x of [-68,115]){
+   rect(x-32,31,64,64,32,white,6);rect(x-14,49,28,28,14,gold,1,true)
+  }
+ }else if(index===6){
+  path([[-85,14],[-58,107],[-16,107],[-39,14]],gold,10);
+  rect(-147,-60,121,86,24,blue,1,true);layer(-7,.13);
+  rect(-147,-60,121,86,24,white,5);
+  path([[-31,-58],[80,-112],[80,77],[-31,25],[-31,-58]],blue,7);
+  for(let k=0;k<15;k++)path([[-29,-56+5.6*k],[80,-108+13*k]],blue,2);
+  rect(70,-128,24,222,10,gold,1,true);
+  for(let k=-1;k<=1;k++)path([[132,-16+k*41],[184-Math.abs(k)*12,-16+k*75]],gold,8)
+ }else if(index===7){
+  for(let z=-14;z<=0;z+=3){
+   path([[0,-133],[117,-90],[112,12],[93,60],[55,101],[0,132],[-55,101],[-93,60],[-112,12],[-117,-90],[0,-133]],z===0?white:blue,5);
+   layer(z,.32)
+  }
+  rect(-72,-78,144,144,72,blue,4);
+  path([[-42,-5],[-10,27],[47,-34]],gold,16)
+ }else if(index===0){
   for(let z=-10;z<0;z+=3){rect(-178,-110,356,220,17,blue,2);layer(z,.19)}
   rect(-178,-110,356,220,17,blue,1,true);layer(0,.012);
   rect(-178,-110,356,220,17,white,2);
@@ -81,31 +141,57 @@ function shape(index,basic){
  return new Float32Array(points)
 }
 
-export function Pro({interested,toggle}){
+const rewardShape=(index,basic)=>shape(index+4,basic);
+
+export function ProfileBanner({bonus=false,onClick}){
+ const [active,highlight]=useState(false);
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ return <button className={"profile-promo "+(bonus?"promo-bonus":"promo-pro")} onClick={onClick}
+  onPointerEnter={()=>highlight(true)} onPointerLeave={()=>highlight(false)}
+  onFocus={()=>highlight(true)} onBlur={()=>highlight(false)}>
+  <span className="promo-text">
+   <small>{bonus?"Выгодно обоим":"BB Pro"}</small>
+   <strong>{bonus?<>Хорошая сделка<br/>сближает</>:<>Работайте<br/>масштабнее</>}</strong>
+   <span>{bonus?"По 300 байт-баксов покупателю и продавцу":"Для магазинов, мастеров и команд"}</span>
+   <em>{bonus?"Условия акции":"Открыть BB Pro"} <ArrowUpRight size={17}/></em>
+  </span>
+  <GuideArt passport art={bonus?rewardShape:shape} paused={reduced} preview active={active}/>
+ </button>
+}
+
+export function Pro({interested,toggle,bonus=false,go}){
+ const chapters=bonus?benefits:proChapters;
  const [chapter,set]=useState(0),[paused,pause]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
  const [,,heading,copy]=chapters[chapter];
  const touch=useRef(null);
- return <section className="bb-pro-show" aria-label="Презентация ByteBridge Pro">
+ return <section className={"bb-pro-show"+(bonus?" bonus-show":"")} aria-label={bonus?"Выгодно обоим":"Презентация ByteBridge Pro"}>
   <div className="pro-stage">
    <div className="pro-copy">
-    <div className="pro-meta">BB PRO <i/> 0{chapter+1} / 04</div>
+    <div className="pro-meta">{bonus?"Выгодно обоим":"BB PRO"} <i/> 0{chapter+1} / 04</div>
     <div aria-live="polite" key={chapter}><h1>{heading}</h1><p>{copy}</p></div>
-    <button className="pro-next" onClick={()=>set((chapter+1)%4)}>{chapter===3?"К началу":chapter===0?"Смотреть возможности":"Дальше"} <ArrowRight size={18}/></button>
+    <button className="pro-next" onClick={()=>set((chapter+1)%4)}>{chapter===3?"К началу":chapter===0?(bonus?"Как это работает":"Смотреть возможности"):"Дальше"} <ArrowRight size={18}/></button>
    </div>
    <div className="pro-scene" onTouchStart={e=>touch.current=e.touches[0].clientX} onTouchEnd={e=>{
     const dx=e.changedTouches[0].clientX-touch.current;
     if(Math.abs(dx)>50)set((chapter+(dx<0?1:3))%4)
    }}>
-    <GuideArt passport art={shape} chapter={chapter} paused={paused}/>
+    <GuideArt passport art={bonus?rewardShape:shape} chapter={chapter} paused={paused}/>
     <button aria-label={paused?"Включить анимацию":"Приостановить анимацию"} onClick={()=>pause(!paused)}>{paused?<Play size={16}/>:<Pause size={16}/>}</button>
    </div>
   </div>
   <div className="pro-tabs">{chapters.map(([Icon,title],i)=><button key={title} aria-pressed={i===chapter} onClick={()=>set(i)}><Icon size={18}/>{title}</button>)}</div>
-  <div className="pro-offer">
+  {bonus?<div className="bonus-details">
+   <p>Акция готовится к запуску. Бонусы пока не начисляются.</p>
+   <div><strong>1 байт-бакс</strong><small>1 ₽ скидки</small></div>
+   <div><strong>До 50%</strong><small>стоимости услуги</small></div>
+   <div><strong>30 дней</strong><small>с начисления</small></div>
+   <div className="bonus-actions"><button onClick={()=>go("catalog")}>Найти комплектующее <ArrowRight size={17}/></button>
+    <button onClick={()=>go("sell")}>Выставить своё <ArrowUpRight size={17}/></button></div>
+  </div>:<><div className="pro-offer">
    <div><small>Планируемая цена</small><strong>1 000 ₽ <span>/ месяц</span></strong></div>
    <div><b>0% комиссии на старте</b><small>BB Pro готовится к запуску.</small></div>
    <button aria-pressed={interested} onClick={toggle}>{interested?<><Check size={18}/>Интерес отмечен</>:<>Мне интересен Pro <ArrowRight size={18}/></>}</button>
   </div>
-  <p className="pro-note">{interested?"Выбор сохранён. Нажмите ещё раз, чтобы отменить.":"Выбор сохраняется только в этом браузере."} Без подписки и списаний.</p>
+  <p className="pro-note">{interested?"Выбор сохранён. Нажмите ещё раз, чтобы отменить.":"Выбор сохраняется только в этом браузере."} Без подписки и списаний.</p></>}
  </section>
 }

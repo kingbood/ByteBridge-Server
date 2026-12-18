@@ -583,11 +583,6 @@ dialog.bb-lightbox{margin:auto;position:fixed;inset:0;background:transparent;col
 .account-page .account-wallet-large :is(small,span){color:var(--muted)}
 .site .account-page :is(.account-wallet .primary,.bb-fund){color:white;background:#118247;border:0;padding:13px 20px;border-radius:12px}
 .site .account-page :is(.account-wallet .primary,.bb-fund):hover{background:#086a36}
-.site .account-page .account-pro{background:linear-gradient(114deg,#ffb61b 0%,#ffdb54 38%,#fff19c 58%,#ffd248 78%,#ffaf0d);color:#322007;border:1px solid #ffc32e;position:relative;overflow:hidden;isolation:isolate}
-.account-page .account-pro:before{content:"";position:absolute;right:-26px;top:-46px;width:152px;height:152px;border-radius:50%;border:18px double #fff6;box-shadow:0 0 0 19px #fff3,0 0 0 40px #fff2;z-index:-1}
-.site .account-page .account-pro>span{color:inherit}
-.site .account-page .account-pro .account-pro-label{background:#322007;color:#ffe379;width:fit-content;padding:5px 10px;border-radius:7px;letter-spacing:.1em;font-size:13px;font-weight:900}
-.account-page .account-pro:hover{filter:brightness(1.05);box-shadow:0 5px 24px #ffbd192c}
 .account-page :is(.account-row-icon,.account-shortcuts,.account-toolbar,.account-invite) svg{color:var(--interactive)}
 .account-page .account-row-icon svg{width:23px;height:23px}
 .account-page .account-row-icon .lucide-heart{color:#ef4054;fill:currentColor}
