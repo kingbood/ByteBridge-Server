@@ -1,0 +1,62 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ноутбуки в 3D · ByteBridge</title>
+<style>
+@font-face{font-family:Manrope;src:url(data:font/ttf;base64,FONTDATA)}
+*{box-sizing:border-box}body{margin:0;background:#0b0b0c;color:#f8f2e9;font:15px Manrope,Arial,sans-serif;--line:#333337;--accent:#80bfff;color-scheme:dark}main{max-width:1490px;padding:0 4% 60px;margin:auto}header,.bar,.tools,.pager,footer{display:flex;align-items:center;gap:12px}header{padding:24px 0;border-bottom:1px solid var(--line);justify-content:space-between}a{color:inherit;text-decoration:none}.word{font-size:23px;font-weight:850;letter-spacing:-1.3px}.word span{color:var(--accent)}button,input,select,.btn{font:inherit;color:inherit;background:#171719;border:1px solid var(--line);padding:11px 16px;border-radius:12px;min-width:0}button,.btn,select{cursor:pointer}button:hover,.btn:hover,button:focus-visible,select:hover{border-color:var(--accent)}h1{font-size:clamp(34px,4.2vw,62px);letter-spacing:-.055em;margin:40px 0 24px;line-height:1.13}sup{color:var(--accent);font-size:.38em;letter-spacing:-.04em}input{flex:1}select{width:205px}.bar{margin-bottom:20px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.card{padding:16px 18px 22px;text-align:left;background:linear-gradient(145deg,#19191c,#131315);border-radius:20px;position:relative;display:flex;flex-direction:column;align-items:flex-start}.card img{width:100%;height:auto;aspect-ratio:1.36;object-fit:contain;transition:transform .3s ease}.card:hover img{transform:translateY(-4px) scale(1.05)}.card b{font-size:clamp(15px,1.3vw,20px);line-height:1.25;letter-spacing:-.04em}.tag{color:var(--accent);font-size:11px;letter-spacing:.13em;font-weight:800;text-transform:uppercase;margin-bottom:6px}.num{font-variant-numeric:tabular-nums;color:#aaa9b1;font-size:12px}footer{margin-top:24px;color:#b1b0b5;font-size:13px}dialog{position:fixed;inset:0;width:min(1080px,96vw);max-width:96vw;max-height:96dvh;padding:0;background:#111113;border:1px solid var(--line);border-radius:24px;color:inherit;overscroll-behavior:contain}dialog::backdrop{background:#000c;backdrop-filter:blur(8px)}body:has(dialog[open]){overflow:hidden}.pager{justify-content:space-between;padding:15px 20px}.stage{position:relative;display:grid;place-items:center;min-width:0;overflow:hidden;background:radial-gradient(ellipse,#34445c77,transparent 71%)}canvas,#still{width:100%;height:clamp(290px,55vh,620px);object-fit:contain;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.body{display:grid;grid-template-columns:1.9fr 1fr;align-items:center}.info{padding:20px 28px 32px}.info h2{font-size:clamp(25px,3vw,38px);letter-spacing:-.05em;line-height:1.16;margin:9px 0 18px}.tools{justify-content:center;flex-wrap:wrap;padding:16px 0 24px}.tools button,.pager button{min-width:44px;font-weight:700}.info p{color:#babac2;line-height:1.6}.info a{color:var(--accent)}#empty{margin-top:36px}.num{margin-right:auto}.btn{font-size:13px}.info strong{display:block;color:#f8f2e9;font-weight:650}button:disabled{opacity:.45}button:focus-visible{outline:2px solid var(--accent)}
+@media(max-width:980px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.card{padding:11px 11px 17px;border-radius:15px}.card img{aspect-ratio:1.12}.body{display:block}.info{padding:8px 20px 12px}.info p{margin:10px 0}.info h2{margin-bottom:8px}.pager{padding:10px 12px;gap:6px}.bar{gap:7px}.bar>*{padding:11px;font-size:14px}select{width:39%}canvas,#still{height:36dvh;min-height:220px}h1{margin-top:26px}.word{font-size:20px}.btn{padding:9px 10px}.tools{padding:12px 0}.pager button{padding:9px 12px}}
+@media(prefers-reduced-motion:reduce){.card img{transition:none}}
+</style></head>
+<body><main><header><a class="word" href="https://kingbood.github.io/ByteBridge/">Byte<span>Bridge</span></a><a class="btn" href="./laptops.html" download="ByteBridge-3D-Laptops.html">Скачать каталог ↓</a></header>
+<h1>Ноутбуки в 3D <sup id="count"></sup></h1>
+<div class="bar"><input id="query" type="search" aria-label="Поиск по модели" placeholder="Поиск по модели"><select id="brand" aria-label="Бренд"><option value="">Все бренды</option></select></div>
+<div class="grid" id="grid"></div><p id="empty" hidden>По вашему запросу моделей нет. Попробуйте другое название.</p>
+<footer>ByteBridge Hardware Tester · 1.5.0</footer></main>
+<dialog id="view" aria-labelledby="name"><div class="pager"><span class="num" id="index"></span><button aria-label="Предыдущая модель" id="prev">←</button><button aria-label="Следующая модель" id="next">→</button><button id="close" aria-label="Закрыть">✕</button></div>
+<div class="body"><div class="stage"><canvas id="canvas" aria-label="Поверните ноутбук мышью или пальцем"></canvas><img hidden id="still" alt=""></div>
+<div class="info"><div class="tag" id="maker"></div><h2 id="name"></h2><p>Размеры корпуса<strong id="size"></strong></p><p id="features"></p><a id="ref" target="_blank" rel="noopener noreferrer">Фото и характеристики ↗</a><p id="hint">Вращайте мышью или пальцем. Для смены модели используйте стрелки.</p></div></div>
+<div class="tools" id="tools"><button id="minus" aria-label="Отдалить">−</button><button id="reset">Исходный вид</button><button id="plus" aria-label="Приблизить">+</button></div></dialog>
+<script>RENDERER</script><script>
+const thumbs=THUMBDATA
+const $=id=>document.getElementById(id),{models,viewer}=Laptop3D,all=models.map((_,i)=>i),vendor=m=>({lenovo:'Lenovo',acer:'Acer',dell:'Dell'})[m]||m.toUpperCase()
+let filtered=all,current,draw
+for(const b of [...new Set(models.map(p=>p.maker))].sort())$('brand').add(new Option(vendor(b),b))
+function filter(){
+ const q=$('query').value.trim().toLowerCase().split(/\s+/)
+ filtered=all.filter(i=>{
+  const p=models[i]
+  return (!$('brand').value||p.maker===$('brand').value)&&q.every(t=>[p.maker,p.name,...p.aliases].join(' ').toLowerCase().includes(t))
+ })
+ $('count').textContent=filtered.length;$('empty').hidden=!!filtered.length
+ $('grid').replaceChildren(...filtered.map(i=>{
+  const p=models[i],b=document.createElement('button')
+  b.className='card';b.innerHTML='<img loading="lazy" alt=""><span class="tag"></span><b></b>'
+  b.children[0].src=thumbs[i];b.children[1].textContent=vendor(p.maker);b.children[2].textContent=p.name
+  b.onclick=()=>location.hash=i+1
+  return b
+ }))
+}
+function show(){
+ const id=Number(location.hash.slice(1))-1
+ if(!all.includes(id)){if($('view').open)$('view').close();return}
+ if(!filtered.includes(id)){$('brand').value=$('query').value='';filter()}
+ current=id
+ const p=models[id]
+ $('index').textContent=(filtered.indexOf(id)+1)+' / '+filtered.length
+ $('name').textContent=p.name;$('maker').textContent=vendor(p.maker)
+ $('size').textContent=p.size.map(x=>x.toLocaleString('ru-RU')).join(' × ')+' мм'
+ $('ref').href=p.reference;$('features').textContent=[p.features.includes('tall')?'Экран 16:10':'Экран 16:9',p.features.includes('num')?'цифровой блок':'без цифрового блока'].join(' · ')
+ if(!$('view').open)$('view').showModal()
+ $('view').scrollTop=0
+ try{draw??=viewer($('canvas'));draw(p)}
+ catch{$('canvas').hidden=$('tools').hidden=true;$('still').src=thumbs[id];$('still').hidden=false;$('hint').textContent='Для вращения включите WebGL в браузере.'}
+}
+function move(step){location.replace('#'+(filtered[(filtered.indexOf(current)+step+filtered.length)%filtered.length]+1))}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('close').onclick=()=>$('view').close()
+$('view').onclose=()=>{draw?.(null);if(location.hash)history.replaceState(null,'',location.href.split('#')[0])}
+$('view').onkeydown=e=>{if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)}
+$('query').oninput=$('brand').onchange=filter
+$('reset').onclick=()=>draw(models[current]);$('plus').onclick=()=>draw.zoom(1.18);$('minus').onclick=()=>draw.zoom(1/1.18)
+$('canvas').onwheel=e=>{e.preventDefault();draw.zoom(e.deltaY<0?1.1:1/1.1)}
+window.onhashchange=show;filter();show()
+</script></body></html>

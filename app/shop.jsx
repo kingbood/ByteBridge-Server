@@ -6,7 +6,6 @@ import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
 import { canPost, observeLayout, publishing, desktopOnly } from "./publishing";
-import {Laptop} from "lucide-react";
 import {launchNotebook} from "./laptop-view";
 import { usesTester, launchTester, BuyerCheck, Comparison } from "./tester";
 import { Sun, Moon } from "lucide-react";
@@ -83,7 +82,7 @@ const statuses = {
 const lotStatus = p => p.hardwareCheck && p.state === "ready" ? "Отчёт получен" : statuses[p.state];
 const defaults = { fav: [], dark: true, build: examples, savedBuilds: [] };
 function Photo({ p, dark = false }) {
-  if(p.cat==="laptop"&&!p.photo)return <Laptop size={48}/>;
+  if(p.cat==="laptop")dark=false;
   let n = p.img ?? pic(p.cat);
   return p.photo || n >= 0 ? (
     <img
@@ -562,8 +561,8 @@ export default function Shop({ initialId = "" }) {
   }
   const categoryList = (small = false) => (
     <div className={"cats " + (small ? "compact" : "")}>
-      {["laptop",...Object.keys(cats).filter(k=>k!=="laptop")]
-        .slice(0, small ? 9 : 99)
+      {Object.keys(cats)
+        .slice(0, small ? 8 : 99)
         .map((k) => (
           <button key={k} onClick={() => catalog(k)}>
             <Photo dark={dark} p={{ cat: k }} />

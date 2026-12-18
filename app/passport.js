@@ -53,7 +53,7 @@ const demoTelemetry = {
 export function metrics(p) {
   if(p.cat==="laptop"){
     const r=p.laptopReport,a=r&&laptopAdvice(r);
-    return {rows:r?r.stages.map(s=>[devices[s.kind],s.model]):[],coverage:null,score:a?.score??null,stars:null,grade:a?.grade??null,hours:null,degradation:null};
+    return {rows:r?r.stages.map(s=>[devices[s.kind],s.model]):[],coverage:null,score:a?.score??null,stars:a?.score==null?0:gradeFor(a.score).stars,grade:a?.grade??null,hours:null,degradation:null};
   }
   const values=baseMetrics(p);
   return bbIsExample(p)?bbExampleMetrics(p,values):values;

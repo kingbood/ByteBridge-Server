@@ -1,3 +1,4 @@
+import {notebooks} from "./notebook-examples.js";
 import {bbAddExamples} from "./buyer-examples.js";
 import extended from "./extended.json" with { type: "json" };
 export const cats = {
@@ -11,6 +12,7 @@ export const cats = {
   case: "Корпуса",
   hdd: "Жёсткие диски",
   fan: "Вентиляторы",
+  laptop: "Ноутбуки",
   net: "Сетевые карты",
   sound: "Звуковые карты",
   thermal: "Термопасты",
@@ -19,10 +21,9 @@ export const cats = {
   ups: "ИБП",
   hub: "Контроллеры",
   accessory: "Аксессуары",
-  laptop: "Ноутбуки",
 };
 export const slots = Object.keys(cats).slice(0, 8);
-export const pictures = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13];
+export const pictures = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 16];
 export const pic = (k) => pictures[Object.keys(cats).indexOf(k)] ?? -1;
 export const money = (n) => new Intl.NumberFormat("ru-RU").format(n) + " ₽";
 export const inventory = {
@@ -280,6 +281,7 @@ export const seeds = Object.entries(inventory).flatMap(([cat, list]) =>
   })),
 );
 bbAddExamples(seeds);
+seeds.push(...notebooks);
 seeds.sort(
   (a, b) =>
     (ordered.includes(a.id) ? ordered.indexOf(a.id) : 99) -

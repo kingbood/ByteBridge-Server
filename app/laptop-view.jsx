@@ -47,6 +47,20 @@ export function NotebookCard({p,update,busy,toast,editable}){
   const limit=setTimeout(()=>clearInterval(timer),6*3600000);
   return ()=>{clearTimeout(limit);clearInterval(timer);controller.abort()};
  },[p.id,editable,attempt]);
+ if(p.seller==="demo"&&p.demo&&p.exampleNotebook){
+  const n=p.exampleNotebook;
+  return <section className="panel stack">
+   <h2>Паспорт ноутбука</h2>
+   <strong>Демонстрационные данные</strong>
+   <small>Пример заполнения паспорта. Этот ноутбук не проходил диагностику.</small>
+   <dl style={{display:"grid",gap:"8px 14px",gridTemplateColumns:"auto 1fr"}}>
+    {[["Экран",n.screen],["Процессор",n.cpu+" · "+n.cpuC+" °C"],["Графика",n.gpu+" · "+n.gpuC+" °C"],["ОЗУ",n.ram+" ГБ"],["SSD",n.ssd===1024?"1 ТБ":n.ssd+" ГБ"],["Ёмкость батареи",n.battery+"% от исходной"]].map(([label,value])=><React.Fragment key={label}><dt>{label}</dt><dd style={{margin:0}}>{value}</dd></React.Fragment>)}
+   </dl>
+   <a className="secondary" href={"./laptops.html#"+n.modelId} target="_blank" rel="noopener noreferrer">Посмотреть в 3D ↗</a>
+   <h3>На что обратить внимание</h3>
+   <p>{n.tip}</p>
+  </section>
+ }
  const r=p.laptopReport;
  const a=r&&laptopAdvice(r);
  return <section className="panel stack">
