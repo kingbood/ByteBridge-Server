@@ -523,7 +523,7 @@ export default function Shop({ initialId = "" }) {
     if (history.state?.from) history.back();
     else go("home");
   };
-  function cards(arr) {
+  function cards(arr, sellerView = false) {
     return arr.length ? (
       <div className="cards">
         {arr.map((p) => (
@@ -543,7 +543,7 @@ export default function Shop({ initialId = "" }) {
                   open("lot", p.id);
                 }
               }}
-              aria-label={p.name}
+              aria-label={sellerView ? p.name + ", " + lotStatus(p) : p.name}
             />
             <div className="picture">
               <Photo dark={dark} p={p} />
@@ -556,6 +556,7 @@ export default function Shop({ initialId = "" }) {
                 <Heart size={21} />
               </button>
             </div>
+            {sellerView && <div className="seller-card-status" data-state={p.state}>{lotStatus(p)}</div>}
             <strong>{money(p.price)}</strong>
             <h3>{p.name}</h3>
             <small>{p.spec || cats[p.cat]}</small>
@@ -1156,24 +1157,9 @@ export default function Shop({ initialId = "" }) {
                   {posting && <button className="primary" onClick={sell}><Plus />Добавить</button>}
                 </div>
                 <br />
-                <div className="panel">
-                  {db.lots
-                    .filter((p) => p.seller === db.me.id)
-                    .map((p) => (
-                      <button
-                        key={p.id}
-                        className="entry seller-lot-row"
-                        onClick={() => open("lot", p.id)}
-                      >
-                        <b>{p.name}</b>
-                        <span>{lotStatus(p)}</span>
-                        <ChevronRight />
-                      </button>
-                    ))}
-                  {!db.lots.some((p) => p.seller === db.me.id) && (
-                    <Empty>{posting ? "Создай первое объявление" : "У вас пока нет объявлений. Разместить товар можно с компьютера."}</Empty>
-                  )}
-                </div>
+                {db.lots.some(p => p.seller === db.me.id)
+                  ? cards(db.lots.filter(p => p.seller === db.me.id), true)
+                  : <Empty>{posting ? "Создай первое объявление" : "У вас пока нет объявлений. Разместить товар можно с компьютера."}</Empty>}
               </>
             )}
             {screen === "seller" && <>

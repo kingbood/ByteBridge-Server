@@ -91,7 +91,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
    <small>Выберите отчёт из этого черновика за последние 7 дней. Используйте тот же браузер и профиль.</small>
   </div>
   <LaunchPanel notebook busy={busy} waiting={waiting} start={start} download={()=>{
-   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.5.3";link.download="ByteBridge-Setup.exe";link.click()
+   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.5.4";link.download="ByteBridge-Setup.exe";link.click()
   }}/>
   {pin?.fingerprint&&<small>Экземпляр закреплён. Новый отчёт должен совпасть с ним.</small>}
  </>;
@@ -112,7 +112,7 @@ export function PortableNotebook({code}){
  <b>Отпечаток · {p.notebookPin.fingerprint.slice(0,12).toUpperCase()}</b>
  <p>Сравните этот код с сохранённым паспортом. Используйте ссылку, которую вы сохранили до получения ноутбука. Данные в ссылке не подписаны сервером.</p>
  <NotebookCard p={p} editable={false}/>
- <a className="link" download href="./ByteBridge-Setup.exe?v=1.5.3">Скачать тестер для Windows x64</a>
+ <a className="link" download href="./ByteBridge-Setup.exe?v=1.5.4">Скачать тестер для Windows x64</a>
  </section>
 }
 
