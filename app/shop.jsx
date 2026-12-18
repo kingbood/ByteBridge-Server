@@ -6,6 +6,8 @@ import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
 import { canPost, observeLayout, publishing, desktopOnly } from "./publishing";
+import {Laptop} from "lucide-react";
+import {launchNotebook} from "./laptop-view";
 import { usesTester, launchTester, BuyerCheck, Comparison } from "./tester";
 import { Sun, Moon } from "lucide-react";
 import { badges, outcomes } from "./moderation";
@@ -81,6 +83,7 @@ const statuses = {
 const lotStatus = p => p.hardwareCheck && p.state === "ready" ? "Отчёт получен" : statuses[p.state];
 const defaults = { fav: [], dark: true, build: examples, savedBuilds: [] };
 function Photo({ p, dark = false }) {
+  if(p.cat==="laptop"&&!p.photo)return <Laptop size={48}/>;
   let n = p.img ?? pic(p.cat);
   return p.photo || n >= 0 ? (
     <img
@@ -399,7 +402,7 @@ export default function Shop({ initialId = "" }) {
     if (screen !== "catalog") go("catalog");
   };
   const sell = !posting ? null : () => {
-    W({ cat: cat && (!globalThis.bbPages||usesTester(cat)) ? cat : "gpu" });
+    W({ cat: cat && (!globalThis.bbPages||usesTester(cat)||cat==="laptop") ? cat : "gpu" });
     go("sell");
   };
   const setBuild = (b) => {
@@ -559,8 +562,8 @@ export default function Shop({ initialId = "" }) {
   }
   const categoryList = (small = false) => (
     <div className={"cats " + (small ? "compact" : "")}>
-      {Object.keys(cats)
-        .slice(0, small ? 8 : 99)
+      {["laptop",...Object.keys(cats).filter(k=>k!=="laptop")]
+        .slice(0, small ? 9 : 99)
         .map((k) => (
           <button key={k} onClick={() => catalog(k)}>
             <Photo dark={dark} p={{ cat: k }} />
@@ -1172,6 +1175,7 @@ export default function Shop({ initialId = "" }) {
                         photo: draft.photos ? undefined : draft.photo,
                         price: Number(draft.price),
                       });
+                      if(saved&&action==="test-laptop")launchNotebook(saved.next);
                       if(saved&&["test-hardware","download-client"].includes(action)){
                         const listing=saved.lots.find(p=>p.id===saved.next);
                         if(listing)launchTester(listing,toast,action==="download-client"?"download":"auto");
@@ -1189,7 +1193,7 @@ export default function Shop({ initialId = "" }) {
                         }
                       >
                         {Object.entries(cats).map(([v, t]) => (
-                          <option key={v} value={v} disabled={!!globalThis.bbPages&&!usesTester(v)}>
+                          <option key={v} value={v} disabled={!!globalThis.bbPages&&!usesTester(v)&&v!=="laptop"}>
                             {t}
                           </option>
                         ))}
@@ -1247,7 +1251,11 @@ export default function Shop({ initialId = "" }) {
                       />
                     </label>
                     <PhotoEditor draft={draft} change={W} toast={toast}/>
-                    {draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>
+                    {!draft.id&&draft.cat==="laptop"?<>
+                      <button value="test-laptop" className="primary" disabled={busy}>Проверить ноутбук</button>
+                      <small>Черновик сохранится. Оставьте вкладку открытой для получения паспорта.</small>
+                      <button value="save" className="link" disabled={busy}>Сохранить черновик</button>
+                    </>:draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>
                       <button value="test-hardware" className="primary" disabled={busy}>Проверить комплектующее</button>
                       <small>Проверка доступна для GPU, CPU, ОЗУ, SSD, HDD и материнских плат. Сохраним черновик и попробуем открыть ByteBridge. Если приложение не откроется, начнётся загрузка установщика Windows x64. После проверки результат появится в объявлении.</small>
                       <button value="download-client" className="secondary" disabled={busy}>Скачать установщик</button>

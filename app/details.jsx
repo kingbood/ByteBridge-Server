@@ -1,3 +1,4 @@
+import {NotebookCard} from "./laptop-view";
 import {useAccount} from "./account";
 import {Gallery} from "./gallery";
 import { exampleCard } from "./passport-example.js";
@@ -262,6 +263,7 @@ export function Detail({
         <div className="bb-pass-column">
         <div className="rightcol" tabIndex={-1}>
           {p.invalidSignature ? <div role="alert" className="notice warn">Подпись отчёта не подтверждена. Сделка недоступна.</div> :
+           p.cat==="laptop" ? <NotebookCard p={p} update={update} toast={toast} busy={busy} editable={posting&&mine&&["draft","ready"].includes(p.state)}/> :
            !posting && mine && p.state === "draft" && !p.hardwareCheck ? null : tester || p.hardwareCheck ? <TesterCard p={p} toast={toast}/> : p.state === "draft" ? (
             <section className="panel stack">
               <h2>Диагностика</h2>
@@ -276,7 +278,7 @@ export function Detail({
             </>
           )}
         </div>
-          {bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
+          {p.cat!=="laptop"&&bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
         </div>
 
       </div>

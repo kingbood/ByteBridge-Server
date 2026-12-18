@@ -19,6 +19,7 @@ export const cats = {
   ups: "ИБП",
   hub: "Контроллеры",
   accessory: "Аксессуары",
+  laptop: "Ноутбуки",
 };
 export const slots = Object.keys(cats).slice(0, 8);
 export const pictures = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13];

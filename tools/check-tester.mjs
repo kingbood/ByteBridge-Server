@@ -300,6 +300,7 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
 {
   const {bbLevelDurations,bbJobLifetime,bbLevelName,bbValidDuration}=await import("../app/tester-profile.js");
   const {bbCardData,bbSamePlan,bbOrderSuffix}=await import("../app/order-profile.js");
+  const notebooks=[{},{}];
   for(const [kind,times] of Object.entries(bbLevelDurations)){
     for(const level of [1,2,3]){
       const seconds=times[level-1],disk=["ssd","hdd"].includes(kind),full=disk&&level===3;
@@ -324,6 +325,7 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
       await assert.rejects(page.accept(await issueReport(task,level%3+1)));
       await page.accept(await issueReport(task,level));
       const sale=JSON.parse(rows.get(task.id).data).hardwareCheck;
+      if(level<=2)notebooks[level-1][kind]={...sale,severity:"ok"};
       assert.equal(sale.level,level);
       assert.equal(sale.seconds,seconds);
       assert(validCycle(sale));
@@ -354,6 +356,25 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
         kind==="gpu"?[{dxMode:undefined},{renderSec:seconds/2-1}]:[{tempSamples:1}];
       for(const changes of corrupted)assert(!validCycle({...sale,values:{...sale.values,...changes}}),kind+" "+JSON.stringify(changes));
     }
+  }
+  const {normalizeLaptop,inspection,laptopAdvice}=await import("../app/laptop.js");
+  for(const group of notebooks){
+    const id=crypto.randomUUID(),finished=Date.now(),started=finished-6*3600000;
+    let clock=started;
+    const stages=["mb","ssd","hdd","cpu","ram","gpu"].map(k=>({...group[k],finished:clock+=(group[k].elapsed+125)*1000}));
+    const report={schema:"bb-laptop-1",started,finished,complete:true,stages,
+      info:{maker:"Lenovo",model:"20L5",family:"ThinkPad T480",online:true,batteries:[{design:40000,full:37000}]},
+      manual:Object.fromEntries(Object.keys(inspection).map(k=>[k,"ok"]))};
+    const valid=normalizeLaptop(report,id);
+    assert.equal(valid.stages.length,6);
+    assert(!valid.stages[0].signed);
+    assert.equal(laptopAdvice(valid).battery[0],93);
+    assert.equal(laptopAdvice({...valid,manual:{...valid.manual,screen:"issue"}}).grade,null);
+    assert.throws(()=>normalizeLaptop(valid,crypto.randomUUID()));
+    assert.throws(()=>normalizeLaptop(valid,id,finished+604800000));
+    assert.throws(()=>normalizeLaptop({...valid,complete:false},id));
+    assert.throws(()=>normalizeLaptop({...valid,stages:stages.slice(1)},id));
+    assert.throws(()=>normalizeLaptop({...valid,stages:stages.map(s=>({...s,errors:1}))},id));
   }
   console.log("Passed all 18 levels, encrypted reports, lock on buyer parameters, URI, download, expiry and incomplete evidence.");
 }

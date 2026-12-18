@@ -1,3 +1,4 @@
+import {normalizeLaptop,laptopAdvice} from "../laptop.js";
 import {bbConfirmModel} from "../model-review.js";
 import {bbSamePlan} from "../order-profile.js";
 import {savePhotos,exposePhotos} from "../photos.js";
@@ -161,12 +162,27 @@ export async function handleRequest(req, env, user) {
         me = await one("SELECT * FROM members WHERE id=?", id);
         break;
       }
+      case "attachLaptop": {
+        const lot=await one("SELECT seller,state,data FROM lots WHERE id=?",key);
+        if(!env.BB_PAGES||!lot||lot.seller!==id||!["draft","ready"].includes(lot.state))return fail("Нужен собственный черновик ноутбука.");
+        const listing=JSON.parse(lot.data);
+        if(listing.cat!=="laptop")return fail("Выберите ноутбук.");
+        try{listing.laptopReport=normalizeLaptop(a.report,key,now)}
+        catch{return fail("Нужен полный отчёт этого ноутбука за последние 7 дней. Проверьте файл и привязку к объявлению.")}
+        const r=listing.laptopReport;
+        if(await one("SELECT id FROM lots WHERE id<>? AND json_extract(data,'$.laptopReport.finished')=?",key,r.finished))return fail("Этот отчёт уже прикреплён.");
+        listing.name=[r.info.maker,r.info.family||r.info.model].join(" ");
+        const saved=await run("UPDATE lots SET data=?,state='ready' WHERE id=? AND seller=? AND state=? AND data=?",JSON.stringify(listing),key,id,lot.state,lot.data);
+        if(!saved.meta.changes)return fail("Черновик изменился.");
+        next=key;break;
+      }
       case "create": {
+        if(a.cat==="laptop"&&(!env.BB_PAGES||a.testId))return fail("Проверка ноутбуков доступна в локальной версии сайта.");
         if(!savePhotos(a,photo)) return fail("Неверные фотографии");
         const fields = listingFields(a);
         if (typeof a.cat !== "string" || !Object.hasOwn(cats, a.cat) || !str(a.name) || !fields)
           return fail("Проверь данные объявления и номер для связи");
-        if ((env.BB_PILOT && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb"].includes(a.cat)))
+        if ((env.BB_PILOT && !env.BB_PILOT.supports(a.cat)) || (env.BB_PAGES&&!["gpu","cpu","ram","ssd","hdd","mb","laptop"].includes(a.cat)))
           return fail("Пока доступны видеокарты, процессоры, ОЗУ, SSD, HDD и материнские платы.");
         const data = { cat: a.cat, name: str(a.name), ...fields };if(env.BB_PAGES&&a.testId){try{globalThis.bbPages.archive.prepare(data,a.testId)}catch(e){return fail(e.message)}}
         await run("INSERT INTO lots VALUES(?,?,?,?,?,?)", uuid, id, JSON.stringify(data), data.hardwareCheck?"ready":"draft", now, a.photos ? a.photo : photo(a.photo));
@@ -245,7 +261,10 @@ export async function handleRequest(req, env, user) {
         )
           return fail("Недоступное действие");
         if(a.type==="publish"&&env.BB_PAGES&&Date.now()>=Number(JSON.parse(lot.data).hardwareCheck?.finished)+604800000)return fail("Срок паспорта истёк. Пройдите проверку заново.");if(to==="published"&&JSON.parse(lot.data).modelReview)return fail("Сначала подтвердите модель, которую определил тестер.");
-        if (to==="published" && env.BB_PAGES && JSON.parse(lot.data).hardwareCheck?.state!=="completed")
+        if(to==="published"&&JSON.parse(lot.data).cat==="laptop"){
+          try{normalizeLaptop(JSON.parse(lot.data).laptopReport,key,now)}
+          catch{return fail("Пройдите полную проверку ноутбука. Срок паспорта — 7 дней.")}
+        }else if (to==="published" && env.BB_PAGES && JSON.parse(lot.data).hardwareCheck?.state!=="completed")
           return fail("Нужен завершённый отчёт тестера.");
         if (to === "published" && !await validOriginal(key)) return fail("Подпись не подтверждена");
         const update = stmt(
@@ -452,7 +471,7 @@ export async function handleRequest(req, env, user) {
         const hasReport = byLot.has(r.id) || Boolean(reportId);
         const invalidSignature=(hasReport && !report)||Boolean(env.BB_PILOT&&listing.hardwareCheck&&!env.BB_PILOT.validListing(r.id,listing));
         const check=listing.hardwareCheck;
-        const grade=!invalidSignature&&check&&check.kind===listing.cat ? assessCondition(check).grade : null;
+        const grade=listing.laptopReport?laptopAdvice(listing.laptopReport).grade:!invalidSignature&&check&&check.kind===listing.cat ? assessCondition(check).grade : null;
         return {
           ...listing, ...r, report, invalidSignature,
           checkedAt: report?.created ?? r.checkedAt,

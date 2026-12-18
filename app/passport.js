@@ -3,7 +3,9 @@ import { exampleCard } from "./passport-example.js";
 import { assessCondition, gradeFor } from "./condition.js";
 import { evidence } from "./tester-evidence.js";
 import { measurementRows } from "./tester-metrics.js";
+import {laptopAdvice,devices} from "./laptop.js";
 const prefixes = {
+  laptop:"NB",
   gpu: "GPU",
   cpu: "CPU",
   mb: "MB",
@@ -29,7 +31,7 @@ export function checkedTime(p) {
       Date.UTC(2026, 11, 12, 15, 40) -
       (p.index * 5 + Object.keys(prefixes).indexOf(p.cat)) * 2190000
     );
-  return p.hardwareCheck?.finished ?? p.checkedAt;
+  return p.laptopReport?.finished ?? p.hardwareCheck?.finished ?? p.checkedAt;
 }
 export function passportId(p) {
   if (!p || p.state === "draft") return "";
@@ -49,6 +51,10 @@ const demoTelemetry = {
 };
 
 export function metrics(p) {
+  if(p.cat==="laptop"){
+    const r=p.laptopReport,a=r&&laptopAdvice(r);
+    return {rows:r?r.stages.map(s=>[devices[s.kind],s.model]):[],coverage:null,score:a?.score??null,stars:null,grade:a?.grade??null,hours:null,degradation:null};
+  }
   const values=baseMetrics(p);
   return bbIsExample(p)?bbExampleMetrics(p,values):values;
 }
