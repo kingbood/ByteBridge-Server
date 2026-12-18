@@ -159,10 +159,13 @@ export async function handleRequest(req, env, user) {
       case "pinLaptop":
       case "attachLaptop": {
         const lot=await one("SELECT seller,state,data FROM lots WHERE id=?",key);
-        if(!env.BB_PAGES||!lot||lot.seller!==id||!["draft","ready"].includes(lot.state))return fail("Нужен собственный черновик ноутбука.");
+        const live=lot?.state==="published";
+        if(!env.BB_PAGES||!lot||lot.seller!==id||(!live&&!["draft","ready"].includes(lot.state)))return fail("Нужен собственный черновик ноутбука.");
         const listing=JSON.parse(lot.data);
         if(listing.cat!=="laptop")return fail("Выберите ноутбук.");
         const quick=a.type==="pinLaptop";
+        const previous=listing.laptopReport;
+        if(live&&(quick||previous?.schema!=="bb-laptop-basic-1"||!listing.notebookPin?.fingerprint))return fail("Обновить можно только базовый паспорт своего ноутбука.");
         try{await bindNotebook(listing,a.report,key,now,quick,normalizeLaptop)}
         catch(e){return fail(e.message||"Не удалось подтвердить экземпляр.")}
         if(quick){
@@ -171,8 +174,11 @@ export async function handleRequest(req, env, user) {
           next=key;break;
         }
         const r=listing.laptopReport;
+        if(previous?.complete&&!r.complete)return fail("Базовый паспорт не заменяет полный.");
+        if(live&&!r.complete)return fail("Объявление уже опубликовано. Для обновления пройдите полную проверку.");
+        if(previous&&r.finished<=previous.finished)return fail("Этот отчёт уже прикреплён или устарел. Текущий паспорт сохранён.");
         if(await one("SELECT id FROM lots WHERE id<>? AND json_extract(data,'$.laptopReport.finished')=?",key,r.finished))return fail("Этот отчёт уже прикреплён.");
-        const saved=await run("UPDATE lots SET data=?,state='ready' WHERE id=? AND seller=? AND state=? AND data=?",JSON.stringify(listing),key,id,lot.state,lot.data);
+        const saved=await run("UPDATE lots SET data=?,state=? WHERE id=? AND seller=? AND state=? AND data=?",JSON.stringify(listing),live?"published":"ready",key,id,lot.state,lot.data);
         if(!saved.meta.changes)return fail("Черновик изменился.");
         next=key;break;
       }
@@ -271,7 +277,7 @@ export async function handleRequest(req, env, user) {
           const listing=JSON.parse(lot.data);
           if(!listing.notebookPin)return fail("Для публикации запустите проверку из черновика в тестере 1.5.3 или новее.");
           try{checkIdentity(listing.name,normalizeLaptop(listing.laptopReport,key,now).info,listing.notebookPin)}
-          catch{return fail("Пройдите полную проверку ноутбука. Срок паспорта — 7 дней.")}
+          catch{return fail("Повторите базовую или полную проверку ноутбука. Срок паспорта — 7 дней.")}
         }else if (to==="published" && env.BB_PAGES && JSON.parse(lot.data).hardwareCheck?.state!=="completed")
           return fail("Нужен завершённый отчёт тестера.");
         if (to === "published" && !await validOriginal(key)) return fail("Подпись не подтверждена");

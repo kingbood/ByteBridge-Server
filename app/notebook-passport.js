@@ -21,9 +21,10 @@ export function notebookData(p){
  const rows=[],panels={};
  const add=(name,value,key)=>rows.push([name,value||"Нет данных",key]);
  const info=r?.info;
+ const basic=r?.schema==="bb-laptop-basic-1";
  add("Модель",info?[info.maker,info.family||info.model].join(" "):p.name,"identity");
  add("Экран",n?n.screen:{ok:"Проверен вручную",issue:"Есть проблема",unknown:"Не проверен"}[r.manual.screen],"manual");
- panels.identity=info?[["Производитель",info.maker],["Семейство",info.family||"—"],["Код модели",info.model||"—"],["Питание","От сети"],["Весь цикл с паузами",duration((r.finished-r.started)/1000)]]:[["Ноутбук",p.name],["Экран",n.screen],["Питание","От сети"]];
+ panels.identity=info?[["Производитель",info.maker],["Семейство",info.family||"—"],["Код модели",info.model||"—"],["Питание",info.online?"От сети":"Сеть не подтверждена"],basic?["Проверка","Без нагрузки"]:["Весь цикл с паузами",duration((r.finished-r.started)/1000)]]:[["Ноутбук",p.name],["Экран",n.screen],["Питание","От сети"]];
  if(info){
   add("Отпечаток",info.fingerprint?info.fingerprint.slice(0,12).toUpperCase():"Нет данных","identity");
   panels.identity.push(["Привязка",info.fingerprint?"Локальный отпечаток для этого объявления. Сверьте устройство при встрече.":"Старый отчёт без отпечатка"]);
@@ -84,9 +85,17 @@ export function notebookData(p){
  panels.battery.push(["Источник",n?"Учебные значения":"В единицах контроллера Windows. Время работы не измерялось."]);
  panels.manual=Object.entries(inspection).map(([k,label])=>[label,n?"Работает":{ok:"Работает",unknown:"Не проверено",issue:"Есть проблема"}[r.manual[k]]]);
  for(const label of a?.unknown||[])panels.missing.push([label,"Нет данных"]);
- add("Ошибки тестов",String(stages.reduce((sum,s)=>sum+s.errors,0)),"all");
+ if(basic){
+  rating.version="Без нагрузки";
+  rating.reason="Нагрев и стабильность под нагрузкой не проверялись.";
+  panels.condition=[["Итог","Без оценки · проверка без нагрузки"]];
+  panels.all=[["Источник","Сведения Windows без нагрузочных тестов"]];
+  for(const [key,value] of Object.entries(r.inventory)){
+   add(key,value,"all");panels.all.push([key,value]);
+  }
+ }else add("Ошибки тестов",String(stages.reduce((sum,s)=>sum+s.errors,0)),"all");
  add("Осмотр продавцом",a?.issues.length?"Есть проблемы":panels.manual.filter(([,v])=>v==="Работает").length+" из "+panels.manual.length,"manual");
- const header={kind:"laptop",level:r?.stages[0].level||2,seconds:stages.reduce((sum,s)=>sum+s.seconds,0),missingCount:stages.reduce((sum,s)=>sum+s.missingCount,0)+(a?.unknown.length||0)};
+ const header={kind:"laptop",level:basic?null:r?.stages[0].level||2,seconds:stages.reduce((sum,s)=>sum+s.seconds,0),missingCount:stages.reduce((sum,s)=>sum+s.missingCount,0)+(a?.unknown.length||0)};
  return {rows,panels,header,rating,example:!!n,stages};
 }
 
@@ -95,6 +104,11 @@ export function notebookGuide(p){
  const r=p.laptopReport,a=r&&laptopAdvice(r),n=!r&&p.seller==="demo"&&p.demo&&p.exampleNotebook;
  const problems=[];
  const add=(fact,effect,question)=>problems.push({fact,effect,question});
+ if(r?.schema==="bb-laptop-basic-1"){
+  add("Базовый паспорт без оценки. Нагрузочных тестов не было.","По сведениям Windows нельзя понять, перегревается ли ноутбук и как он работает при длительной нагрузке.","Попросите полный тест, если датчики доступны. При встрече сверьте ноутбук с паспортом из заказа и проверьте его в обычной работе.");
+  if(r.manual.charger==="issue")add("Продавец отметил проблему с зарядкой.","Ноутбук может выключиться при разряде батареи.","Уточните причину и стоимость ремонта. Не подключайте повреждённое зарядное устройство.");
+  if(/предупреждение Windows|неисправности/.test(r.inventory.Накопители||""))add("Windows предупреждает о состоянии накопителя.","Возможна потеря файлов.","Уточните состояние диска и стоимость его замены.");
+ }
  for(const {name,effect} of a?.faults||[])add(name+" · продавец отметил проблему.",effect,"Попросите показать неисправность и узнайте стоимость ремонта.");
  if(a?.resumed.length)add("Проверка с перерывами — "+a.resumed.join(", ")+".","За время паузы ноутбук мог остыть. При длительной непрерывной нагрузке нагрев и сбои могут проявиться позже.","Если планируете долго играть или работать под нагрузкой, попросите продавца повторить указанные этапы без перерыва.");
  if(a?.unknown.length){
@@ -124,7 +138,7 @@ export function notebookGuide(p){
  });
  if(!n&&!r)add("Нет отчёта.","Состояние ноутбука неизвестно.","Попросите пройти диагностику.");
  if(n)add("При проверке процессор нагрелся до "+n.cpuC+" °C, графика — до "+n.gpuC+" °C.","Пиковая температура сама по себе не доказывает перегрев. При недостаточном охлаждении скорость может падать.",n.tip);
- add("Осмотр отмечает продавец. Тестер проверяет по одному устройству каждого типа.","Второй диск или другая видеокарта могут остаться без проверки.","Сверьте конфигурацию в Windows. Проверьте экран на однотонном фоне, петли, порты и все клавиши.");
- const title=a?.verdict||(n&&!weak.length?"Можно рассмотреть покупку":"Стоит уточнить детали");
+ if(r?.schema!=="bb-laptop-basic-1")add("Осмотр отмечает продавец. Тестер проверяет по одному устройству каждого типа.","Второй диск или другая видеокарта могут остаться без проверки.","Сверьте конфигурацию в Windows. Проверьте экран на однотонном фоне, петли, порты и все клавиши.");
+ const title=problems.some(p=>p.fact.startsWith("Windows предупреждает"))?"Нужна дополнительная проверка":a?.verdict||(n&&!weak.length?"Можно рассмотреть покупку":"Стоит уточнить детали");
  return {title,tone:a?.issues.length?"bad":title.startsWith("Можно")?"ok":"review",problems};
 }

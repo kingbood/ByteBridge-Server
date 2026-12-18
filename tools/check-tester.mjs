@@ -8,6 +8,90 @@ import {exampleCard} from "../app/passport-example.js";
 import assert from "node:assert/strict";
 import { testerPages } from "../app/tester-pages.js";
 
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { createHmac } from "node:crypto";
+import { handleRequest } from "../app/api/service.js";
+import { rememberLaunch, exportKey } from "../app/notebook-identity.js";
+async function checkBasic(report,notebookData,notebookGuide,normalize){
+const db = new DatabaseSync(":memory:");
+db.exec(readFileSync("drizzle/0000_wandering_black_panther.sql", "utf8"));
+db.exec(readFileSync("drizzle/0001_web_and_gpu.sql", "utf8"));
+db.exec(readFileSync("drizzle/0002_moderation.sql", "utf8"));
+db.exec(readFileSync("drizzle/0003_buyer_passports.sql", "utf8"));
+db.exec(readFileSync("drizzle/0004_subscriptions.sql", "utf8"));
+const env = {BB_PAGES:true,
+  BB_ADMIN_ID: "a",
+  DB: {
+    prepare: (q) => ({
+      bind: (...args) => {
+        const s = db.prepare(q);
+        return {
+          first: () => s.get(...args),
+          all: () => ({ results: s.all(...args) }),
+          run: () => ({ meta: s.run(...args) }),
+        };
+      },
+    }),
+    batch: (ops) => ops.map((s) => s.run()),
+  },
+};
+async function req(actor, type, id, params = {}, status = 200) {
+  const r = await handleRequest(
+    new Request(
+      "https://localhost/api",
+      type
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type, id, ...params }),
+          }
+        : {},
+    ),
+    env,
+    actor ? { userId: actor } : null,
+  );
+  assert.equal(r.status, status, type);
+  return r.json();
+}
+
+ const id=(await req("seller","create",null,{cat:"laptop",name:"Lenovo ThinkPad T480",price:25000,city:"Москва"})).next;
+ const secret="49".repeat(32);
+ await rememberLaunch(id,secret);
+ const key=Buffer.from(await exportKey(id,secret),"hex");
+ const info={...report.info,fingerprint:"0123456789abcdef".repeat(4)};
+ const full={...report,info,ticket:id.replaceAll("-","")};
+ const basic={...full,schema:"bb-laptop-basic-1",complete:false,stages:[],finished:full.finished-1000,
+  info:{...info,online:false},inventory:{"Процессор":"Core i5"},manual:{...full.manual,charger:"unknown"}};
+ const send=(data,user="seller",status=200)=>{
+  const raw=Buffer.from(JSON.stringify(data));
+  return req(user,"attachLaptop",id,{report:{schema:"bb-nb-export-1",payload:raw.toString("base64"),mac:createHmac("sha256",key).update(raw).digest("hex")}},status);
+ };
+ const lot=res=>res.lots.find(l=>l.id===id);
+ for(const patch of [{ticket:"bad"},{finished:Date.now()-604800000},{complete:true},{score:97},{stages:full.stages}])
+  assert.throws(()=>normalize({...basic,...patch},id));
+ await send(basic,"other",400);
+ assert.equal(lot(await send(basic)).state,"ready");
+ const live=lot(await req("seller","publish",id));
+ assert.equal(live.state,"published");
+ assert.equal(live.grade,null);
+ const book=notebookData(live);
+ assert.equal(book.rating.score,null);
+ assert.equal(book.header.level,null);
+ assert.equal(book.panels.manual.find(([k])=>k==="Зарядка")[1],"Не проверено");
+ assert.equal(notebookGuide(live).title,"Стоит уточнить детали");
+ assert.ok(!book.rows.some(([k])=>k==="Ошибки тестов"));
+ await send({...full,info:{...info,fingerprint:"fedcba9876543210".repeat(4)}},"seller",400);
+ await send({...full,complete:false},"seller",400);
+ await send({...full,finished:basic.finished},"seller",400);
+ assert.deepEqual(lot(await req("seller")),live);
+ const updated=lot(await send(full));
+ assert.equal(updated.state,"published");assert.equal(updated.id,id);
+ assert.equal(updated.laptopReport.complete,true);
+ assert.equal(updated.price,live.price);
+ await send({...basic,finished:full.finished+1},"seller",400);
+ db.close();
+}
 const values=new Map();
 globalThis.localStorage={
   getItem:name=>values.get(name)??null,
@@ -30,7 +114,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.7");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.8");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -374,6 +458,7 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
       manual:Object.fromEntries(Object.keys(inspection).map(k=>[k,"ok"]))};
     const valid=normalizeLaptop(report,id);
     const {notebookGuide,notebookData}=await import("../app/notebook-passport.js");
+    await checkBasic(report,notebookData,notebookGuide,normalizeLaptop);
     const withMode=(dxMode,dxLoad,peaks={})=>({...report,stages:stages.map(s=>s.kind!=="gpu"?s:{...s,peaks:{...s.peaks,...peaks},values:{...s.values,dxMode,dxLoad,dxHighSec:dxMode===3?s.values.dxTargetSec:0}})});
     for(const mode of [1,2,3]){
       const laptopReport=normalizeLaptop(withMode(mode,[0,50,78,93][mode],{hotspot:52,memoryC:49}),id);

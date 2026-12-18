@@ -20,10 +20,14 @@ export function normalizeLaptop(r,id,now=Date.now()){
  function check(ok){if(!ok)throw Error("Проверьте файл, привязку к объявлению и завершение всех этапов.");}
  const text=(s,n=96)=>{check(typeof s==="string"&&s.length<=n);return s.trim()};
  const {schema,ticket,started,finished,info}=r;
- check(schema==="bb-laptop-1"&&r.complete===true&&(ticket==null||ticket===id.replaceAll("-","")));
+ const basic=schema==="bb-laptop-basic-1";
+ if(basic){
+  check(r.complete===false&&ticket===id.replaceAll("-","")&&Array.isArray(r.stages)&&!r.stages.length);
+  check(!["grade","score","cooling"].some(k=>k in r)&&typeof info.online==="boolean"&&/^[a-f0-9]{64}$/.test(info.fingerprint));
+ }else check(schema==="bb-laptop-1"&&r.complete===true&&(ticket==null||ticket===id.replaceAll("-","")));
  check(Number.isSafeInteger(started)&&Number.isSafeInteger(finished)&&started<finished&&finished<=now+60000&&now-finished<week);
  const maker=text(info.maker),model=text(info.model),family=text(info.family);
- check(maker&&(model||family)&&info.online===true&&Array.isArray(info.batteries)&&info.batteries.length<=8);
+ check(maker&&(model||family)&&(basic||info.online===true)&&Array.isArray(info.batteries)&&info.batteries.length<=8);
  const batteries=info.batteries.map(({design,full})=>{
   check(Number.isSafeInteger(design)&&Number.isSafeInteger(full)&&design>0&&design<1e6&&full>0&&full<=design*1.25);
   return {design,full};
@@ -31,6 +35,13 @@ export function normalizeLaptop(r,id,now=Date.now()){
  const manual=Object.fromEntries(Object.keys(inspection).map(k=>{
   check(["unknown","issue","ok"].includes(r.manual[k]));return [k,r.manual[k]];
  }));
+ if(basic){
+  const inventory={};
+  for(const name of ["Плата","Процессор","ОЗУ по модулям","Графика","Накопители"]){
+   if(r.inventory?.[name]!=null)inventory[name]=text(r.inventory[name],512);
+  }
+  return {schema,ticket,started,finished,info:{maker,model,family,batteries,online:info.online,fingerprint:text(info.fingerprint,64)},manual,inventory,stages:[],complete:false};
+ }
  check(manual.charger==="ok"&&Array.isArray(r.stages)&&["mb,ssd,cpu,ram,gpu","mb,hdd,cpu,ram,gpu","mb,ssd,hdd,cpu,ram,gpu"].includes(r.stages.map(s=>s.kind).join(",")));
  let last=started;
  function fields(o,facts=false){
@@ -73,7 +84,7 @@ export function laptopAdvice(r){
  const graded=results.every(a=>a.grade&&Number.isFinite(a.score));
  const faults=Object.entries(faultLimits).filter(([k])=>r.manual[k]==="issue")
   .map(([k,[limit,effect]])=>({name:inspection[k],limit,effect})).sort((a,b)=>a.limit-b.limit);
- const score=graded&&results.length&&battery.length&&!weak&&r.manual.charger==="ok"
+ const score=r.complete&&graded&&results.length&&battery.length&&!weak&&r.manual.charger==="ok"
   ?Math.min(...results.map(a=>a.score),...faults.map(f=>f.limit)):null;
  const caution=r.stages.some((s,i)=>s.severity!=="ok"||results[i].borderline||results[i].confidence==="низкая"||results[i].score<80);
  const resumed=r.stages.filter(s=>s.values?.resumeCount>0).map(s=>devices[s.kind]);

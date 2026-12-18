@@ -56,8 +56,8 @@ function NotebookDetails({book,topic}){
  const table=k=><div className="pp-table">{panels[k].map(([label,value],i)=><div key={i}><span>{label}</span><b>{value}</b></div>)}</div>;
  return <>
   {example&&<b>Демонстрационные данные</b>}
-  {topic==="condition"&&<p>За основу берём самый низкий балл компонентов. Пропуски ручного осмотра не снижают балл. Если продавец отметил несколько неисправностей, действует самое строгое ограничение. Для класса нужны оценки всех этапов и не менее 80% исходной ёмкости каждой батареи. Отсутствие класса само по себе не означает поломку.</p>}
-  {topic==="missing"&&<p>Здесь учтены пропуски отчёта и осмотра. Проверяется одно устройство каждого типа. Экран, разъёмы и другие функции проверяет продавец вручную.</p>}
+  {topic==="condition"&&book.header.level!=null&&<p>За основу берём самый низкий балл компонентов. Пропуски ручного осмотра не снижают балл. Если продавец отметил несколько неисправностей, действует самое строгое ограничение. Для класса нужны оценки всех этапов и не менее 80% исходной ёмкости каждой батареи. Отсутствие класса само по себе не означает поломку.</p>}
+  {topic==="missing"&&book.header.level!=null&&<p>Здесь учтены пропуски отчёта и осмотра. Проверяется одно устройство каждого типа. Экран, разъёмы и другие функции проверяет продавец вручную.</p>}
   {table(topic)}
   {topic==="all"&&[...stages.map(s=>s.kind),"battery","manual"].map(k=><details key={k}><summary style={{cursor:"pointer",paddingBlock:8}}>{devices[k]|| (k==="battery"?"Батарея":"Осмотр продавцом")}</summary>{table(k)}</details>)}
  </>;
@@ -83,7 +83,7 @@ function Readings({fields,r,detail,example,ok,notebook}){
   );
   return <>
     {notebook&&!rating.grade?<div style={{fontSize:13,lineHeight:1.45,paddingBlock:8}}>
-      <b>Без общей оценки</b><div>{rating.reason}</div>
+      <b>{r.level?"Без общей оценки":"Базовый паспорт · без оценки"}</b><div>{rating.reason}</div>
     </div>:<Scores {...rating} label={notebook&&example?"Демо-балл":<>Балл<br/>теста</>} control={control("condition")}/>}
     <RatingSummary rating={rating} control={control("condition")}/>
     {panel("condition","condition","Расчёт оценки состояния")}

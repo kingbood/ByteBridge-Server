@@ -229,7 +229,7 @@ export function Detail({
               {p.state==="published"&&p.laptopReport?.info?.fingerprint&&!p.invalidSignature&&<button className="secondary" disabled={busy} onClick={()=>update("buy",p.id,{previewOrder:true})}>Создать демозаказ для сверки</button>}
             </>}
             {posting && !mine && p.cat==="laptop" && !["draft","ready"].includes(p.state) && <NotebookCard p={p} toast={toast} busy={busy} update={update}/>}
-            {posting && mine && ["draft","ready"].includes(p.state) && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
+            {posting && mine && (["draft","ready"].includes(p.state)||(published&&p.laptopReport?.schema==="bb-laptop-basic-1")) && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
             {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
             {savedTests}{picker}
             {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}

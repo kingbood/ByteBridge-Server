@@ -64,7 +64,7 @@ function notebookSummary(p){
   const r=p.laptopReport,a=laptopAdvice(r);
   const model=[r.info.maker,r.info.family||r.info.model].join(" ").replace(/\s+/g," ").slice(0,90);
   return ["ByteBridge · Локальная сводка без подписи",model,
-    new Date(r.finished).toLocaleDateString("ru-RU"),a.grade?"Класс "+a.grade+" · "+a.score+"/100":"Без общей оценки",
+    new Date(r.finished).toLocaleDateString("ru-RU"),a.grade?"Класс "+a.grade+" · "+a.score+"/100":r.complete?"Без общей оценки":"Базовый паспорт · без нагрузки и оценки",
     "Батарея — "+(a.battery.length?a.battery.join("% / ")+"%":"нет данных"),
     a.verdict,"Не подтверждает совпадение устройства."].join("\n");
 }

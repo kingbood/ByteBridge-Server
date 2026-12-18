@@ -10,6 +10,7 @@ export function matchesDiagnostics(p, filters) {
   if (maxTemp || memory) {
     const { rows } = metrics(p);
     const temp = p.cat==="laptop"?Math.max(...rows.filter(([key])=>/^Пик (CPU|GPU)$/.test(key)).map(([,value])=>parseFloat(value))):rows.find(([key]) => key.startsWith("Температура"))?.[1];
+    if (maxTemp && !Number.isFinite(parseFloat(temp))) return false;
     if (maxTemp && !(parseFloat(temp) <= Number(maxTemp))) return false;
     const capacity = rows.find(([key]) => ["Видеопамять","Объём","Оперативная память"].includes(key))?.[1];
     const match = capacity?.replace(/(\d)\s+(?=\d)/g,"$1").match(/^([\d.,]+)\s*(ГБ|ГиБ|ТБ)/);

@@ -60,7 +60,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
      try{
       const data=await readPacket(report,p.id,secret);
       if(recovery)history.replaceState(history.state,"",location.pathname+location.hash);
-      if(recovery&&data.schema!=="bb-laptop-1")throw Error("Нужен полный отчёт ноутбука.");
+      if(recovery&&!["bb-laptop-1","bb-laptop-basic-1"].includes(data.schema))throw Error("Нужен полный отчёт ноутбука.");
       if(data.schema==="bb-nb-match-1"){
        if(!Number.isSafeInteger(data.finished)||Math.abs(Date.now()-data.finished)>300000)throw Error("Запустите сверку повторно.");
        checkIdentity(p.name,data.info,pin?.fingerprint?pin:null);
@@ -73,7 +73,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
        if(!recovery)await rememberLaunch(p.id,secret);
        status("");
        await ref.current("attachLaptop",p.id,{report});
-      }else status("Обновите тестер до версии 1.6.7 или новее и повторите сверку с сайта.");
+      }else status("Обновите тестер до версии 1.6.8 или новее и повторите сверку с сайта.");
      }catch(e){status("Сверка не пройдена. "+e.message)}
     }
    }catch{}finally{active=false}
@@ -102,12 +102,13 @@ export function NotebookCard({p,update,busy,toast,editable}){
    <small>Выберите отчёт из этого черновика за последние 7 дней. Используйте тот же браузер и профиль.</small>
   </div>
   <LaunchPanel notebook busy={busy} waiting={waiting} start={start} download={()=>{
-   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.6.7";link.download="ByteBridge-Setup.exe";link.click()
+   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.6.8";link.download="ByteBridge-Setup.exe";link.click()
   }}/>
   {pin?.fingerprint&&<small>Экземпляр закреплён. Новый отчёт должен совпасть с ним.</small>}
  </>;
  return <>
-  {r?<details><summary>Повторить проверку</summary>{controls}</details>:controls}
+  {r?<details><summary>{r.complete?"Повторить проверку":"Пройти полную проверку"}</summary>
+   {!r.complete&&<p>Запустите полный тест на этом же ноутбуке. После успешной проверки паспорт обновится здесь. Если тест прервётся, базовый паспорт сохранится.</p>}{controls}</details>:controls}
   {message&&(!waiting||message.startsWith("Получаем"))&&<strong role="status">{message}</strong>}
  </>
 }
@@ -123,7 +124,7 @@ export function PortableNotebook({code}){
  <b>Отпечаток · {p.notebookPin.fingerprint.slice(0,12).toUpperCase()}</b>
  <p>Сравните этот код с сохранённым паспортом. Используйте ссылку, которую вы сохранили до получения ноутбука. Данные в ссылке не подписаны сервером.</p>
  <NotebookCard p={p} editable={false}/>
- <a className="link" download href="./ByteBridge-Setup.exe?v=1.6.7">Скачать тестер для Windows x64</a>
+ <a className="link" download href="./ByteBridge-Setup.exe?v=1.6.8">Скачать тестер для Windows x64</a>
  </section>
 }
 
@@ -178,7 +179,7 @@ export function NotebookOrder({order,update,busy}){
   {result&&<strong role="status">{matched?"Производитель, модель и аппаратный отпечаток совпали. Это тот же экземпляр по данным тестера. Проверьте состояние ноутбука перед завершением заказа.":"Совпадение не подтверждено. Проверьте модель и повторите сверку. Если расхождение останется, свяжитесь с продавцом."}</strong>}
   {ready&&<>
    <p>Откройте тестер на полученном ноутбуке. Он сравнит производителя, модель и аппаратный отпечаток с паспортом продавца. Это проверка на подмену без нагрузки. Оставьте вкладку открытой и разрешите доступ к локальной сети.</p>
-   <small>Сверка не проверяет исправность. Для этого запустите полную диагностику в тестере. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.7" download>обновите тестер до 1.6.7</a> и повторите сверку.</small>
+   <small>Сверка не проверяет исправность. Для этого запустите полную диагностику в тестере. Если ссылка не открывается, <a className="link" href="./ByteBridge-Setup.exe?v=1.6.8" download>обновите тестер до 1.6.8</a> и повторите сверку.</small>
    <button className="secondary" disabled={busy} onClick={start}>{secret?"Открыть тестер повторно":result?"Повторить сверку":"Сверить с паспортом без нагрузки"}</button>
    <span role="status">{secret?"Ждём ответ из тестера…":message}</span>
    {matched&&!secret&&<small>Если всё в порядке, подтвердите соответствие, чтобы завершить заказ. Если обнаружили проблему, откройте спор.</small>}

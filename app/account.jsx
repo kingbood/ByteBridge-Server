@@ -142,7 +142,7 @@ function TestCards({tests,open,go,create,dark,ProductCard}){
   return <div className="cards test-cards">{tests.map(({id,report:r,p,order,comparison,standalone})=>{
     if(standalone)return <ArchiveCard key={id} report={r} create={create} dark={dark}/>;
     const outcome=order&&comparison&&!r.state?(comparison==="MATCH"?"Экземпляр совпадает":"Совпадение не подтверждено"):
-      r.complete?"Паспорт ноутбука":r.state!=="completed"||r.errors?"Проверка не пройдена":order?
+      r.schema==="bb-laptop-basic-1"?"Базовый паспорт · без оценки":r.complete?"Паспорт ноутбука":r.state!=="completed"||r.errors?"Проверка не пройдена":order?
       (comparison==="MATCH"?"Экземпляр совпадает":comparison==="MISMATCH"?"Есть расхождения":"Совпадение не подтверждено"):
       r.imported?"JSON без подтверждения":r.signed?"Подписанный отчёт":"Локальный отчёт";
     const text=[order?"Заказ":"Объявление",["","Basic","Standard","Pro"][r.level],r.elapsed>0?Math.round(r.elapsed/60)+" мин":""].filter(Boolean).join(" · ");

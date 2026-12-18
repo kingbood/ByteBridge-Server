@@ -91,7 +91,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.7",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.8",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -322,6 +322,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
       const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:encode("bb-laptop-1/"+id)},key,raw.slice(12));
       const packet=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain));
       const notebook=normalizeLaptop(await readPacket(packet,id,secret),id);
+      if(!notebook.complete)throw Error("Базовый паспорт передаётся только из объявления.");
       const {maker,model,family}=notebook.info;
       const candidates=[family,model].filter(Boolean).flatMap(name=>[maker+" "+name,name]);
       const name=candidates.find(n=>{try{checkIdentity(n,notebook.info);return n.length<=180}catch{return false}});
