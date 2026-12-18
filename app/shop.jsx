@@ -96,6 +96,18 @@ function Photo({ p, dark = false }) {
     <Cpu size={48} />
   );
 }
+function ProductCard({p,dark,label,status,onClick,children,tools,link,action}){
+  return <article className="card">
+    {link || <button className="hit" aria-label={action||p.name+", "+label} onClick={onClick}/>}
+    <div className="picture">
+      <Photo dark={dark} p={p}/>
+      {p.grade && <span className="bb-letter" aria-label={"Класс "+p.grade}>{p.grade}</span>}
+      {tools}
+    </div>
+    {status && <div className="seller-card-status" data-state={status}>{label}</div>}
+    {children}
+  </article>
+}
 function Empty({ children }) {
   return (
     <div className="empty">
@@ -527,7 +539,7 @@ export default function Shop({ initialId = "" }) {
     return arr.length ? (
       <div className="cards">
         {arr.map((p) => (
-          <article key={p.id} className="card">
+          <ProductCard key={p.id} p={p} dark={dark} status={sellerView?p.state:null} label={lotStatus(p)} link={
             <a
               className="hit"
               href={"/product/" + p.id}
@@ -545,9 +557,7 @@ export default function Shop({ initialId = "" }) {
               }}
               aria-label={sellerView ? p.name + ", " + lotStatus(p) : p.name}
             />
-            <div className="picture">
-              <Photo dark={dark} p={p} />
-              {p.grade && <span className="bb-letter" aria-label={"Класс "+p.grade}>{p.grade}</span>}
+            } tools={
               <button
                 aria-label="В избранное"
                 className={"heart " + (fav.includes(p.id) ? "liked" : "")}
@@ -555,13 +565,12 @@ export default function Shop({ initialId = "" }) {
               >
                 <Heart size={21} />
               </button>
-            </div>
-            {sellerView && <div className="seller-card-status" data-state={p.state}>{lotStatus(p)}</div>}
+            }>
             <strong>{money(p.price)}</strong>
             <h3>{p.name}</h3>
             <small>{p.spec || cats[p.cat]}</small>
             <small className="town">{bbIsExample(p)?"Демо · "+bbExamples[p.id][1]:p.city+(p.demo?" · Демо":"")}</small>
-          </article>
+          </ProductCard>
         ))}
       </div>
     ) : (
@@ -1024,7 +1033,7 @@ export default function Shop({ initialId = "" }) {
                 {cards(live.filter((p) => fav.includes(p.id)))}
               </>
             )}
-            {screen === "profile" && <Account Photo={Photo} dark={dark} createFromTest={r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")}} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
+            {screen === "profile" && <Account ProductCard={ProductCard} Photo={Photo} dark={dark} createFromTest={r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")}} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
             {screen === "sell" && !posting && !draft.id && (
               <section className="stack panel">
                 <h1>Публикация с компьютера</h1>
@@ -1506,16 +1515,18 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
     <h1>Мои заказы</h1>
     <div className="bb-order-list">
       {!mine.length&&<Empty>Здесь появятся твои заказы<button className="primary" onClick={()=>catalog()}>В каталог</button></Empty>}
-      {mine.map(o=>{
+      {mine.length>0&&<div className="cards">{mine.map(o=>{
         const p=items.get(o.lot);
         if(!p)return <p key={o.id}>Товар недоступен</p>;
-        return <article className="bb-order-mini" key={o.id}>
-          <div className="thumb"><Photo dark={dark} p={p}/></div>
-          <div className="bb-order-info"><b>{p.name}</b>{meta(o,p)}</div>
-          <span className="bb-order-status" data-state={o.state}>{statuses[o.state]}</span>
-          <button type="button" className="secondary" aria-label={"Перейти к заказу "+p.name} onClick={()=>go("orders/"+o.id)}>Перейти <span aria-hidden="true">→</span></button>
-        </article>
-      })}
+        return <ProductCard key={o.id} p={p} dark={dark} status={o.state} label={statuses[o.state]}
+          action={"Перейти к заказу "+p.name} onClick={()=>go("orders/"+o.id)}>
+          <strong>{money(p.price)}</strong>
+          <h3>{p.name}</h3>
+          <small>{p.spec||cats[p.cat]}</small>
+          <small className="town">{p.city} · {new Date(o.created).toLocaleDateString("ru-RU")}</small>
+          <small>Тестовая сделка</small>
+        </ProductCard>
+      })}</div>}
     </div>
     <Correspondence db={db} open={open} update={update} busy={busy}/>
   </>;

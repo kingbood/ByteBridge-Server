@@ -1,3 +1,4 @@
+import {TestModel} from "./test-model";
 import {Pro,ProfileBanner} from "./pro";
 import {Diagnostics} from "./operations"
 import {CalibrationConsent} from "./calibration/Consent"
@@ -90,48 +91,63 @@ function ProfilePhoto({name,avatar,save,toast}){
   </label>
 }
 
-function bbArchiveRows(r,render,create){
+const testDate=t=>new Date(t).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"});
+function ArchiveCard({report:r,create,dark}){
   const archive=globalThis.bbPages.archive;
-  const duration=Math.round(r.elapsed/60);
-  const title=[r.model||"Проверка",["","Basic","Standard","Pro"][r.level],duration+" мин"].join(" · ");
-  const date=t=>new Date(t).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"});
-  const info=!archive.fresh(r)?"Срок истёк. Для публикации нужен новый тест.":!archive.usable(r)?"Проверка не пройдена. Публикация недоступна.":"Для публикации до "+date(r.finished+604800000);
-  const el=(type,props,...children)=>render(type,{...props,children:children.length===1?children[0]:children});
-  const metrics=[["Температура",r.peaks.temp," °C"],["Нагрузка",r.peaks.load,"%"],["Видеопамять",r.facts["VRAM, МиБ"]," МиБ"],["Разрешение",r.values.dxWidth?r.values.dxWidth+" × "+r.values.dxHeight:null,""],["Ошибки",r.errors,""]];
-  return render("section",{className:"bb-saved-test",children:[
-    el("strong",{},title),el("small",{},date(r.finished)+" · Локальный отчёт без подписи сервера"),
-    el("span",{},info),
-    el("details",{},el("summary",{},"Результаты проверки"),
-      r.reason&&el("p",{},r.reason),
-      ...metrics.filter(x=>x[1]!=null).map(([label,value,unit])=>el("div",{},label+" · "+value+unit)),
-      ...Object.entries(r.facts).filter(([k])=>k!=="VRAM, МиБ").map(([k,v])=>el("div",{},k+" · "+v))),
-    archive.usable(r)&&el("button",{className:"secondary",onClick:()=>create(r)},"Создать объявление")
-  ]},r.historyId);
+  const usable=archive.usable(r);
+  const info=!archive.fresh(r)?"Срок истёк. Для публикации нужен новый тест.":!usable?"Проверка не пройдена. Публикация недоступна.":"Для публикации до "+testDate(r.finished+604800000);
+  const metrics=[["Температура",r.peaks?.temp," °C"],["Нагрузка",r.peaks?.load,"%"],["Видеопамять",r.facts?.["VRAM, МиБ"]," МиБ"],["Разрешение",r.values?.dxWidth?r.values.dxWidth+" × "+r.values.dxHeight:null,""],["Ошибки",r.errors,""]];
+  return <article className="card">
+    <TestModel report={r} dark={dark}/>
+    <div className="seller-card-status" data-state={usable?"passed":"warn"}>{!archive.fresh(r)?"Срок истёк":usable?"Проверка пройдена":"Не пройдена"}</div>
+    <h3>{r.model||"Проверка"}</h3>
+    <div className="bb-saved-test">
+      <small>{["","Basic","Standard","Pro"][r.level]} · {Math.round(r.elapsed/60)} мин</small>
+      <small>{testDate(r.finished)}</small>
+      <span>{info}</span>
+      <details><summary>Результаты проверки</summary>
+        <small>Локальный отчёт без подписи сервера</small>
+        {r.reason&&<p>{r.reason}</p>}
+        {metrics.filter(x=>x[1]!=null).map(([label,value,unit])=><div key={label}>{label} · {value}{unit}</div>)}
+        {Object.entries(r.facts||{}).filter(([k])=>k!=="VRAM, МиБ").map(([k,v])=><div key={k}>{k} · {v}</div>)}
+      </details>
+      {usable&&<button className="secondary" onClick={()=>create(r)}>Создать объявление</button>}
+    </div>
+  </article>
 }
-function bbMyTests(own,orders){
-  const entries=[];for(const report of globalThis.bbPages?.archive?.list()||[])entries.push({id:report.historyId,report,standalone:true});
+function bbMyTests(own,orders,products){
+  const entries=(globalThis.bbPages?.archive?.list()||[]).map(report=>({id:report.historyId,report,standalone:true}));
   for(const p of own){
-    if(p.hardwareCheck&&!p.invalidSignature)entries.push({id:p.id,report:p.hardwareCheck,order:false});
+    const report=p.hardwareCheck||p.laptopReport;
+    if(report&&!p.invalidSignature)entries.push({id:p.id,report,p});
   }
   for(const o of orders){
-    if(o.buyerReport?.summary&&!o.invalidSignature)entries.push({id:o.id,report:o.buyerReport.summary,order:true,comparison:o.buyerReport.comparison});
+    const p=products.find(item=>item.id===o.lot);
+    const report=o.buyerReport?.summary||o.notebookCheck;
+    if(report&&!o.invalidSignature)entries.push({id:o.id,report,p,order:true,comparison:o.buyerReport?.comparison||o.notebookCheck?.comparison});
   }
   return entries.sort((a,b)=>b.report.finished-a.report.finished);
 }
-function bbTestRows(tests,open,go,render,Row,icon,create){
-  if(!tests.length)return render("p",{children:"Здесь появятся результаты проверок из ваших объявлений и заказов."});
-  return render("div",{className:"account-group",children:tests.map(({id,report:r,order,comparison,standalone})=>{if(standalone)return bbArchiveRows(r,render,create);
-    const stamp=new Date(r.finished);
-    const date=Number.isFinite(stamp.getTime())?stamp.toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"}):"";
-    const outcome=r.state!=="completed"||r.errors?"Проверка не пройдена":order?
+function TestCards({tests,open,go,create,dark,ProductCard}){
+  if(!tests.length)return <p>Здесь появятся результаты из тестера, объявлений и заказов.</p>;
+  return <div className="cards test-cards">{tests.map(({id,report:r,p,order,comparison,standalone})=>{
+    if(standalone)return <ArchiveCard key={id} report={r} create={create} dark={dark}/>;
+    const outcome=order&&comparison&&!r.state?(comparison==="MATCH"?"Экземпляр совпадает":"Совпадение не подтверждено"):
+      r.complete?"Паспорт ноутбука":r.state!=="completed"||r.errors?"Проверка не пройдена":order?
       (comparison==="MATCH"?"Экземпляр совпадает":comparison==="MISMATCH"?"Есть расхождения":"Совпадение не подтверждено"):
       r.imported?"JSON без подтверждения":r.signed?"Подписанный отчёт":"Локальный отчёт";
-    const text=[order?"Заказ":"Объявление",date,["","Basic","Standard","Pro"][r.level],r.elapsed>0?Math.round(r.elapsed/60)+" мин":"",outcome].filter(Boolean).join(" · ");
-    return render(Row,{icon,title:r.model||"Проверка оборудования",caption:text,onClick:()=>order?go("orders/"+id):open("lot",id)},(order?"order":"lot")+id);
-  })});
+    const text=[order?"Заказ":"Объявление",["","Basic","Standard","Pro"][r.level],r.elapsed>0?Math.round(r.elapsed/60)+" мин":""].filter(Boolean).join(" · ");
+    return <ProductCard key={(order?"order":"lot")+id} p={p||{name:r.model,cat:r.kind}} dark={dark}
+      status={order&&comparison!=="MATCH"||r.errors||r.state&&r.state!=="completed"?"warn":"report"} label={outcome}
+      onClick={()=>order?go("orders/"+id):open("lot",id)}>
+      <h3>{r.model||p?.name||"Проверка оборудования"}</h3>
+      <small>{text}</small>
+      {r.finished&&<small className="town">{testDate(r.finished)}</small>}
+    </ProductCard>
+  })}</div>
 }
 
-export default function Account({Photo,dark,createFromTest, db, update, products, go, open, save, busy, prefs, toast }) {
+export default function Account({ProductCard,Photo,dark,createFromTest, db, update, products, go, open, save, busy, prefs, toast }) {
   const [view, setView] = useState(()=>{const b=globalThis.bbPages;if(!b?.showTests)return "";b.showTests=false;return "tests"});
   const [data, setData, ready] = useAccount(db.me.id);
   const [amount, setAmount] = useState("1000");
@@ -145,7 +161,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
   const buyerOrders = db.orders.filter((order) => order.buyer === db.me.id);
   const completed = buyerOrders.filter((order) => order.state === "done");
   const own = db.lots.filter((lot) => lot.seller === db.me.id);
-  const myTests=bbMyTests(own,buyerOrders);
+  const myTests=bbMyTests(own,buyerOrders,products);
   const sold = own.filter(lot => db.orders.some(o => o.lot===lot.id && o.state==="done"));
   const profile = db.me.profile;
   const ratingText = profile?.rating?.toLocaleString("ru-RU",{minimumFractionDigits:1, maximumFractionDigits:1});
@@ -172,7 +188,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
     {["pro","offers","invite"].includes(view)?<Pro key={view} invite={view==="invite"} referral={referral} copy={copy} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
       <h1>{sections[view]}</h1>
       {demoNotice}
-      <section className="account-detail panel stack">
+      <section className={view==="tests"?"account-tests":"account-detail panel stack"}>
         {view === "wallet" && <>
           <div className="account-wallet account-wallet-large"><span>Демо-баланс кошелька</span><strong>{money(data.balance)}</strong><small>Средства в удержании: 0 ₽</small></div>
           <form className="stack" onSubmit={(event) => {
@@ -210,7 +226,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
           <h2>Только то, что вам интересно</h2>{[["orders", "Изменения заказов и броней"], ["deals", "Акции для покупателей и продавцов"], ["newsletter", "Подборки железа и новости"]].map(([key, title]) => <label className="account-toggle" key={key}><span>{title}</span><input type="checkbox" checked={data.notifications[key]} onChange={(e) => patch({ notifications: { ...data.notifications, [key]: e.target.checked } })} /></label>)}<p>Предпочтения сохранены в браузере. Отправка писем, звонков и push-уведомлений пока не подключена.</p>
         </>}
         {view === "delivery" && <><Truck size={42} className="account-blue" /><h2>От продавца до вашего ПК</h2><p>После подключения доставки здесь будут посылки, трек-номера, сроки и пункты получения. Сейчас статус тестовых заказов можно посмотреть в покупках.</p><button className="primary" onClick={() => go("orders")}>Перейти к заказам</button></>}
-        {view === "tests" && bbTestRows(myTests,open,go,(type,props,key)=>React.createElement(type,{...props,key}),Row,ShieldCheck,createFromTest)}
+        {view === "tests" && <TestCards tests={myTests} open={open} go={go} create={createFromTest} dark={dark} ProductCard={ProductCard}/>}
         {view === "sales" && <><div className="account-stat-grid"><div><strong>{sold.length}</strong><span>Продано товаров</span></div><div><strong>{own.filter((p) => p.state === "published").length}</strong><span>Активных объявлений</span></div><div><strong>{money(sold.reduce((sum, p) => sum + p.price, 0))}</strong><span>Объём тестовых продаж</span></div></div><p>Счётчики рассчитаны по объявлениям этого профиля. Фактических денежных поступлений ещё нет.</p><button className="primary" onClick={() => go("seller")}>Мои объявления</button></>}
         {view === "received" && !sampleProfile && <>
           <h2>{db.me.badge}</h2><p>Средняя оценка · {ratingText || "Пока нет отзывов"}</p>

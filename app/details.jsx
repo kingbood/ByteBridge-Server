@@ -223,7 +223,7 @@ export function Detail({
               {actions}
             </div>
             <div className="bb-availability">{bbIsExample(p)?"Демо · Не продаётся":status} · {p.city}</div>
-            {posting && p.cat==="laptop" && !["draft","ready"].includes(p.state) && <NotebookCard p={p} toast={toast} busy={busy} update={update}/>}
+            {posting && !mine && p.cat==="laptop" && !["draft","ready"].includes(p.state) && <NotebookCard p={p} toast={toast} busy={busy} update={update}/>}
             {posting && mine && ["draft","ready"].includes(p.state) && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
             {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
             {savedTests}{picker}
