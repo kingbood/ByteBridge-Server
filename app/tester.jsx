@@ -98,7 +98,7 @@ export function TesterCard({p,toast,example=null}){
 const topics={
   identity:["Идентификация и ограничения",/Производитель|Ревизия|PCI ID|VBIOS|BIOS|Прошивка|драйвер|отпечатка|Сокет/],
   cycle:["Ход проверки",/Длительность|Время цикла|activeSec|tempSamples|Проходы|Пакеты|Сверки|Ошибки сверки|integerRuns|cpu.*Checks|vramPatterns|ramPatterns|sensorLosses/],
-  render:["Графический тест · DirectX 11",/^dx|DirectX|Direct3D|D3D11|renderSec/],
+  render:["Графический тест · DirectX 11",/^(dx|scene)|DirectX|Direct3D|D3D11|renderSec/],
   heat:["Температура и охлаждение",/^(temp|hotspot|memoryC|rpm|idleC|meanC|stopC|hotspotStopC|vramStopC|marginC|tempSamples|minTjMarginC|clockChangePct|thermalFlags|throttleReads|powerFlags|slowdownFlags|sensorLosses)$|°C|Пик |Запас до остановки|Датчик температуры|Контроль троттлинга|PawnIO|Термодатчики DIMM/],
   vram:["Видеопамять",/VRAM|Видеопамять|памяти|[пП]амять|memoryMhz|memoryC|gpuMemoryBusyPeakPct|gpuVramPeakUsedMiB|gpuMemoryBusBits|vram/],
   type:["Тип и параметры памяти",/памяти|[пП]амять|memoryMhz|gpuMemoryBusBits|Видеопамять|VRAM, МиБ/],

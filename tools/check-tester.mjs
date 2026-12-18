@@ -447,7 +447,10 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert(all.some(r=>r[0].includes("Минута 20")))
   assert(all.some(r=>r[0].includes("Пар кадров в секунду")))
   assert(all.some(r=>r[0].includes("Сбросы видеодрайвера")))
-  assert.equal(bbCardData(exampleCard(),b,{comparison:"MATCH"}).rows[12][2],"Нет данных")
+  const legacy=exampleCard()
+  delete legacy.values.sceneAvg
+  assert.equal(bbCardData(legacy,b,{comparison:"MATCH"}).rows[12][2],"Нет данных")
+  assert.equal(exampleCard().values.sceneAvg,exampleCard().values.sceneFrames/exampleCard().values.sceneElapsed)
   console.log("Scene FPS, pair rate, time series, and comparison details passed")
 }
 

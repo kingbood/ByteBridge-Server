@@ -3,6 +3,22 @@ import {attachMinutes,localMinutes,localChartEligible} from "./passport-minutes.
 import {bbLoadSummary} from "./tester-profile.js";
 
 
+// dxFps counts verified frame pairs per active second, not scene FPS.
+function SceneFps({values:v}){
+  const valid=n=>Number.isFinite(n)&&n>=0;
+  const mean=valid(v.sceneAvg)?v.sceneAvg:
+    valid(v.sceneFrames)&&Number.isFinite(v.sceneElapsed)&&v.sceneElapsed>0?v.sceneFrames/v.sceneElapsed:null;
+  const readings=[["Средний",mean],["Минимум",v.sceneMin],["Максимум",v.sceneMax]];
+  if(!readings.some(([,n])=>valid(n)))return <p>FPS сцены DirectX 11 в отчёте не сохранён.</p>;
+  return <section className="pp-fps" aria-label="FPS сцены DirectX 11">
+    <strong>FPS сцены DirectX 11</strong>
+    <div>{readings.map(([label,n])=><div key={label}>
+      <span>{label}</span>
+      <b>{valid(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2}):"—"}</b>
+    </div>)}</div>
+  </section>;
+}
+
 export function LoadChart({r}){
   const v=r.values, total=v.dxObservedSec;
   const avg=Number.isFinite(v.dxLoad)&&v.dxLoad>=0&&v.dxLoad<=100?v.dxLoad:null;
@@ -56,6 +72,7 @@ export function LoadChart({r}){
       <label className="pp-restore">Выбрать JSON тестера<input type="file" accept=".json,application/json" onChange={restore}/></label>
       {error&&<p role="alert">{error}</p>}
     </>:<p>В этом отчёте нет поминутных замеров.</p>}
+    <SceneFps values={v}/>
     {avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
     <div className="pp-table">{metrics.map(([k,n])=><div key={k}><span>{k}</span><b>{n}</b></div>)}</div>
   </>;

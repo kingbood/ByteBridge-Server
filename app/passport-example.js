@@ -4,6 +4,7 @@ export function exampleCard() {
   const values={vramBufferMiB:2048,gpuPreflightErrors:0,vramRounds:42,vramInitialRounds:20,vramWarmRounds:12,
     vramPatterns:12,vramSegments:128,vramHostWords:42*128*256,
     dxFrames:12240,dxErrors:0,dxWidth:640,dxHeight:360,dxPixels:12240*640*360,dxFps:72,dxActiveSec:170,
+    sceneFrames:24480,sceneElapsed:600,sceneAvg:40.8,sceneMin:32,sceneMax:54,
     dxMode:2,dxLoad:78,vramSec:118,stressSec:238,renderSec:600,warmVramSec:118,benchSec:119,
     computeErrors:0,integerErrors:0,integerRuns:64,vramErrors:0,checkedGflops:8340,stopC:80,marginC:13,activeSec:609,
     tempSamples:1100,idleC:37,meanC:58.3,stressMhz:2430,stressLoad:74,stressWatts:163,thermalFlags:0,throttleReads:1100,
