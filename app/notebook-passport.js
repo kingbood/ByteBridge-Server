@@ -53,6 +53,13 @@ export function notebookData(p){
  if(!battery.length||battery.some(v=>v<80))panels.condition.push(["Без класса",battery.length?"Осталось менее 80% ёмкости батареи":"Ёмкость батареи неизвестна"]);
  panels.missing=[];
  panels.all=[["Режим","По очереди, по одному устройству каждого типа"],["Время по плану","Без пауз и осмотра"]];
+ if(r?.cooling){
+  const {peakCpu,peakGpu}=r.cooling;
+  add("Проба CPU + GPU",Math.round(peakCpu)+" / "+Math.round(peakGpu)+" °C","cooling");
+  panels.cooling=[["Пик процессора",peakCpu.toFixed(1)+" °C"],["Пик графики",peakGpu.toFixed(1)+" °C"],
+   ["Условия","Короткая совместная проба до 10 секунд. Не влияет на класс и не показывает нагрев в долгой игре."]];
+  panels.all.push(...panels.cooling.slice(0,2).map(([label,v])=>[label+" · вместе",v]));
+ }else if(r)panels.all.push(["Совместная проба","Нет результата · не влияет на класс"]);
  for(const [i,s] of stages.entries()){
   const k=s.kind,label=devices[k],result=a?.results[i];
   const mark=result?.grade?result.grade+" · "+result.score+"/100":n?(k==="cpu"?points:Math.max(points,95))+"/100":"Без класса";

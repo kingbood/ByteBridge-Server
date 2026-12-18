@@ -52,7 +52,13 @@ export function normalizeLaptop(r,id,now=Date.now()){
   check(validCycle(stage));
   return stage;
  });
- return {schema,ticket:id.replaceAll("-",""),started,finished,info:{maker,model,family,batteries,online:true,...(info.fingerprint?{fingerprint:text(info.fingerprint,64)}:{})},manual,stages,complete:true};
+ let cooling;
+ if(r.cooling!=null){
+  const {peakCpu,peakGpu}=r.cooling;
+  check(Number.isFinite(peakCpu)&&peakCpu>=5&&peakCpu<60&&Number.isFinite(peakGpu)&&peakGpu>=5&&peakGpu<65);
+  cooling={peakCpu,peakGpu};
+ }
+ return {...(cooling?{cooling}:{}),schema,ticket:id.replaceAll("-",""),started,finished,info:{maker,model,family,batteries,online:true,...(info.fingerprint?{fingerprint:text(info.fingerprint,64)}:{})},manual,stages,complete:true};
 }
 export function laptopAdvice(r){
  const results=r.stages.map(assessCondition);
