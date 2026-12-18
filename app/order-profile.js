@@ -27,7 +27,7 @@ export function bbOrderInfo(r){
   const p=bbSellerPlan(r)
   if(!p)return "В паспорте нет плана проверки. Нужна ручная сверка"
   const info=[p.level?bbLevelName(p.level):"Архивный профиль"]
-  if(p.kind==="gpu")info.push(["","Щадящий","Стандартный","Интенсивный"][p.gpuMode],p.renderWidth+" × "+p.renderWidth*9/16)
+  if(p.kind==="gpu")info.push(["","Слабый","Стандартный","Интенсивный"][p.gpuMode],p.renderWidth+" × "+p.renderWidth*9/16)
   return [...info,bbPlanTime(p)].join(" · ")+". Параметры продавца зафиксированы"
 }
 export function bbCardData(a,b,v){
@@ -39,7 +39,7 @@ export function bbCardData(a,b,v){
    const d=Number(((y-x)*(pct?100/x:1)).toFixed(2))
    return (d>0?"+":"")+fmt(d)+s
  }
- const mode=r=>[null,"Щадящий","Стандартный","Интенсивный"][r?.values?.dxMode]
+ const mode=r=>[null,"Слабый","Стандартный","Интенсивный"][r?.values?.dxMode]
  const size=r=>r?.values?.dxWidth&&r.values.dxHeight?r.values.dxWidth+" × "+r.values.dxHeight:null
  const rows=[]
  function row(label,x,y,mid=undefined){
@@ -160,7 +160,7 @@ export function bbCardData(a,b,v){
    const minute=/^minute(\d+)$/.exec(k)
    const group=minute?temps:/^(dx|scene|gpuPcie|gpuComputeUnits)/.test(k)?graphics:/^(vram|gpuMemoryBusyPeakPct|gpuVramPeakUsedMiB|gpuMemoryBusBits)/.test(k)?memory:k==="gpuCorePeakMv"?sensors:calc
    const label=minute?"Минута "+minute[1]+" · пик, °C":k==="earlyRate"?"Первая минута нагрузки, GFLOP/s":k==="lateRate"?"Последняя минута нагрузки, GFLOP/s":bbValueLabels[k]||k
-   const display=n=>n==null?null:k==="dxMode"?["","Щадящий","Стандартный","Интенсивный"][n]:k==="dxHresult"?"0x"+(n>>>0).toString(16).padStart(8,"0"):k==="vramLimit"?["—","Свободная ОЗУ","Лимит Windows","Видеопамять","Общая память или неизвестный бюджет","Лимит тестера","Лимит OpenCL"][n]??n:n
+   const display=n=>n==null?null:k==="dxMode"?["","Слабый","Стандартный","Интенсивный"][n]:k==="dxHresult"?"0x"+(n>>>0).toString(16).padStart(8,"0"):k==="vramLimit"?["—","Свободная ОЗУ","Лимит Windows","Видеопамять","Общая память или неизвестный бюджет","Лимит тестера","Лимит OpenCL"][n]??n:n
    add(group,label,display(x[k]),display(y[k]),/errors|flags|resets|events|dxCooling$|gpuPcie|gpuComputeUnits|gpuMemoryBusBits/i.test(k))
  }
  const missed=detail("Ограничения проверки")

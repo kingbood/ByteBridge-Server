@@ -48,7 +48,7 @@ export function normalizeLaptop(r,id,now=Date.now()){
   check(Number.isSafeInteger(missingCount)&&missingCount>=0);
   const stage={v,kind,version,level,seconds,state,severity,errors,passes,elapsed,finished:end,missingCount,model:text(s.model,98),values:fields(s.values),peaks:fields(s.peaks),facts:fields(s.facts,true)};
   check(Number.isSafeInteger(passes)&&passes>=0&&Object.values(stage.peaks).every(n=>n>=0));
-  check(validCycle(stage)&&(kind!=="gpu"||stage.values.dxMode===1));
+  check(validCycle(stage));
   return stage;
  });
  return {schema,ticket:id.replaceAll("-",""),started,finished,info:{maker,model,family,batteries,online:true,...(info.fingerprint?{fingerprint:text(info.fingerprint,64)}:{})},manual,stages,complete:true};

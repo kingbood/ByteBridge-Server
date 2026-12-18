@@ -16,7 +16,7 @@ function summaryRows(r,data){
   const num=n=>Number.isFinite(n)?n.toLocaleString("ru-RU"):"Нет данных";
   switch(r.kind){
     case "gpu": return [...rows,["Цикл GPU",duration(r.seconds||r.elapsed)],
-      ...(r.values.dxMode?[["Режим 3D",["","Щадящий","Стандартный","Интенсивный"][r.values.dxMode],"render"],["Загрузка 3D · средняя",Number.isFinite(r.values.dxLoad)?r.values.dxLoad.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %":"Нет данных","render"]]:[]),
+      ...(r.values.dxMode?[["Режим 3D",["","Слабый","Стандартный","Интенсивный"][r.values.dxMode],"render"],["Загрузка 3D · средняя",Number.isFinite(r.values.dxLoad)?r.values.dxLoad.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %":"Нет данных","render"]]:[]),
       ["Разрешение 3D",r.values.dxWidth&&r.values.dxHeight?r.values.dxWidth+" × "+r.values.dxHeight:"Нет данных","render"],
       ["Время DirectX 11",r.values.renderSec?duration(r.values.renderSec):"Нет данных","render"],
       ...bbLoadRows(r),

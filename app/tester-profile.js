@@ -120,7 +120,7 @@ export function bbLoadRows(r){
   const load=bbLoadSummary(r);
   return load&&(Number.isFinite(r.values.dxObservedSec)||Number.isFinite(r.values.dxCoolingSec))?[["GPU ≥ 90 % · мин:с",load.high,"render"],["Длительная нагрузка",load.status,"render"]]:[];
 }
-export const bbLoadRule="Для подтверждения нужны замеры за 90 % этапа DirectX и загрузка от 90 % не менее минуты подряд и 80 % этапа суммарно. Обе доли считаем от планового времени. Пропуски дольше двух секунд не учитываем. В щадящем и стандартном режимах цель ниже. Отметка не влияет на балл.";
+export const bbLoadRule="Для подтверждения нужны замеры за 90 % этапа DirectX и загрузка от 90 % не менее минуты подряд и 80 % этапа суммарно. Обе доли считаем от планового времени. Пропуски дольше двух секунд не учитываем. В слабом и стандартном режимах цель ниже. Отметка не влияет на балл.";
 function bbExtraMeasurements(r){
   if(!bbValidLoadTimes(r))return false;
   const k=r.kind,p=r.values;
@@ -187,3 +187,5 @@ export function validCycle(r){
   if(k==="cpu")return p.sha256MiBs>0&&p.shaErrors===0&&p.cpuFloatErrors===0&&integer(p.cpuFloatChecks,1);
   return p.ramErrors===0&&r.passes>=8&&p.bufferMiB>=64&&p.bufferMiB<=4096;
 }
+
+export const gpuLoadTargets=["","Слабый · цель 40–60%","Стандартный · цель 70–85%","Интенсивный · цель 90–95%"];
