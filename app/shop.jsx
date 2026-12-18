@@ -95,7 +95,7 @@ function Photo({ p, dark = false }) {
     <img
       className="part"
       alt={p.name || cats[p.cat]}
-      loading={p.photo?.startsWith("/photos/")?"lazy":undefined}
+      loading="lazy" decoding="async"
       src={p.photo || (dark ? "/parts/p" : "/p") + n + ".webp"}
     />
   ) : (
@@ -170,7 +170,7 @@ function Fps({ gpu }) {
   useEffect(() => {
     fetch("/data/fps.json")
       .then((r) => r.json())
-      .then(set);
+      .then(set).catch(()=>set([]));
   }, []);
   const rows = data.filter((x) => x.fps[gpu]),
     sizes = [...new Set(rows.map((x) => x.resolution))],
@@ -319,14 +319,20 @@ export default function Shop({ initialId = "" }) {
       lock.current = false;
     }
   }
+  const needsDirectory=screen==="catalog"||screen==="sell"||directory;
+  useEffect(()=>{
+    if(!needsDirectory||Object.keys(data).length)return;
+    const controller=new AbortController();
+    fetch("/data/parts.json",{signal:controller.signal})
+      .then(response=>{if(!response.ok)throw Error();return response.json()})
+      .then(Data)
+      .catch(()=>{if(!controller.signal.aborted)toast("Не удалось загрузить справочник")});
+    return ()=>controller.abort();
+  },[needsDirectory,data]);
   useEffect(() => {
     const controller = new AbortController();
     const status = () => { if (!controller.signal.aborted) api(); };
     queueMicrotask(status);
-    fetch("/data/parts.json", { signal: controller.signal })
-      .then((r) => r.json())
-      .then(Data)
-      .catch(() => { if (!controller.signal.aborted) toast("Не удалось загрузить справочник"); });
     const back = () => {
       const product = location.pathname.match(/^\/product\/([a-z0-9-]+)/i);
       const passport = location.hash.match(/^#passport\/([a-z0-9-]+)$/i);

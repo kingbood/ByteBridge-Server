@@ -15,6 +15,11 @@ export function Promotions({ catalog, sell }) {
   const [active, setActive] = useState(0);
   const [details, setDetails] = useState(false);
   const start = useRef(null);
+  const [preloadSlides,preload]=useState(false);
+  React.useEffect(()=>{
+    const timer=setTimeout(()=>preload(true),3500);
+    return ()=>clearTimeout(timer);
+  },[]);
   const show = (index) => { setActive((index + offers.length) % offers.length); setDetails(false); };
   React.useEffect(() => {
     if (details) return;
@@ -36,7 +41,7 @@ export function Promotions({ catalog, sell }) {
           {offers.map((item, index) => (
           <div key={item.title} className={"promo-slide promo-art-" + item.art} role="group" aria-label={`Предложение ${index + 1} из 4`} aria-hidden={index !== active} inert={index !== active ? true : undefined}>
               <div className="promo-art" aria-hidden="true">
-                <img src={item.art < 0 ? "/new-year-bb.webp" : "/holiday-offers.webp"} alt="" style={item.art >= 0 ? {height: "300%", top: `-${item.art * 100}%`} : undefined} />
+                {(index===0||active!==0||preloadSlides)&&<img decoding="async" fetchPriority={active===index?"high":"low"} src={item.art < 0 ? "/new-year-bb.webp" : "/holiday-offers.webp"} alt="" style={item.art >= 0 ? {height: "300%", top: `-${item.art * 100}%`} : undefined} />}
               </div>
               <div className="promo-copy">
                 <span className="promo-audience">{item.audience} · Новый год</span>

@@ -5,9 +5,11 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const pilot=process.argv.includes("--pilot");
+const offline=process.argv.includes("--offline");
+const hosted=!pilot&&!offline;
 const mime = { webp: "image/webp", mp4: "video/mp4", ttf: "font/ttf", txt: "text/plain" };
 const embedded = {};
-for (const name of ["hero.webp", "new-year-bb.webp", "holiday-offers.webp", "manrope.ttf", "data/parts-license.txt", ...(await readdir(join(root, "public"))).filter((file) => /^p[0-9]+\.webp$/.test(file)), ...await mediaList("parts"), ...await mediaList("guides"), ...await mediaList("journal"), ...await mediaList("fonts")]) {
+for (const name of ["hero.webp", "new-year-bb.webp", "holiday-offers.webp", "manrope.ttf", "data/parts-license.txt", ...(await readdir(join(root, "public"))).filter((file) => /^p[0-9]+\.webp$/.test(file)), ...await mediaList("parts"), ...await mediaList("guides"), ...await mediaList("journal"), ...(await mediaList("fonts")).filter(name=>name.endsWith(".ttf"))]) {
   const format = name.split(".").at(-1);
   embedded["/" + name] = `data:${mime[format]};base64,${(await readFile(join(root, "public", name))).toString("base64")}`;
 }
@@ -18,6 +20,10 @@ const data = {};
 for (const file of ["parts.json", "fps.json"]) {
   data["/data/" + file] = JSON.parse(await readFile(join(root, "public/data", file), "utf8"));
 }
+// Only ship paths on Pages. Resolve relative to the repository, including deep links.
+const assets=hosted?Object.fromEntries(Object.keys(embedded).map(path=>[
+  path,path.startsWith("/journal/")?"."+path:"./public"+path
+])):embedded;
 const migrations = await Promise.all((await readdir(join(root, "drizzle")))
   .filter(name => /^\d+_.*\.sql$/.test(name)).sort()
   .map(name => readFile(join(root, "drizzle", name), "utf8")));
@@ -103,10 +109,11 @@ async function start() {
       },
     },
   };
-  const assets = ${JSON.stringify(embedded)};
-  const catalog = ${JSON.stringify(data)};
+  const assets = ${JSON.stringify(assets)};
+  const catalog = ${JSON.stringify(hosted?{}:data)};
   window.byteBridgeAsset = (path) => assets[path] ?? path;
-  window.byteBridgeFetch = (path, init) => locked(async () => {
+  // Remote dictionaries must never hold the local SQLite transaction lock.
+  const apiFetch = (path, init) => locked(async () => {
     refresh();
     if (Object.hasOwn(catalog, path)) return Response.json(catalog[path]);
     if (path !== "/api") return new Response(null, { status: 404 });
@@ -124,6 +131,8 @@ async function start() {
     }
     return response;
   });
+  window.byteBridgeFetch = (path,init) => ${hosted} && (path==="/data/parts.json"||path==="/data/fps.json")
+    ? fetch("./public"+path,init) : apiFetch(path,init);
   const bridge=window.bbPages=testerPages({
     one:(sql,params)=>select(sql,params,true),run:(sql,params)=>db.run(sql,params),persist,refresh,locked
   });
@@ -156,7 +165,7 @@ async function start() {
 }
 start().catch(error => {
   console.error(error);
-  document.getElementById("bytebridge").textContent = "Не удалось запустить демоверсию. Скачайте HTML и откройте его в Chrome или Edge.";
+  document.getElementById("bytebridge").textContent = "Не удалось открыть сайт. Обновите страницу или откройте её в Chrome или Edge.";
 });
 `;
 
@@ -164,6 +173,7 @@ const result = await build({
   absWorkingDir: root,
   stdin: { contents: pilot?await readFile(join(root,"pilot/client.jsx"),"utf8"):bootstrap, resolveDir: root, loader: "jsx" },
   platform: "browser",
+  charset:"utf8",
   external: ["fs", "path", "crypto"],
   bundle: true,
   minify: true,
@@ -215,13 +225,18 @@ if(pilot){
   await writeFile(join(out,"index.html"),await readFile(join(root,"pilot/index.html"),"utf8"));
   process.exit(0);
 }
-for (const name of ["/fonts/Anton-Regular.ttf", "/fonts/PixelifySans.ttf", "/fonts/Oswald.ttf"]) css = css.replaceAll(name, embedded[name]);
+if(hosted){
+  css=css.replaceAll(embedded["/manrope.ttf"],"./public/manrope.woff2")
+    .replace(/url\("\/fonts\/([a-zA-Z-]+)\.ttf"\) format\("truetype"\)/g,'url("./public/fonts/$1.woff2") format("woff2")');
+}
+for (const name of ["/fonts/Anton-Regular.ttf", "/fonts/PixelifySans.ttf", "/fonts/Oswald.ttf"]) css = css.replaceAll(name, assets[name]);
 const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-await writeFile(join(root, "index.html"), `<!doctype html>
+await writeFile(join(root, offline?"offline.html":"index.html"), `<!doctype html>
 <html lang="ru" class="dark">
 <head>
 <meta charset="utf-8">
 <script>try{document.documentElement.classList.toggle("dark",localStorage.getItem("bytebridge.guide.theme")!=="light")}catch{}</script>
+${hosted?'<link rel="preload" href="./public/manrope.woff2" as="font" type="font/woff2" crossorigin>':""}
 <link rel="stylesheet" href="./about/story.css?v=softedge1">
 <script type="module" src="./about/story.js?v=frames1"></script>
 <meta name="bytebridge-build" content="tester-pages-0.8.0">
@@ -238,3 +253,11 @@ ${await readFile(join(root,"tools/pages-loader.html"),"utf8")}
 <script>${script}</script>
 </body>
 </html>`);
+if(hosted){
+  const {gzipSync}=await import("node:zlib");
+  const html=await readFile(join(root,"index.html"));
+  const bytes=gzipSync(html).length;
+  console.log("Pages HTML (gzip):",bytes,"bytes");
+  if(html.includes(embedded["/hero.webp"])||html.includes(embedded["/manrope.ttf"]))
+    throw Error("Pages must load product images and fonts separately");
+}
