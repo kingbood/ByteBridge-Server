@@ -1,7 +1,7 @@
 import {BannerSky} from "./banner-sky";
 import {GuideArt,cloudLayer,guidePalette} from "./particles";
 import React,{useRef,useState} from "react";
-import {Gift,Truck,Megaphone,ShieldCheck,ArrowUpRight,ArrowRight,Check,Layers3,ChartNoAxesCombined,Users,Diamond,Pause,Play} from "lucide-react";
+import {Send,Ticket,Copy,Gift,Truck,Megaphone,ShieldCheck,ArrowUpRight,ArrowRight,Check,Layers3,ChartNoAxesCombined,Users,Diamond,Pause,Play} from "lucide-react";
 
 const proChapters=[
  [Diamond,"BB Pro","Ваш магазин на ByteBridge","От первой партии видеокарт до сотен объявлений. Ведите каталог, следите за продажами и работайте вместе в одном кабинете."],
@@ -15,6 +15,13 @@ const benefits=[
  [Truck,"Покупателю","Меньше трат на доставку","Потратьте бонус на следующую доставку. Если она стоит 600 ₽, с 300 байт-баксами останется заплатить 300 ₽."],
  [Megaphone,"Продавцу","Больше внимания к товару","Используйте бонус для продвижения следующего объявления. Например, из 400 ₽ можно покрыть бонусами 200 ₽, а 100 байт-баксов оставить на потом."],
  [ShieldCheck,"Условия","30 дней на бонус","За одну сделку каждый получит бонус один раз. В течение 30 дней им можно покрыть до половины стоимости услуги. Бонусы нельзя вывести или внести за товар в качестве предоплаты."],
+];
+
+const invitations=[
+ [Send,"Друзья","Позвать своих","Друг ищет видеокарту или продаёт старый ноутбук? Покажите ему ByteBridge и расскажите, как проверить технику до покупки."],
+ [Ticket,"Код","Ваше приглашение","После запуска программы вы сможете отправить другу свой код. Пока можно скопировать демо-код и посмотреть, как будет работать приглашение."],
+ [ShieldCheck,"Сделка","Первая сделка","Для бонуса другу нужно будет завершить первую подтверждённую сделку. За одну только регистрацию бонус не предусмотрен."],
+ [Gift,"Бонусы","По 200 каждому","Планируем начислить вам и другу по 200 байт-баксов. Дату запуска и полные условия опубликуем отдельно."],
 ];
 
 // Use the journal passport sampler for every depth layer.
@@ -33,7 +40,42 @@ function shape(index,basic){
   c.beginPath();c.lineWidth=width;c.strokeStyle=color;
   points.forEach(([x,y])=>c.lineTo(x,y));c.stroke();
  }
- if(index===4){
+ if(index===8){
+  // A folded paper plane and its dotted flight path.
+  for(let i=0;i<180;i++){
+   const t=i/180;
+   if(i%18<10)rect(-207+139*t+29*Math.sin(t*8),75+40*Math.sin(t*5),3,3,1,gold,1,true)
+  }
+  layer(-10,.65);
+  const nose=[170,-118],wing=[-158,-21],fold=[-46,23],tail=[-36,112],tip=[65,128];
+  function face(vertices,color,z,density){
+   path([...vertices,vertices[0]],color,3);c.fillStyle=color;c.fill();layer(z,density)
+  }
+  face([nose,wing,fold],blue,-5,.105);
+  face([nose,fold,tail],gold,0,.24);
+  face([nose,[-12,43],tip],blue,5,.16);
+  path([wing,nose,tip,[-12,43],tail,fold,wing],white,3);
+  path([fold,nose,[-12,43]],gold,3);
+  path([tail,[13,75]],gold,3)
+ }else if(index===9){
+  for(let i=-12;i<=0;i+=4){
+   rect(-164,-90,328,180,18,i?blue:white,4);layer(i,.24)
+  }
+  for(let i=-75;i<80;i+=19)rect(72,i,4,11,2,blue,1,true);
+  for(let i=0;i<13;i++)rect(92+4*i,-56,i%3?1:3,112,0,gold,1,true);
+  c.fillStyle=white;c.font="bold 19px sans-serif";c.fillText("BYTEBRIDGE",-133,-36);
+  c.fillStyle=gold;c.font="900 59px sans-serif";c.fillText("BB-2K",-133,38,182)
+ }else if(index===10){
+  for(const sign of [-1,1]){
+   c.save();c.translate(sign*89,sign*-23);c.scale(.87,1);
+   for(let z=-20;z<0;z+=4){
+    rect(-92+z*.5,-92,184,184,92,blue,4);layer(z,.35)
+   }
+   rect(-92,-92,184,184,92,gold,6);rect(-79,-79,158,158,79,white,2);
+   c.font="900 52px sans-serif";c.fillStyle=gold;c.textAlign="center";c.fillText("+200",0,16,134);
+   layer(3,.51);c.restore();
+  }
+ }else if(index===4){
   // Separate sides, lid and ribbon so the edges have depth as the gift turns.
   for(let z=-25;z<=0;z+=4){
    rect(-123,-28,246,144,8,blue,2);
@@ -144,45 +186,51 @@ function shape(index,basic){
 
 const rewardShape=(index,basic)=>shape(index+4,basic);
 
-export function ProfileBanner({bonus=false,onClick}){
+const invitationShape=(index,basic)=>shape([8,9,7,10][index],basic);
+
+export function ProfileBanner({bonus=false,invite=false,onClick}){
  const [active,highlight]=useState(false);
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
- return <button className={"profile-promo "+(bonus?"promo-bonus":"promo-pro")} onClick={onClick}
+ return <button className={"profile-promo "+(invite?"promo-invite":bonus?"promo-bonus":"promo-pro")} onClick={onClick}
   onPointerEnter={()=>highlight(true)} onPointerLeave={()=>highlight(false)}
   onFocus={()=>highlight(true)} onBlur={()=>highlight(false)}>
   <BannerSky/>
   <span className="promo-text">
-   <small>{bonus?"Выгодно обоим":"BB Pro"}</small>
-   <strong>{bonus?<>Хорошая сделка<br/>сближает</>:<>Работайте<br/>масштабнее</>}</strong>
-   <span>{bonus?"По 300 байт-баксов покупателю и продавцу":"Для магазинов, мастеров и команд"}</span>
-   <em>{bonus?"Условия акции":"Открыть BB Pro"} <ArrowUpRight size={17}/></em>
+   <small>{invite?"Для друзей":bonus?"Выгодно обоим":"BB Pro"}</small>
+   <strong>{invite?<>Позвать<br/>своих</>:bonus?<>Хорошая сделка<br/>сближает</>:<>Работайте<br/>масштабнее</>}</strong>
+   <span>{invite?"Бонусы за первую сделку друга":bonus?"По 300 байт-баксов покупателю и продавцу":"Для магазинов, мастеров и команд"}</span>
+   <em>{invite?"Как пригласить":bonus?"Условия акции":"Открыть BB Pro"} <ArrowUpRight size={17}/></em>
   </span>
-  <GuideArt passport art={bonus?rewardShape:shape} paused={reduced} preview active={active}/>
+  <GuideArt passport art={invite?invitationShape:bonus?rewardShape:shape} paused={reduced} preview active={active}/>
  </button>
 }
 
-export function Pro({interested,toggle,bonus=false,go}){
- const chapters=bonus?benefits:proChapters;
+export function Pro({interested,toggle,bonus=false,go,invite=false,referral,copy}){
+ const chapters=invite?invitations:bonus?benefits:proChapters;
  const [chapter,set]=useState(0),[paused,pause]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
- const [,,heading,copy]=chapters[chapter];
+ const [,,heading,description]=chapters[chapter];
  const touch=useRef(null);
- return <section className={"bb-pro-show"+(bonus?" bonus-show":"")} aria-label={bonus?"Выгодно обоим":"Презентация ByteBridge Pro"}>
+ return <section className={"bb-pro-show"+(invite?" invite-show":bonus?" bonus-show":"")} aria-label={invite?"Позвать своих":bonus?"Выгодно обоим":"Презентация ByteBridge Pro"}>
   <div className="pro-stage">
    <div className="pro-copy">
-    <div className="pro-meta">{bonus?"Выгодно обоим":"BB PRO"} <i/> 0{chapter+1} / 04</div>
-    <div aria-live="polite" key={chapter}><h1>{heading}</h1><p>{copy}</p></div>
-    <button className="pro-next" onClick={()=>set((chapter+1)%4)}>{chapter===3?"К началу":chapter===0?(bonus?"Как это работает":"Смотреть возможности"):"Дальше"} <ArrowRight size={18}/></button>
+    <div className="pro-meta">{invite?"Для друзей":bonus?"Выгодно обоим":"BB PRO"} <i/> 0{chapter+1} / 04</div>
+    <div aria-live="polite" key={chapter}><h1>{heading}</h1><p>{description}</p></div>
+    <button className="pro-next" onClick={()=>set((chapter+1)%4)}>{chapter===3?"К началу":chapter===0?(bonus||invite?"Как это работает":"Смотреть возможности"):"Дальше"} <ArrowRight size={18}/></button>
    </div>
    <div className="pro-scene" onTouchStart={e=>touch.current=e.touches[0].clientX} onTouchEnd={e=>{
     const dx=e.changedTouches[0].clientX-touch.current;
     if(Math.abs(dx)>50)set((chapter+(dx<0?1:3))%4)
    }}>
-    <GuideArt passport art={bonus?rewardShape:shape} chapter={chapter} paused={paused}/>
+    <GuideArt passport art={invite?invitationShape:bonus?rewardShape:shape} chapter={chapter} paused={paused}/>
     <button aria-label={paused?"Включить анимацию":"Приостановить анимацию"} onClick={()=>pause(!paused)}>{paused?<Play size={16}/>:<Pause size={16}/>}</button>
    </div>
   </div>
   <div className="pro-tabs">{chapters.map(([Icon,title],i)=><button key={title} aria-pressed={i===chapter} onClick={()=>set(i)}><Icon size={18}/>{title}</button>)}</div>
-  {bonus?<div className="bonus-details">
+  {invite?<div className="invite-details">
+   <div><small>Демо-код приглашения</small><code>{referral}</code></div>
+   <button onClick={()=>copy(referral)}><Copy size={17}/>Скопировать код</button>
+   <p>Программа готовится к запуску. Приглашения пока не учитываются, бонусы не начисляются.</p>
+  </div>:bonus?<div className="bonus-details">
    <p>Акция готовится к запуску. Бонусы пока не начисляются.</p>
    <div><strong>1 байт-бакс</strong><small>1 ₽ скидки</small></div>
    <div><strong>До 50%</strong><small>стоимости услуги</small></div>

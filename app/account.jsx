@@ -5,7 +5,7 @@ import { Support } from "./trade";
 import React, { useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft, Bell, Bookmark, Box, CalendarClock,
-  ChevronRight, CircleHelp, CreditCard, Gift, Heart, LayoutDashboard,
+  ChevronRight, CircleHelp, CreditCard, Heart, LayoutDashboard,
   Mail, Phone, QrCode, Settings2, ShieldCheck, Sparkles,
   Star, Store, TrendingUp, Truck, UserRound, Users,
 } from "lucide-react";
@@ -169,7 +169,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
       {view ? <button className="link" onClick={() => navigate("")}><ArrowLeft size={17} />В кабинет</button> : <span className="account-eyebrow">ВАШ BYTEBRIDGE</span>}
       <div className="line"><button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button><button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>
     </div>
-    {view==="pro"||view==="offers"?<Pro key={view} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
+    {["pro","offers","invite"].includes(view)?<Pro key={view} invite={view==="invite"} referral={referral} copy={copy} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
       <h1>{sections[view]}</h1>
       {demoNotice}
       <section className="account-detail panel stack">
@@ -212,7 +212,6 @@ export default function Account({Photo,dark,createFromTest, db, update, products
         {view === "delivery" && <><Truck size={42} className="account-blue" /><h2>От продавца до вашего ПК</h2><p>После подключения доставки здесь будут посылки, трек-номера, сроки и пункты получения. Сейчас статус тестовых заказов можно посмотреть в покупках.</p><button className="primary" onClick={() => go("orders")}>Перейти к заказам</button></>}
         {view === "tests" && bbTestRows(myTests,open,go,(type,props,key)=>React.createElement(type,{...props,key}),Row,ShieldCheck,createFromTest)}
         {view === "sales" && <><div className="account-stat-grid"><div><strong>{sold.length}</strong><span>Продано товаров</span></div><div><strong>{own.filter((p) => p.state === "published").length}</strong><span>Активных объявлений</span></div><div><strong>{money(sold.reduce((sum, p) => sum + p.price, 0))}</strong><span>Объём тестовых продаж</span></div></div><p>Счётчики рассчитаны по объявлениям этого профиля. Фактических денежных поступлений ещё нет.</p><button className="primary" onClick={() => go("seller")}>Мои объявления</button></>}
-        {view === "invite" && <><Gift size={42} className="account-blue" /><h2>Соберите свою команду</h2><p>Пригласите друга в ByteBridge. Планируем начислить каждому 200 байт-баксов после первой подтверждённой сделки друга. Запуск и правила программы будут объявлены отдельно.</p><div className="account-record"><code>{referral}</code><button className="secondary" onClick={() => copy(referral)}>Скопировать код</button></div><p>Демонстрационный код. Учёт приглашений пока не подключён.</p></>}
         {view === "received" && !sampleProfile && <>
           <h2>{db.me.badge}</h2><p>Средняя оценка · {ratingText || "Пока нет отзывов"}</p>
           <p>Успешные сделки · {profile?.sales || 0} из {profile?.orders || 0} · Споры {profile?.disputePercent || 0}% · Подтверждённые подмены {profile?.swaps || 0}</p>
@@ -277,7 +276,7 @@ export default function Account({Photo,dark,createFromTest, db, update, products
         </div>
         <div className="account-column">
           <Group title="Мастерская продавца"><Row icon={LayoutDashboard} title="Мои объявления" value={own.length} onClick={() => go("seller")} /><Row icon={ShieldCheck} title="Мои тесты" value={myTests.length} onClick={() => navigate("tests")} /><Row icon={Sparkles} title="Бонус за доверие" caption="Предложения для обеих сторон" onClick={() => navigate("offers")} /><Row icon={Truck} title="Маршрут доставки" onClick={() => navigate("delivery")} /><Row icon={TrendingUp} title="Моя статистика" caption="Продажи и активные товары" onClick={() => navigate("sales")} /></Group>
-          <button className="account-invite" onClick={() => navigate("invite")}><Gift /><span><strong>Позвать своих</strong><small>Бонусы за друзей и их первые сделки</small></span><ChevronRight size={19} /></button>
+          <ProfileBanner invite onClick={()=>navigate("invite")}/>
           {eligible.length>0&&<section className="account-section">
             <h2>Может пригодиться</h2>
             <div className="bb-mini-lots">{eligible.slice(0,3).map(p=>

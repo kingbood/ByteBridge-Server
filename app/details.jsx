@@ -224,7 +224,7 @@ export function Detail({
             </div>
             <div className="bb-availability">{bbIsExample(p)?"Демо · Не продаётся":status} · {p.city}</div>
             {posting && p.cat==="laptop" && !["draft","ready"].includes(p.state) && <NotebookCard p={p} toast={toast} busy={busy} update={update}/>}
-            {posting && mine && p.state==="ready" && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
+            {posting && mine && ["draft","ready"].includes(p.state) && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
             {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
             {savedTests}{picker}
             {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}
@@ -269,7 +269,7 @@ export function Detail({
         <div className="bb-pass-column">
         <div className="rightcol" tabIndex={-1}>
           {p.invalidSignature ? <div role="alert" className="notice warn">Подпись отчёта не подтверждена. Сделка недоступна.</div> :
-           p.cat==="laptop"&&p.state==="draft" ? (posting&&mine?<NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>:null) :
+           p.cat==="laptop"&&p.state==="draft" ? (posting&&mine?<TesterCard p={p} toast={toast}/>:null) :
            !posting && mine && p.state === "draft" && !p.hardwareCheck ? null : tester || p.hardwareCheck ? <TesterCard p={p} toast={toast}/> : p.state === "draft" ? (
             <section className="panel stack">
               <h2>Диагностика</h2>

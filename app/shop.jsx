@@ -1162,11 +1162,11 @@ export default function Shop({ initialId = "" }) {
                     .map((p) => (
                       <button
                         key={p.id}
-                        className="entry row"
+                        className="entry seller-lot-row"
                         onClick={() => open("lot", p.id)}
                       >
                         <b>{p.name}</b>
-                        {lotStatus(p)}
+                        <span>{lotStatus(p)}</span>
                         <ChevronRight />
                       </button>
                     ))}

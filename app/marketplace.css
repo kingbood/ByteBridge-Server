@@ -912,3 +912,7 @@ nav .nav-actions sup { top: 0; right: 0; }
   mask-composite:intersect;
 }
 .jr-pc canvas{--cloud-edge:3%}
+
+.entry.seller-lot-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 24px;gap:14px;align-items:center;text-align:left;overflow-wrap:anywhere;width:100%}
+.entry.seller-lot-row span{text-align:center}
+@media(max-width:600px){.entry.seller-lot-row{gap:8px;grid-template-columns:minmax(0,1fr) 36% 20px;font-size:13px}}

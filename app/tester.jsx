@@ -5,7 +5,7 @@ import { PassportFace } from "./passport-face";
 import { Download, MonitorPlay } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { measurementRows, missingText } from "./tester-metrics";
-import { validCycle, currentTester, bbLoadSummary, bbLoadRule } from "./tester-profile.js";
+import { bbLevelDurations, validCycle, currentTester, bbLoadSummary, bbLoadRule } from "./tester-profile.js";
 import { assessCondition } from "./condition.js";
 import { evidence, stageReadings } from "./tester-evidence.js";
 
@@ -28,11 +28,14 @@ export function LaunchButtons({p,busy,toast}){
     window.addEventListener("storage",refresh);
     return ()=>{window.removeEventListener("bb-job",refresh);window.removeEventListener("storage",refresh)};
   },[p.id]);
+  return <LaunchPanel busy={busy} waiting={waiting} recheck={p.recheck} start={()=>launchTester(p,toast)} download={()=>launchTester(p,toast,"download")}/>;
+}
+export function LaunchPanel({busy,waiting,recheck,start,download,notebook=false}){
   return <section className="bb-launch">
-    <button className="primary" disabled={busy} onClick={()=>launchTester(p,toast)}>
-      <MonitorPlay size={18}/>{waiting?"Открыть тестер повторно":p.recheck?"Проверить полученный товар":"Проверить комплектующее"}
+    <button className="primary" disabled={busy} onClick={start}>
+      <MonitorPlay size={18}/>{waiting?"Открыть тестер повторно":notebook?"Открыть тестер":recheck?"Проверить полученный товар":"Проверить комплектующее"}
     </button>
-    <button className="secondary" disabled={busy} onClick={()=>launchTester(p,toast,"download")}>
+    <button className="secondary" disabled={busy} onClick={download}>
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge.</div>}
@@ -40,36 +43,49 @@ export function LaunchButtons({p,busy,toast}){
   </section>;
 }
 const durations={gpu:"20 / 45 / 90 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
+// Match Laptop.Plans and its two-minute cooling intervals.
+function notebookMinutes(level,disks){
+ const stages=["mb",...disks,"cpu","ram","gpu"];
+ return stages.reduce((time,k)=>time+bbLevelDurations[k][level]/60,2*(stages.length-1));
+}
+function notebookRange(level){
+ return notebookMinutes(level,["ssd"])+"–"+notebookMinutes(level,["ssd","hdd"])+" мин";
+}
 export function TesterCard({p,toast,example=null}){
+  const notebook=p.cat==="laptop";
   const r=example||p.hardwareCheck;
   if(r)return <PassportReport key={p.id} p={p} r={r} toast={toast} example={!!example}/>;
   return <section className="bb-check bb-ticket" aria-label="Hardware Tester">
-    <div className="bb-ticket-meta">ByteBridge / Диагностика <strong>{p.cat.toUpperCase()}</strong></div>
+    <div className="bb-ticket-meta">ByteBridge / Диагностика <strong>{notebook?"Ноутбук":p.cat.toUpperCase()}</strong></div>
     <h2 className="bb-ticket-title"><span className="passport-hardware">HARDWARE</span><span className="passport-digital">Tester</span></h2>
     <div className="bb-ticket-device">
       <div><small>Проверка из объявления</small><b>{p.name}</b></div>
-      <div><small>Время</small><b>{durations[p.cat]}</b></div>
+      {notebook?<div><small>Basic</small><b>{notebookRange(0)}</b><small>Standard</small><b>{notebookRange(1)}</b></div>:<div><small>Время</small><b>{durations[p.cat]}</b></div>}
     </div>
     <div role="group" className="bb-ticket-links" aria-label="О тестере">
-      <a className="bb-preview bb-method" href="./method.html?v=1.5.3" target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-method" href={notebook?"#notebook-guide":"./method.html?v=1.5.3"} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      <a className="bb-preview" href={"./ByteBridge-3D.html?v=1.5.3#"+p.cat} target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.5.3#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>
-      <a className="bb-preview bb-intro" href="./ByteBridge-3D.html?v=1.5.3#intro" target="_blank" rel="noopener noreferrer">
+      <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.5.3#intro"} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3h.01"/></svg>Как это работает
       </a>
     </div>
     <ol>
       <li>Откройте ByteBridge Hardware Tester из объявления. Если программы ещё нет, скачайте и установите её.</li>
-      <li>В программе выберите Basic, Standard или Pro. Разрешите отправку результатов и запустите проверку.</li>
+      {notebook?<li>Подключите зарядку. Выберите Basic или Standard и типы дисков. Отметьте состояние экрана, клавиш и разъёмов, разрешите отправку отчёта и запустите проверку.</li>:<li>В программе выберите Basic, Standard или Pro. Разрешите отправку результатов и запустите проверку.</li>}
       <li>Вернитесь в объявление. После успешной проверки паспорт появится автоматически.</li>
     </ol>
     <details className="bb-ticket-help"><summary>Подготовка и помощь</summary>
       <p>Перед проверкой сохраните работу, отключите разгон и проверьте охлаждение. Подключите ноутбук к розетке.</p>
+      {notebook?<><p>Плата, накопители, процессор, память и графика проверяются по очереди. Время зависит от дисков и включает паузы на охлаждение по две минуты.</p>
+      <p>Сверьте производителя и модель с данными тестера. Кнопка «Сверить экземпляр без нагрузки» закрепит ноутбук за черновиком. Для паспорта нужна полная проверка.</p>
+      <p>Оставьте вкладку открытой и разрешите доступ к локальной сети. Если тестер не открылся, скачайте установщик, установите программу и повторите запуск из объявления.</p></>:<>
       <p>Если тестер не открылся, проверьте загрузки или нажмите «Скачать установщик». Оставьте эту вкладку открытой. Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge. Если отчёт не появился, нажмите «Возврат на ByteBridge» в тестере. Если открылся другой браузер, скопируйте адрес из отчёта и вставьте его в эту вкладку. Если в тестере есть выбор канала, установите новую версию поверх старой. Не переименовывайте и не пересылайте установщик из объявления.</p>
       {globalThis.bbPages?.pilot?<p>Запустите проверку в течение 15 минут. Оставьте страницу открытой, пока программа отправляет результаты.</p>:<p>Откройте отчёт в том же браузере и профиле, где создали объявление. Если открылся другой браузер, скопируйте ссылку из программы и вставьте её в нужное окно. Срок действия ссылки учитывает максимальное время проверки и ещё два часа на возврат.</p>}
+      </>}
       {p.cat==="gpu"&&<p>Для проверки видеокарты нужны OpenCL, DirectX 11 и доступ к датчику температуры.</p>}
     </details>
     {p.cat==="gpu"&&<p className="bb-ticket-safety">Если на экране появились полосы или изображение мигает, остановите проверку и сохраните отчёт.</p>}

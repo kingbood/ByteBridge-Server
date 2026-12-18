@@ -1,3 +1,4 @@
+import {LaunchPanel} from "./tester";
 import {parseReference,rememberLaunch,checkIdentity,readPacket} from "./notebook-identity.js";
 import React,{useEffect,useRef,useState} from "react";
 const slot=id=>"bb.nb."+id;
@@ -25,6 +26,7 @@ async function receive(id,secret,signal){
 }
 export function NotebookCard({p,update,busy,toast,editable}){
  const ref=useRef(update);ref.current=update;
+ const [waiting,wait]=useState(false);
  const [attempt,retry]=useState(0);
  const [message,status]=useState("");
  const pin=p.notebookPin||p.laptopReport?.info;
@@ -36,6 +38,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
   if((!editable&&!pin?.fingerprint)||location.origin!=="https://kingbood.github.io")return;
   const secret=sessionStorage.getItem(slot(p.id));
   if(!secret)return;
+  wait(true);
   const controller=new AbortController();
   let active=false;
   const timer=setInterval(async()=>{
@@ -44,7 +47,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
    try{
     const report=await receive(p.id.replaceAll("-",""),secret,controller.signal);
     if(report&&!controller.signal.aborted){
-     clearTimeout(limit);clearInterval(timer);sessionStorage.removeItem(slot(p.id));
+     clearTimeout(limit);clearInterval(timer);wait(false);sessionStorage.removeItem(slot(p.id));
      try{
       const data=await readPacket(report,p.id,secret);
       if(data.schema==="bb-nb-match-1"){
@@ -64,7 +67,7 @@ export function NotebookCard({p,update,busy,toast,editable}){
     }
    }catch{}finally{active=false}
   },5000);
-  const limit=setTimeout(()=>{clearInterval(timer);status("Время ожидания истекло. Откройте тестер ещё раз.")},editable?6*3600000:240000);
+  const limit=setTimeout(()=>{clearInterval(timer);wait(false);sessionStorage.removeItem(slot(p.id));status("Время ожидания истекло. Откройте тестер ещё раз.")},editable?6*3600000:240000);
   return ()=>{clearTimeout(limit);clearInterval(timer);controller.abort()};
  },[p.id,editable,attempt]);
  const r=p.laptopReport;
@@ -73,19 +76,29 @@ export function NotebookCard({p,update,busy,toast,editable}){
   <small>На этом ноутбуке выберите в тестере «Сверить экземпляр без нагрузки». Дождитесь ответа здесь.</small>
   <strong role="status">{message}</strong>
  </div>:null;
- return <section className="panel stack">
- <strong role="status">{message}</strong>
- {editable&&<details open={!r}><summary style={{cursor:"pointer"}}>{r?"Повторить проверку":"Проверка ноутбука"}</summary><div className="stack">
- <p>Разрешите браузеру локальное подключение и оставьте вкладку открытой. Тестер проверит плату, накопители, процессор, память и графику по очереди. Экран, клавиши и разъёмы нужно проверить вручную.</p>
- <small>{pin?.fingerprint?"Экземпляр закреплён. Повторный отчёт должен совпасть с ним.":"Перед нагрузкой можно выбрать «Сверить экземпляр без нагрузки» и закрепить ноутбук за черновиком. Укажите точное название из тестера."}</small>
- <button className="primary" disabled={busy} onClick={start}>Открыть тестер</button>
- <a className="secondary" href="./ByteBridge-Setup.exe?v=1.5.3" download>Скачать тестер 1.5.3 · Windows x64</a>
- <label>JSON из этого черновика за 7 дней · в том же браузере<input type="file" accept=".json" disabled={busy} onChange={async e=>{
-  const file=e.target.files[0];e.target.value="";if(!file)return;
-  try{if(file.size>150000)throw Error();await update("attachLaptop",p.id,{report:JSON.parse(await file.text())})}
-  catch{toast("Не удалось прочитать отчёт ноутбука.")}
- }}/></label></div></details>}
- </section>
+ const controls=<>
+  <div className="bb-import">
+   <button className="secondary" disabled={busy} onClick={e=>e.currentTarget.nextElementSibling.click()}>Прикрепить JSON</button>
+   <input type="file" aria-label="Отчёт ноутбука" hidden accept=".json,application/json" disabled={busy} onChange={async e=>{
+    const file=e.target.files[0];e.target.value="";if(!file)return;
+    try{
+     if(file.size>150000)throw Error();
+     if(await update("attachLaptop",p.id,{report:JSON.parse(await file.text())})){
+      sessionStorage.removeItem(slot(p.id));wait(false);retry(n=>n+1);status("")
+     }
+    }catch{toast("Не удалось прочитать отчёт ноутбука.")}
+   }}/>
+   <small>Выберите отчёт из этого черновика за последние 7 дней. Используйте тот же браузер и профиль.</small>
+  </div>
+  <LaunchPanel notebook busy={busy} waiting={waiting} start={start} download={()=>{
+   const link=document.createElement("a");link.href="./ByteBridge-Setup.exe?v=1.5.3";link.download="ByteBridge-Setup.exe";link.click()
+  }}/>
+  {pin?.fingerprint&&<small>Экземпляр закреплён. Новый отчёт должен совпасть с ним.</small>}
+ </>;
+ return <>
+  {r?<details><summary>Повторить проверку</summary>{controls}</details>:controls}
+  {message&&!waiting&&<strong role="status">{message}</strong>}
+ </>
 }
 
 
