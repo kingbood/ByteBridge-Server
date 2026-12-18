@@ -1,3 +1,4 @@
+import {BannerSky} from "./banner-sky";
 import {GuideArt,cloudLayer,guidePalette} from "./particles";
 import React,{useRef,useState} from "react";
 import {Gift,Truck,Megaphone,ShieldCheck,ArrowUpRight,ArrowRight,Check,Layers3,ChartNoAxesCombined,Users,Diamond,Pause,Play} from "lucide-react";
@@ -149,6 +150,7 @@ export function ProfileBanner({bonus=false,onClick}){
  return <button className={"profile-promo "+(bonus?"promo-bonus":"promo-pro")} onClick={onClick}
   onPointerEnter={()=>highlight(true)} onPointerLeave={()=>highlight(false)}
   onFocus={()=>highlight(true)} onBlur={()=>highlight(false)}>
+  <BannerSky/>
   <span className="promo-text">
    <small>{bonus?"Выгодно обоим":"BB Pro"}</small>
    <strong>{bonus?<>Хорошая сделка<br/>сближает</>:<>Работайте<br/>масштабнее</>}</strong>

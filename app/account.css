@@ -186,3 +186,4 @@
  .bonus-show .pro-tabs button{font-size:clamp(9px,2.55vw,13px)}
 }
 .account-page .pro-tabs .lucide-truck :is(path,circle){fill:none;stroke:currentColor}
+.profile-promo .promo-sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;mask-image:linear-gradient(90deg,#0007 32%,#000 65%)}
