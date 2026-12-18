@@ -1,0 +1,34 @@
+name: Check domain bundle
+on:
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: 'Pilot hostname from the Windows build'
+        required: true
+      windows_run:
+        description: 'Numeric ID of the ByteBridge-Tester pilot build on main'
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Check Windows origin, version, files, update objects and server integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOMAIN: ${{ inputs.domain }}
+          WINDOWS_RUN: ${{ inputs.windows_run }}
+        run: |
+          [[ "$WINDOWS_RUN" =~ ^[0-9]+$ ]]
+          node pilot/prepare.mjs "$DOMAIN" "$WINDOWS_RUN"
+          sha256sum ByteBridge-*.zip
