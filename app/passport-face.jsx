@@ -62,6 +62,26 @@ function NotebookDetails({book,topic}){
   {topic==="all"&&[...stages.map(s=>s.kind),"battery","manual"].map(k=><details key={k}><summary style={{cursor:"pointer",paddingBlock:8}}>{devices[k]|| (k==="battery"?"Батарея":"Осмотр продавцом")}</summary>{table(k)}</details>)}
  </>;
 }
+// Reports store aggregates, not chronological samples of GPU load.
+function GpuLoad({r}){
+  if(r?.kind!=="gpu")return null;
+  const bars=[
+    ["Средняя в 3D",r.values.dxLoad],
+    ["Средняя в стресс-тесте",r.values.stressLoad],
+    ["Пиковая",r.peaks.load]
+  ].filter(([,n])=>Number.isFinite(n)&&n>=0&&n<=100);
+  if(!bars.length)return <small className="pp-no-load">Загрузка GPU не измерена</small>;
+  return <div className="pp-load" role="group" aria-label="Загрузка GPU, от 0 до 100 процентов">
+    <b>Загрузка GPU · от 0 до 100 %</b>
+    {bars.map(([label,n])=>
+      <div className="pp-bar" key={label}>
+        <span>{label}</span>
+        <span className="pp-track" aria-hidden="true"><i style={{width:n+"%"}}/></span>
+        <b>{n.toLocaleString("ru-RU",{maximumFractionDigits:1})} %</b>
+      </div>)}
+  </div>;
+}
+
 function Readings({fields,r,detail,example,ok,notebook}){
   const rating=notebook?.rating??assessCondition(r);
   const [active,setActive]=useState(null);
@@ -87,6 +107,7 @@ function Readings({fields,r,detail,example,ok,notebook}){
     </div>:<Scores {...rating} label={notebook&&example?"Демо-балл":<>Балл<br/>теста</>} control={control("condition")}/>}
     <RatingSummary rating={rating} control={control("condition")}/>
     {panel("condition","condition","Расчёт оценки состояния")}
+    <GpuLoad r={r}/>
     <div className="pp-fields">
       {ok&&!!r.level&&<button type="button" className="pp-field bb-level" {...control("all")}>
         <span>Уровень проверки</span><b>{bbLevelName(r.level)} · {bbPlanTime(r)}</b><ChevronDown aria-hidden="true" size={14}/>
@@ -159,7 +180,45 @@ function Calculation({kind,rating,example}){
   </>;
 }
 
+const priority={
+  gpu:["Видеопамять","Температура GPU","Ошибки памяти","Ошибки сверки","Тип памяти","Частота ядра","Загрузка 3D · средняя","Цикл GPU","Адаптивный стресс-тест","Длительная нагрузка","Стресс-тест"],
+  cpu:["Температура","Пик температуры","Ошибки вычислений","Ошибки SHA-256 / FP32","Стресс-тест","Троттлинг","Сокет","Ядра / потоки","Конфигурация","Запас до остановки"],
+  laptop:["Ёмкость батареи","Осмотр продавцом","Ошибки тестов","Экран","Пик CPU","Пик GPU","Процессор","Видеокарта","Оперативная память","SSD"],
+  ram:["Ошибки ОЗУ","Ошибки памяти","Объём","Буфер ОЗУ","Полных проходов","Модулей","Пик DIMM","Стресс-тест"],
+  mb:["Ошибки PnP","Устройства PnP","Сокет","Процессор","Температура VRM","Проверка портов"],
+  ssd:["SMART","Ресурс SMART","Ошибки носителя","Ошибки данных","Объём","Использовано ресурса","Наработка","Пик температуры","Температура"],
+  hdd:["SMART","Ожидают / сбойные","Переназначено","Нестабильные секторы","Переназначенные секторы","Объём","Наработка","Пик температуры","Температура"]
+};
+function Brief({p,r,fields,example,notebook,ok,score,stars,grade}){
+  const rating=notebook?.rating??(r?assessCondition(r):{grade:p.report?grade:p.grade,score,stars});
+  const byName=new Map(fields.map(row=>[row[0],row]));
+  if(r?.level&&!notebook)byName.set("Проверка",["Проверка",bbLevelName(r.level)+" · "+bbPlanTime(r)]);
+  if(r?.kind==="gpu"&&r.peaks.mhz>0)byName.set("Частота ядра",["Частота · пик",Math.round(r.peaks.mhz)+" МГц"]);
+  const names=new Set(["Модель",...(priority[p.cat]||[]),"Проверка",...byName.keys()]);
+  const rows=[...names].map(name=>byName.get(name)).filter(row=>row&&row[0]!=="Серийный номер"&&row[0]!=="Отпечаток");
+  const demo=example||(!r&&!p.report&&p.seller==="demo");
+  const note=demo?"Пример результатов. Фактическое состояние устройства не подтверждено.":
+    notebook?(r.signed?"Подписана сводка · осмотр продавца":"Без подписи сервера · осмотр продавца"):
+    !r?(p.report?"Стендовая проверка 16 МиБ":"Устройство не проверено"):
+    (!ok||r.severity==="critical"?(r.state==="fault"||r.severity==="critical"?"Обнаружены проблемы":"Тест не завершён"):
+    r.severity==="warning"?"Есть замечания":r.kind==="mb"?"Только опрос Windows":"Ошибок не выявлено")+
+    (r.signed?" · Подпись сервера":" · Без подписи сервера");
+  return <>
+    {notebook&&!rating.grade?<b className="pp-basic">{r.level?"Без общей оценки":"Базовый паспорт · без нагрузки и оценки"}</b>:
+      <Scores {...rating} label={demo?"Демо-балл":p.report?"Балл стенда":"Балл теста"}/>}
+    <dl>{(r?rows:fields).slice(0,10).map(([name,value])=><div key={name}><dt>{name==="Адаптивный стресс-тест"?"Адаптивный тест":name}</dt><dd title={String(value)}>{value}</dd></div>)}</dl>
+    <small className="passport-disclosure">{note}{r?.values?.resumeCount>0||byName.has("С перерывами")?" · С перерывами":""}</small>
+  </>;
+}
+
 export function PassportFace({p,toast,r,data,ok,example,detail}){
+  const card=React.useRef(null),id=useId();
+  const [listing,setListing]=useState(false);
+  const [opened,open]=useState(null);
+  React.useLayoutEffect(()=>{
+    setListing(!!card.current.closest(".product-detail"));
+  },[p.id]);
+  const compact=listing&&opened!==p.id;
   const notebook=p.cat==="laptop"?notebookData(p):null;
   if(notebook){
     r=notebook.header;example=notebook.example;ok=true;
@@ -190,7 +249,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
     ["Деградация",degradation===null?"Нет данных":number.format(degradation)+" %"]];
   const tag=legacy?(p.report?"Стенд":"Демо"):r.signed?"Подписан":r.imported?"JSON без подтверждения":"Локальный";
   return (
-    <section className="passport passport-gloss">
+    <><section id={id} ref={card} className={"passport passport-gloss"+(compact?" pp-brief":"")}>
       <div className="passport-topline"><span>BYTEBRIDGE / DEVICE IDENTITY</span><span className="sample">{tag}</span></div>
       <h2 className="passport-wordmark" aria-label="Hardware Passport — цифровой паспорт">
         <span className="passport-hardware" aria-hidden="true">Hardware</span>
@@ -205,6 +264,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
         </button>
         <span>{legacy?(p.report?"Проверено ":"Демо от "):""}{date}</span>
       </div>
+      {compact?<Brief {...{p,r,fields,example,notebook,ok,score,stars,grade}}/>:<>
       {r?.values?.resumeCount>0&&<small className="passport-disclosure">Проверка с перерывами. Время простоя исключено из длительности нагрузки.</small>}
       {!r&&<Scores grade={p.report?grade:p.grade} score={score} stars={stars} label={p.report?"Балл стенда":"Демо-балл"}/>}
       {r?<Readings notebook={notebook} fields={fields} r={r} detail={detail} example={example} ok={ok}/>:<>
@@ -217,6 +277,17 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
           : "Оборудование не тестировалось. Класс не присвоен."}
       </small>
       </>}
+      </>}
     </section>
+    {listing&&(r||fields.length>10)&&<button type="button" className="pp-expand" aria-expanded={!compact} aria-controls={id}
+      onClick={event=>{
+        const trigger=event.currentTarget;
+        open(compact?p.id:null);
+        requestAnimationFrame(()=>{
+          if(!card.current)return;
+          if(!compact&&card.current.getBoundingClientRect().top<0)card.current.scrollIntoView({block:"start"});
+          if(compact&&trigger.getBoundingClientRect().top>innerHeight)card.current.querySelector(".scores,dl")?.scrollIntoView({block:"center"});
+        });
+      }}>{compact?"Развернуть паспорт":"Свернуть паспорт"}<ChevronDown size={16} aria-hidden="true"/></button>}</>
   );
 }
