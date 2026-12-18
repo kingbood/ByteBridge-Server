@@ -1,3 +1,4 @@
+import {LoadChart} from "./load-chart";
 import {RecoveryLink} from "./recovery-link";
 import React, { useId, useState } from "react";
 import { Star, Copy, ChevronDown } from "lucide-react";
@@ -53,33 +54,33 @@ import {notebookData} from "./notebook-passport.js";
 import {devices} from "./laptop.js";
 function NotebookDetails({book,topic}){
  const {panels,example,stages}=book;
- const table=k=><div className="pp-table">{panels[k].map(([label,value],i)=><div key={i}><span>{label}</span><b>{value}</b></div>)}</div>;
+ const gpu=stages.find(stage=>stage.kind==="gpu");
+ const table=k=><>
+  {k==="gpu"&&gpu?.values&&<LoadChart r={gpu}/>}
+  <div className="pp-table">{panels[k].filter(([label])=>label!=="Как измеряли").map(([label,value],i)=><div key={i}><span>{label}</span><b>{value}</b></div>)}</div></>;
  return <>
   {example&&<b>Демонстрационные данные</b>}
-  {topic==="condition"&&book.header.level!=null&&<p>За основу берём самый низкий балл компонентов. Пропуски ручного осмотра не снижают балл. Если продавец отметил несколько неисправностей, действует самое строгое ограничение. Для класса нужны оценки всех этапов и не менее 80% исходной ёмкости каждой батареи. Отсутствие класса само по себе не означает поломку.</p>}
-  {topic==="missing"&&book.header.level!=null&&<p>Здесь учтены пропуски отчёта и осмотра. Проверяется одно устройство каждого типа. Экран, разъёмы и другие функции проверяет продавец вручную.</p>}
+  {topic==="condition"&&book.header.level!=null&&<p>Учитываем слабейший компонент и неисправности. Для класса нужны все оценки и ёмкость батарей от 80%. Пропуски осмотра балл не снижают.</p>}
+  {topic==="missing"&&book.header.level!=null&&<p>По одному устройству каждого типа. Экран и разъёмы проверяет продавец.</p>}
   {table(topic)}
   {topic==="all"&&[...stages.map(s=>s.kind),"battery","manual"].map(k=><details key={k}><summary style={{cursor:"pointer",paddingBlock:8}}>{devices[k]|| (k==="battery"?"Батарея":"Осмотр продавцом")}</summary>{table(k)}</details>)}
  </>;
 }
-// Reports store aggregates, not chronological samples of GPU load.
-function GpuLoad({r}){
-  if(r?.kind!=="gpu")return null;
-  const bars=[
-    ["Средняя в 3D",r.values.dxLoad],
-    ["Средняя в стресс-тесте",r.values.stressLoad],
-    ["Пиковая",r.peaks.load]
-  ].filter(([,n])=>Number.isFinite(n)&&n>=0&&n<=100);
-  if(!bars.length)return <small className="pp-no-load">Загрузка GPU не измерена</small>;
-  return <div className="pp-load" role="group" aria-label="Загрузка GPU, от 0 до 100 процентов">
-    <b>Загрузка GPU · от 0 до 100 %</b>
-    {bars.map(([label,n])=>
-      <div className="pp-bar" key={label}>
-        <span>{label}</span>
-        <span className="pp-track" aria-hidden="true"><i style={{width:n+"%"}}/></span>
-        <b>{n.toLocaleString("ru-RU",{maximumFractionDigits:1})} %</b>
-      </div>)}
-  </div>;
+// Resolve each topic before reordering the compact fields.
+function withTopics(fields,r){
+  return fields.map(([name,value,topic],i)=>{
+    const index=r?.kind==="gpu"&&i>1?i-(fields.length-topics.gpu.length):i;
+    return [name,value,topic||topics[r?.kind]?.[index]];
+  });
+}
+
+function Fields({fields,control,panel}){
+  return fields.map(([name,value,topic],i)=><React.Fragment key={name}>
+    <button type="button" className="pp-field" style={{order:2*i}} {...control(i)} aria-label={name+" · "+value}>
+      <span>{name==="Адаптивный стресс-тест"?"Адаптивный тест":name}</span><b>{value}</b><ChevronDown aria-hidden="true" size={14}/>
+    </button>
+    {panel(i,topic,name)}
+  </React.Fragment>);
 }
 
 function Readings({fields,r,detail,example,ok,notebook}){
@@ -107,17 +108,11 @@ function Readings({fields,r,detail,example,ok,notebook}){
     </div>:<Scores {...rating} label={notebook&&example?"Демо-балл":<>Балл<br/>теста</>} control={control("condition")}/>}
     <RatingSummary rating={rating} control={control("condition")}/>
     {panel("condition","condition","Расчёт оценки состояния")}
-    <GpuLoad r={r}/>
     <div className="pp-fields">
       {ok&&!!r.level&&<button type="button" className="pp-field bb-level" {...control("all")}>
         <span>Уровень проверки</span><b>{bbLevelName(r.level)} · {bbPlanTime(r)}</b><ChevronDown aria-hidden="true" size={14}/>
       </button>}
-      {fields.map(([name,value,topic],i)=><React.Fragment key={name}>
-        <button type="button" className="pp-field" style={{order:2*i}} {...control(i)} aria-label={name+" · "+value}>
-          <span>{name}</span><b>{value}</b><ChevronDown aria-hidden="true" size={14}/>
-        </button>
-        {panel(i,topic||topics[r.kind][r.kind==="gpu"&&i>1?i-(fields.length-topics.gpu.length):i],name)}
-      </React.Fragment>)}
+      <Fields fields={withTopics(fields,r)} control={control} panel={panel}/>
     </div>
     <small className="passport-disclosure" role="status">
       {notebook?(example?"Демонстрационные данные · ноутбук не проходил проверку.":r.signed?"Сервер подписал итоговый отчёт из тестера. Осмотр со слов продавца. Отдельные этапы без онлайн-контроля.":"Локальный отчёт без подписи сервера · осмотр со слов продавца."):example?"Демо · расчёт по учебным данным.":<>
@@ -189,13 +184,31 @@ const priority={
   ssd:["SMART","Ресурс SMART","Ошибки носителя","Ошибки данных","Объём","Использовано ресурса","Наработка","Пик температуры","Температура"],
   hdd:["SMART","Ожидают / сбойные","Переназначено","Нестабильные секторы","Переназначенные секторы","Объём","Наработка","Пик температуры","Температура"]
 };
-function Brief({p,r,fields,example,notebook,ok,score,stars,grade}){
+function LegacyInfo({name,value,fields}){
+  const heat=/температур/i.test(name);
+  const hint=heat?"Нагрев зависит от нагрузки и охлаждения. Уточните длительность теста.":
+    /ошибк|сектор/i.test(name)?"Если значение выше нуля, запросите повторную проверку.":
+    /час|наработк|деградац/i.test(name)?"Этот показатель не предсказывает оставшийся срок службы.":
+    /серийн|модель/i.test(name)?"Сверьте маркировку на устройстве перед покупкой.":
+    /не провер|нет данных/i.test(String(value))?"Результата нет. Уточните у продавца.":
+    "Сверьте характеристику с данными производителя.";
+  const related=fields.filter(([k])=>k!==name&&(heat?/троттлинг|стресс-тест|время нагрузки/i.test(k):k==="Модель"));
+  return <><b>{name}</b><div className="pp-table">{[[name,value],...related].map(([k,v])=>
+    <div key={k}><span>{k}</span><b>{v}</b></div>)}</div><p>{hint}</p></>;
+}
+
+function Brief({p,r,fields,example,notebook,ok,score,stars,grade,detail}){
+  const [active,setActive]=useState(null);
+  const id=useId();
+  const control=i=>({"aria-expanded":active===i,"aria-controls":id+"-"+i,
+    onClick:()=>setActive(old=>old===i?null:i)});
   const rating=notebook?.rating??(r?assessCondition(r):{grade:p.report?grade:p.grade,score,stars});
-  const byName=new Map(fields.map(row=>[row[0],row]));
-  if(r?.level&&!notebook)byName.set("Проверка",["Проверка",bbLevelName(r.level)+" · "+bbPlanTime(r)]);
-  if(r?.kind==="gpu"&&r.peaks.mhz>0)byName.set("Частота ядра",["Частота · пик",Math.round(r.peaks.mhz)+" МГц"]);
+  const byName=new Map(withTopics(fields,r).map(row=>[row[0],row]));
+  if(r?.level&&!notebook)byName.set("Проверка",["Проверка",bbLevelName(r.level)+" · "+bbPlanTime(r),"all"]);
+  if(r?.kind==="gpu"&&r.peaks.mhz>0)byName.set("Частота ядра",["Частота · пик",Math.round(r.peaks.mhz)+" МГц","speed"]);
   const names=new Set(["Модель",...(priority[p.cat]||[]),"Проверка",...byName.keys()]);
   const rows=[...names].map(name=>byName.get(name)).filter(row=>row&&row[0]!=="Серийный номер"&&row[0]!=="Отпечаток");
+  const visible=(r?rows:fields).slice(0,10);
   const demo=example||(!r&&!p.report&&p.seller==="demo");
   const note=demo?"Пример результатов. Фактическое состояние устройства не подтверждено.":
     notebook?(r.signed?"Подписана сводка · осмотр продавца":"Без подписи сервера · осмотр продавца"):
@@ -206,7 +219,13 @@ function Brief({p,r,fields,example,notebook,ok,score,stars,grade}){
   return <>
     {notebook&&!rating.grade?<b className="pp-basic">{r.level?"Без общей оценки":"Базовый паспорт · без нагрузки и оценки"}</b>:
       <Scores {...rating} label={demo?"Демо-балл":p.report?"Балл стенда":"Балл теста"}/>}
-    <dl>{(r?rows:fields).slice(0,10).map(([name,value])=><div key={name}><dt>{name==="Адаптивный стресс-тест"?"Адаптивный тест":name}</dt><dd title={String(value)}>{value}</dd></div>)}</dl>
+    <div className="pp-fields">
+      <Fields fields={visible} control={control} panel={(i,topic,name)=>
+        <div className="pp-panel" role="region" aria-label={name} id={id+"-"+i}
+          hidden={active!==i} style={{order:2*(i-i%2)+3}}>
+          {active===i&&(r&&topic?detail(topic):<LegacyInfo name={name} value={visible[i][1]} fields={fields}/>)}
+        </div>}/>
+    </div>
     <small className="passport-disclosure">{note}{r?.values?.resumeCount>0||byName.has("С перерывами")?" · С перерывами":""}</small>
   </>;
 }
@@ -264,7 +283,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
         </button>
         <span>{legacy?(p.report?"Проверено ":"Демо от "):""}{date}</span>
       </div>
-      {compact?<Brief {...{p,r,fields,example,notebook,ok,score,stars,grade}}/>:<>
+      {compact?<Brief key={p.id} {...{detail,p,r,fields,example,notebook,ok,score,stars,grade}}/>:<>
       {r?.values?.resumeCount>0&&<small className="passport-disclosure">Проверка с перерывами. Время простоя исключено из длительности нагрузки.</small>}
       {!r&&<Scores grade={p.report?grade:p.grade} score={score} stars={stars} label={p.report?"Балл стенда":"Демо-балл"}/>}
       {r?<Readings notebook={notebook} fields={fields} r={r} detail={detail} example={example} ok={ok}/>:<>

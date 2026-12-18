@@ -122,7 +122,7 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .pp-table b {font-weight:750;text-align:right;max-width:60%}
 @media(max-width:360px){
  .pp-fields {grid-template-columns:1fr}
- .pp-fields>* {order:initial!important}
+ .passport-gloss:not(.pp-brief) .pp-fields>* {order:initial!important}
  .pp-actions button{font-size:10px}
  .pp-panel {padding:9px}
  .pp-panel .bb-bars span {font-size:8px}
@@ -244,18 +244,22 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 /* Keep the original Hardware Passport typography and five two-column rows. */
 .product-detail .passport-gloss{scroll-margin-top:155px}
 .product-detail .pp-brief{width:100%;max-width:360px;min-height:497px}
-.product-detail .pp-brief dl{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:1000px){
-  .product-detail .pp-brief dl{grid-auto-rows:minmax(36.5px,auto)}
-  .product-detail .pp-brief dd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-}
 .pp-basic{margin-top:8px;font-size:13px}
 .product-detail .pp-expand{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer;background:transparent;width:100%;max-width:360px;margin:6px auto 0;padding:9px 0;min-height:40px;border:0}
 .product-detail .pp-expand:hover{text-decoration:underline;text-underline-offset:3px}
 .pp-expand[aria-expanded=true] svg{transform:rotate(180deg)}
-.pp-load{display:grid;gap:6px;margin:12px 0;font-size:12px}
-.pp-bar{display:grid;grid-template-columns:45% 1fr 48px;align-items:center;gap:6px}
-.pp-bar b{text-align:right;font-variant-numeric:tabular-nums}
-.pp-track{display:block;height:7px;background:rgba(127,127,127,.35);border-radius:8px;overflow:hidden}
-.pp-track i{display:block;height:100%;background:currentColor;border-radius:inherit}
-.pp-no-load{font-size:11px}
+.pp-brief .pp-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pp-brief .pp-field{min-height:36.5px}
+.pp-brief .pp-field span,.pp-brief .pp-field b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-chart{display:flex;align-items:center;gap:14px;margin:12px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.pp-chart>div:last-child{flex:1}
+.pp-ring,.pp-ring>div{display:grid;place-items:center;align-content:center;border-radius:50%;aspect-ratio:1}
+.pp-ring{width:39%;max-width:112px}
+.pp-ring>div{width:80%;background:#082a48;font-size:10px;color:#c2d7e5}
+.dark .pp-ring>div{background:#191c1e}
+.pp-ring strong{font-size:16px;color:#fff}
+.pp-key{display:flex;align-items:center;gap:6px;margin-top:5px}
+.pp-key i{width:8px;height:8px;border-radius:50%}
+.pp-key b{margin-left:auto}
+.pp-panel details>summary{padding:9px 0 3px;font-weight:700}
+@media(max-width:360px){.pp-chart{gap:8px;font-size:11px}.pp-ring strong{font-size:14px}}

@@ -1,3 +1,4 @@
+import {LoadChart} from "./load-chart";
 import {bbOrderTable,bbOrderInfo,bbSamePlan,bbSellerPlan} from "./order-profile.js";
 import {RecoveryLink} from "./recovery-link";
 import React, { useEffect, useState } from "react";
@@ -6,7 +7,7 @@ import { PassportFace } from "./passport-face";
 import { Download, MonitorPlay } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { measurementRows, missingText } from "./tester-metrics";
-import { bbLevelDurations, validCycle, currentTester, bbLoadSummary, bbLoadRule } from "./tester-profile.js";
+import { bbLevelDurations, validCycle, currentTester } from "./tester-profile.js";
 import { assessCondition } from "./condition.js";
 import { evidence, stageReadings } from "./tester-evidence.js";
 
@@ -180,6 +181,10 @@ function ReportPanel({topic,p,r,data,ok,example}){
     if(!Number.isFinite(r.peaks.hotspot))rows.push(["Hotspot","Нет данных"]);
     if(!Number.isFinite(r.peaks.memoryC))rows.push(["Температура VRAM","Нет данных"]);
   }
+  if(topic==="render")return <>
+    <LoadChart r={r}/>
+    <details><summary>Все показатели DirectX 11</summary>{table(rows)}</details>
+  </>;
   return <>
     <b>{title}</b>
     {showStages&&<>
@@ -191,26 +196,15 @@ function ReportPanel({topic,p,r,data,ok,example}){
         <p>{r.calibration.low?"Скорость ниже порога. ":""}{r.calibration.hot?"Температура выше порога. ":""}Сравнение не меняет класс.</p>
       </div>}
       {stats&&<p>Число ошибок вычислений указано за весь тест.</p>}
-      {modern&&(cpu||stats)&&<p>Время этапов включает паузы для охлаждения. На опрос датчиков уходит часть времени цикла.</p>}
-    </>}
-    {modern&&r.kind==="gpu"&&(showStages||topic==="render")&&<>
-      {topic==="render"&&r.values.dxMode&&<p>
-        Цель DirectX 11 — {["","40–60%",Number.isInteger(r.values.dxPulseCount)?"70–85%, короткие пробы до 100%":"70–85%",r.values.dxAdaptive===1?"90–100%":"90–95%"][r.values.dxMode]}.
-        {r.values.dxLoad<[0,40,70,90][r.values.dxMode]?" Средняя загрузка ниже цели.":""}
-        {r.values.dxCoolingSamples>0?" Тестер снижал нагрузку для охлаждения.":""}
-        {!Number.isFinite(r.values.dxLoad)?" Датчик загрузки недоступен.":""}
-      </p>}
-      {topic==="render"&&bbLoadSummary(r)&&<p>{bbLoadSummary(r).details} {bbLoadRule}</p>}
-      <p>Тестер дважды рисует каждый кадр вне экрана и сравнивает все пиксели двух копий. Процессор отдельно сверяет код позиции и кадра, фон и участки силуэта.</p>
-      <p>Скорость учитывает чтение и сверку пары. Игровой FPS, монитор и кабель не проверяются. Одинаковая ошибка цвета в обеих копиях может остаться незамеченной.</p>
+      {modern&&(cpu||stats)&&<p>Время включает паузы на охлаждение.</p>}
     </>}
     {topic==="identity"&&<>
         {table([["Модель",r.model||"Нет данных"],[globalThis.bbPages?.pilot?"Версия формата отчёта":"Версия тестера",r.version||"Архив"],
           ["Отпечаток экземпляра",unit?"Доступен для сверки":"Нет данных"],["Серийный номер",r.facts["Серийный номер платы"]||"Не опубликован"],
           ...(r.kind==="gpu"?[["3DMark Time Spy","Не запускался"],["Часы работы","Нет счётчика в отчёте"],["Деградация","Нельзя измерить за один тест"]]:[])])}
-        <p className="bb-explain">{note}</p>
-        {!unit&&<p className="bb-explain">Без уникального идентификатора два экземпляра одной модели нужно сверять вручную.</p>}
-        {!example&&<small>{r.signed?"Измерения получены с компьютера продавца. Перед завершением заказа проверьте устройство повторно.":"Локальный отчёт без подписи сервера. Сверьте модель и маркировку. Подлинность устройства и исправность не подтверждены сервисом."}</small>}
+        <details><summary>О проверке</summary><p>{note}</p></details>
+        {!unit&&<p className="bb-explain">Сверьте маркировку вручную.</p>}
+        {!example&&<small>{r.signed?"Измерения получены с компьютера продавца. Перед завершением заказа проверьте устройство повторно.":"Отчёт без подписи сервера. Повторите тест при получении."}</small>}
       {ok&&r.signed&&["published","reserved","sold"].includes(p.state)&&<CertificateLink id={r.id}/>}
     </>}
     {(topic==="heat"||all)&&recorded.length>0&&<figure className="bb-temperatures">
@@ -221,21 +215,24 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>)}</div>
       <div className="bb-axis"><span>1 мин</span><span>Порог {v.stopC} °C</span><span>{temps.length} мин</span></div>
     </figure>}
-    {(topic==="speed"||all)&&stats&&Number.isFinite(shift)&&<p className="bb-explain"><b>Скорость вычислений {shift>0?"+":""}{shift.toLocaleString("ru-RU")} %</b>. Сравниваем медианы первой и последней минуты вычислительной нагрузки. На результат влияют охлаждение, питание и фоновые задачи.</p>}
-    {modern&&stats&&["speed","heat","all"].includes(topic)&&<>
-      {v.throttleReads>0?<p>Счётчики показывают число опросов с активным ограничением. Лимит мощности может действовать при нормальной температуре.</p>:
-        <p>Нет показаний флагов троттлинга. По снижению частоты нельзя установить причину замедления.</p>}
-      {Number.isFinite(v.clockChangePct)&&<p>Для сравнения частот берём медианы в начале и конце вычислительной нагрузки. На них влияют температура и режим питания.</p>}
+    {(topic==="speed"||all)&&stats&&Number.isFinite(shift)&&<p className="bb-explain"><b>Скорость вычислений {shift>0?"+":""}{shift.toLocaleString("ru-RU")} %</b>. Первая и последняя минуты теста.</p>}
+    {modern&&stats&&["speed","all"].includes(topic)&&<>
+      {v.throttleReads>0?<p>Лимит мощности возможен и без перегрева.</p>:
+        <p>Данных о троттлинге нет.</p>}
+      {Number.isFinite(v.clockChangePct)&&<p>Сравниваем частоты в начале и конце теста.</p>}
     </>}
-    {modern&&["ssd","hdd"].includes(r.kind)&&["read","all"].includes(topic)&&<p>Время чтения блока от 250 мс отмечаем отдельно. На задержки влияют и другие программы. Расширенное чтение до часа доступно отдельно в клиенте.</p>}
-    {showStages&&<p>{note}</p>}
+    {modern&&["ssd","hdd"].includes(r.kind)&&["read","all"].includes(topic)&&<p>Отмечены задержки от 250 мс. Возможна фоновая нагрузка.</p>}
+    {showStages&&<details><summary>О проверке</summary><p>{note}</p></details>}
     {showEvents&&<SystemEvents r={r}/>}
     {showStages&&rows.length>0&&<b>Измерения</b>}
-    {table(rows)}
+    {topic==="heat"?<>
+      {table(rows.filter(([k])=>/^(Температура|Hotspot|Порог остановки|Запас|Пик DIMM)/i.test(k)).slice(0,6))}
+      <details><summary>Все показания датчиков</summary>{table(rows)}</details>
+    </>:table(rows)}
     {!rows.length&&!showStages&&topic!=="identity"&&<p>Нет измерений по этому параметру.</p>}
     {topic==="buffer"&&r.kind==="gpu"&&r.values.vramLimit&&<p>Размер буфера ограничивает {["","свободная ОЗУ","запас выделения Windows","доступная видеопамять","общая память или неизвестный бюджет","предел тестера","половина памяти OpenCL"][r.values.vramLimit]}. Повторные проходы проверяют тот же буфер.</p>}
-    {["type","vram","buffer","passes","vramErrors","ramErrors","modules","ports","read","smart","wear","compute"].includes(topic)&&<p>{note}</p>}
-    {topic==="heat"&&<p>Запас показывает разницу между порогом остановки тестера и пиком температуры основного датчика.</p>}
+    {["type","vram","buffer","passes","vramErrors","ramErrors","modules","ports","read","smart","wear","compute"].includes(topic)&&<details><summary>О проверке</summary><p>{note}</p></details>}
+    {topic==="heat"&&<p>Запас — сколько градусов оставалось до остановки теста.</p>}
     {all&&<>
       {score!=null&&<div className="bb-evidence">
         <div><span>Полнота данных</span><strong>{score}<small> / 100</small></strong></div>
