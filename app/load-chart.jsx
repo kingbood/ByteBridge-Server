@@ -1,7 +1,7 @@
 import {StressConditions,GraphicsBenchmark} from "./gpu-details";
 import React from "react";
 import {attachMinutes,localMinutes,localChartEligible} from "./passport-minutes.js";
-import {fpsMinutes,bbLoadSummary} from "./tester-profile.js";
+import {fpsMinutes,bbLoadSummary,gpuWarmupSeconds} from "./tester-profile.js";
 
 
 // dxFps counts verified frame pairs per active second, not scene FPS.
@@ -28,7 +28,8 @@ export function ClockHistory({r}){
 }
 
 export function TemperatureHistory({r}){
-  const minutes=Array.from({length:Math.max(0,Math.min(90,Math.ceil(r.seconds/60)))},(_,i)=>{
+  const total=r.seconds+(gpuWarmupSeconds(r.kind,r.values)||0);
+  const minutes=Array.from({length:Math.max(0,Math.min(91,Math.ceil(total/60)))},(_,i)=>{
     const n=r.values["tBin"+Math.floor(i/6)];
     const peak=Number.isSafeInteger(n)&&n>=0&&n<2**48?Math.floor(n/256**(i%6))%256:null;
     return peak||r.values["minute"+(i+1)]||null;
@@ -57,7 +58,7 @@ function MinuteChart({minutes,r,source,fps=false,mhz=false,heat=false}){
           {minutes.map((_,i)=><span key={i}>{i+1}</span>)}
         </div>
       </div>
-      <small>{heat?"Минуты всего теста":"Минуты 3D-теста"}{minWidth>300?" · листайте вправо":""}
+      <small>{heat?"Минуты всего теста":"Минуты 3D-теста"}{heat&&r.values.dxWarmupSec>0?" с учётом прогрева":""}{minWidth>300?" · листайте вправо":""}
         {!heat&&r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
       {source&&<small>{source}</small>}
     </figure>;
@@ -96,7 +97,7 @@ export function LoadChart({r}){
   const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["FPS",<FpsRow key="fps" r={r}/>],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
     ["Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
     ["Время с замерами",v.gpuProof!==1&&Number.isFinite(total)&&time(total)],
-    ["В цели",Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
+    [v.dxWarmupSec>0?"В целевом диапазоне":"В цели",Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
     ["Охлаждение",v.gpuProof!==1&&v.dxCoolingSec>0&&time(v.dxCoolingSec)],
     ["Пик за весь тест",Number.isFinite(r.peaks?.load)&&pct(r.peaks?.load)],
     [v.gpuProof===1?"OpenCL · средняя":"Стресс-тест · средняя",Number.isFinite(v.stressLoad)&&pct(v.stressLoad)]].filter(([,n])=>n);

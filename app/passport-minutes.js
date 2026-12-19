@@ -8,7 +8,8 @@ export function localChartEligible(r){
 function identity(r){
   const v=r.values;
   return JSON.stringify([r.finished,r.model,r.version,r.seconds,r.level||0,r.passes,r.errors,
-    r.unit||null,v.dxMode,v.dxWidth,v.dxHeight,v.dxFrames,v.dxLoad,v.dxObservedSec,v.dxHighSec,r.peaks?.temp]);
+    r.unit||null,v.dxMode,v.dxWidth,v.dxHeight,v.dxFrames,v.dxLoad,v.dxObservedSec,v.dxHighSec,r.peaks?.temp,
+    ...(v.dxWarmupSec==null?[]:[v.dxWarmupSec])]);
 }
 const cacheKey=r=>"bb:gpu-minutes:1:"+r.finished;
 export function localMinutes(r){
@@ -37,7 +38,7 @@ export function attachMinutes(r,file){
   if(!localChartEligible(r)||!plan||plan.kind!=="gpu"||plan.scenario||plan.dxProbe||plan.combined||
     file.buyer||file.version!==r.version||Date.parse(file.finished)!==r.finished||file.model!==r.model||
     plan.seconds!==r.seconds||(plan.level||0)!==(r.level||0)||file.state!==r.state||
-    file.errors!==r.errors||file.passes!==r.passes||!v||!Array.isArray(file.samples)||
+    file.errors!==r.errors||file.passes!==r.passes||!v||!Array.isArray(file.samples)||v.dxWarmupSec!==r.values.dxWarmupSec||
     (r.unit&&file.unitHash!==r.unit)||!Number.isFinite(file.elapsed)||Math.abs(file.elapsed-r.elapsed)>.051||
     ["dxMode","dxWidth","dxHeight","dxFrames","dxLoad","dxObservedSec","dxHighSec","dx70Sec","dxTargetSec","dxErrors"]
       .some(k=>r.values[k]!=null&&(!Number.isFinite(v[k])||Math.abs(r.values[k]-v[k])>.0051)))
@@ -49,7 +50,7 @@ export function attachMinutes(r,file){
     if(!Number.isFinite(s.load)||s.load<0||s.load>100||!Number.isFinite(s.sec))throw Error("Некорректные замеры 3D.");
     sum+=s.load;count++;
   }
-  const values=packRenderMinutes(file.samples,r.seconds);
+  const values=packRenderMinutes(file.samples,r.seconds,v);
   if(!count||!Object.keys(values).length)throw Error("В файле нет замеров загрузки 3D.");
   if(Math.abs(sum/count-r.values.dxLoad)>.01||Math.abs(peak-r.peaks?.temp)>.01)
     throw Error("Замеры не совпадают с паспортом.");

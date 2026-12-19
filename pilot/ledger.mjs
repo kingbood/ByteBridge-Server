@@ -6,13 +6,15 @@ import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
 import {assessCondition} from '../app/condition.js'
-import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,gpuWarmupLimit,validGpuTimeline,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
 export {profiles}
 // A four-hour memory test reports up to 19,202 sensor records. Keep
 // checkpoints small even though the final signed envelope can be larger.
 export const reportBytes=12*1024*1024
 const disk=k=>k==='ssd'||k==='hdd'
-const longest=k=>Math.max(...bbLevelDurations[k])
+// Tickets and live checkpoints precede the signed final plan. Only GPU
+// checkpoints may need the extra minute. validate() binds the actual value.
+const longest=k=>Math.max(...bbLevelDurations[k])+(k==='gpu'?gpuWarmupLimit:0)
 const sampleCap=seconds=>Math.min(19210,Math.ceil(seconds/.75)+8)
 export const hash=s=>createHash('sha256').update(s).digest('hex')
 const token=(n=32)=>randomBytes(n).toString('hex')
@@ -83,11 +85,13 @@ function reportPlan(r,j,seller){
 }
 function validate(r,j,now){
   const grace=(disk(j.kind)||j.kind==='mb')&&j.level?20:5
+  const warmup=gpuWarmupSeconds(j.kind,r?.results)
+  const total=j.seconds+warmup
   check([false,undefined].includes(r?.plan?.scenario)&&[false,undefined].includes(r?.plan?.localSensors)&&
     r?.plan?.cpuProfile==null&&[0,undefined].includes(r?.plan?.cpuThreads))
   check(r?.version==='0.8.0'&&[false,undefined].includes(r.plan?.extended)&&[false,undefined].includes(r.plan?.combined)&&r.plan?.kind===j.kind&&r.plan.seconds===j.seconds&&typeof r.plan.write==='boolean'&&(!r.plan.write||j.kind==='ssd'))
   check(['completed','incomplete','fault'].includes(r.state)&&bound(r.model,512)&&bound(r.vendor,128)&&bound(r.reason,2048))
-  check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=j.seconds+grace)
+  check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=total+grace)
   check(object(r.facts)&&Object.keys(r.facts).length<=1024&&Object.entries(r.facts).every(([k,v])=>k.length<=128&&bound(v,512)))
   check(object(r.results)&&Object.keys(r.results).length<=1024&&Object.entries(r.results).every(([k,v])=>k.length<=128&&Number.isFinite(v)))
   check(Array.isArray(r.missing)&&r.missing.length<256&&r.missing.every(s=>bound(s,512)))
@@ -95,7 +99,7 @@ function validate(r,j,now){
   const start=Date.parse(r.started),end=Date.parse(r.finished)
   check(start>=j.claimed-120000&&end>=start&&Math.abs(now-end)<=120000&&end-start+1500>=r.elapsed*1000)
   check(now-j.claimed+1500>=r.elapsed*1000)
-  checkSamples(r.samples,j.seconds,grace)
+  checkSamples(r.samples,total,grace)
   if(r.state!=='completed')return
   const p=r.results,k=j.kind
   check(!r.errors&&r.model.trim()&&validKey(r.configuration)&&validKey(r.snapshot))
@@ -126,7 +130,7 @@ function validate(r,j,now){
   }
   check(r.samples[0].temp<p.stopC-8)
   if(['gpu','cpu','ram'].includes(k)){
-    check(r.elapsed>=j.seconds&&prev>=j.seconds-3&&r.passes>0&&r.samples.length>j.seconds/2)
+    check(r.elapsed>=total&&prev>=total-3&&r.passes>0&&r.samples.length>total/2)
     check(r.samples[0].sec===0&&r.samples[0].phase==='idle'&&p.activeSec>0&&p.activeSec<=r.elapsed+.05)
     const active=r.samples.filter((s,i)=>i&&!j.points.has(i))
     check(p.tempSamples===active.length)
@@ -136,8 +140,9 @@ function validate(r,j,now){
     near('marginC',p.stopC-peaks.temp)
     if(k==='gpu'){
       check(p.gpuProof===1,400,'Для новой проверки GPU обновите тестер и пройдите полный цикл.')
+      if(Object.hasOwn(p,'dxWarmupSec'))check(validGpuTimeline(r.samples,j.seconds,p,r.elapsed))
       const render=active.filter(s=>s.phase==='render')
-      check(render.length>0&&render[0].sec<=j.seconds*.3+3.25&&render.at(-1).sec>=j.seconds*.8-3.25)
+      check(render.length>0&&render[0].sec<=j.seconds*.3+warmup+3.25&&render.at(-1).sec>=j.seconds*.8+warmup-3.25)
       if(p.dxMode===3)check(r.samples.every(s=>s.hotspot>=5&&s.memoryC>=5))
       const loads=render.map(s=>s.load).filter(Number.isFinite)
       check(loads.every(n=>n>=0&&n<=100)&&(p.dxMode===1||loads.length===render.length))
@@ -166,10 +171,12 @@ function validate(r,j,now){
     const endClocks=stress.filter(s=>s.sec>stress.at(-1).sec-60&&s.mhz>0).map(s=>s.mhz)
     if(startClocks.length>=20&&endClocks.length>=20)near('clockChangePct',(median(endClocks)/median(startClocks)-1)*100)
     else check(p.clockChangePct==null)
-    for(let i=0;i<Math.min(30,j.seconds/60);i++){
-      const rows=active.filter(s=>s.sec>=60*i&&(s.sec<60*(i+1)||i===j.seconds/60-1))
+    for(let i=0;i<Math.min(j.seconds===1800&&warmup?31:30,Math.ceil(total/60));i++){
+      const rows=active.filter(s=>s.sec>=60*i&&(s.sec<60*(i+1)||i===Math.ceil(total/60)-1))
       check(rows.length>0&&Math.abs(Math.max(...rows.map(s=>s.temp))-p['minute'+(i+1)])<.051)
     }
+    // Both raw-file import and the live ledger check the extended GPU schedule above.
+    if(k==='gpu'&&Object.hasOwn(p,'dxWarmupSec'))return
     const phases={gpu:['vram','stress','render','warmVram','bench'],cpu:['ramp','stress','bench'],ram:['fill','verify']}[k]
     check(phases.every(q=>r.samples.some(s=>s.phase===q)))
     const edges=k==='gpu'?[.1,.3,.8,.9].map(t=>t*j.seconds):[30,.8*j.seconds]
@@ -210,7 +217,7 @@ function summary(r,j,id,now,live){
     Object.assign(values,gpuMeasuredGraphs(r.samples,j.seconds,values))
   }
   const peaks={}
-  for(const s of r.samples)for(const k of fields)if(!(s.phase==="render"&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
+  for(const s of r.samples)for(const k of fields)if(!((s.phase==="render"||s.phase==="gpuWarmup")&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
   const incomplete=!live&&r.state==='completed'
   return {id,signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,...(j.level?{level:j.level}:{}),elapsed:r.elapsed,
     state:incomplete?'incomplete':r.state,reason:incomplete?'Не получены все контрольные замеры. Нужна ручная проверка.':r.reason,
@@ -317,7 +324,7 @@ export function ledger(db,key,clock=Date.now){
     check(sellerPlan!==null,409,"В паспорте нет параметров проверки")
     // Unclaimed tickets still expire after 15 min. The native client chooses
     // a level after claiming, so allow a full run plus 15 min for setup.
-    const duration=sellerPlan?.seconds??(seller?j.seconds:longest(j.kind))
+    const duration=seller?(sellerPlan?.seconds??j.seconds)+(j.kind==='gpu'?gpuWarmupLimit:0):longest(j.kind)
     run('UPDATE jobs SET expires=? WHERE id=?',now+(duration+900)*1000,j.id)
     cal.claim(j.id,build)
     return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,sellerPlan,seconds:sellerPlan?.seconds??j.seconds,live:true,challenge:nonce}

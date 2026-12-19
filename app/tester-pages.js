@@ -9,7 +9,7 @@ import {compare} from "./identity.js";
 import {seeds} from "./parts.js";
 // Private handoff for the static GitHub Pages build. No trust is placed in
 // reports from a seller-controlled computer. No Worker API accepts these.
-import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
+import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,validGpuTimeline,profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
 // Append only, matching the compact metric order in Core/Pages.cs.
 const metricNames="activeSec stopC tempSamples idleC meanC marginC stressLoad stressMhz stressWatts earlyRate lateRate rateChangePct clockChangePct thermalFlags throttleReads slowdownFlags powerFlags sensorLosses minTjMarginC wheaEvents displayResets diskEvents availableRamMiB availableCommitMiB gpuPreflightErrors vramBufferMiB vramSegments vramPatterns vramHostWords vramInitialRounds vramWarmRounds vramRounds vramErrors computeErrors integerErrors integerRuns checkedGflops dxWidth dxHeight dxFrames dxErrors dxPixels dxFps dxActiveSec dxHresult vramSec stressSec renderSec warmVramSec benchSec rampSec fillSec verifySec workers shaErrors sha256MiBs cpuFloatChecks cpuFloatErrors cpuIntegerChecks cpuIntegerErrors bufferMiB ramErrors ramPatterns ramVerifiedMiB smartSamples readCoveragePct sampleMiB sampleReadMiBs readErrors readMaxMs slowReads availableSpare spareThreshold unsafeShutdowns powerOnHours percentageUsed pending reallocated mediaErrors criticalWarning uncorrectable minute1 minute2 minute3 minute4 minute5 minute6 minute7 minute8 minute9 minute10 minute11 minute12 minute13 minute14 minute15".split(" ");
 function expand(r){
@@ -91,7 +91,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.28",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.29",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -171,6 +171,7 @@ function validate(r,job){
   ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
   ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);
   ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,r.kind==="gpu"?256:128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
+  if(Object.hasOwn(r.values,"dxWarmupSec"))ensure(r.elapsed<=r.seconds+gpuWarmupSeconds(r.kind,r.values)+5);
   if(r.state==="completed"){
     ensure(r.errors===0&&r.model.trim());
     if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&(r.level||[1200,1800].includes(r.seconds))&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester и повторите проверку GPU с выбранным уровнем.");
@@ -194,7 +195,7 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
     const peaks={},facts={},values={};
     for(const sample of x.samples){
       for(const field of ["temp","hotspot","memoryC","load","mhz","memoryMhz","watts","rpm","rate"]){
-        if(field==="rate"&&sample?.phase==="render")continue;
+        if(field==="rate"&&(sample?.phase==="render"||sample?.phase==="gpuWarmup"))continue;
         const v=sample?.[field];
         if(Number.isFinite(v))peaks[field]=Math.max(peaks[field]??-Infinity,v);
       }
@@ -202,11 +203,16 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
     for(const [k,v] of Object.entries(x.results)){
       if(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/.test(k)&&!["constructor","prototype","readWorstOffset","ramFaultOffset","ramFaultBits","ramFaultPattern","cpuFaultWorker","cpuFaultElement"].includes(k)&&Number.isFinite(v))values[k]=v;
     }
+    const warmup=gpuWarmupSeconds(p.kind,x.results);
+    if(!Number.isFinite(warmup)||!warmup&&x.samples.some(s=>s?.phase==="gpuWarmup"))
+      fail("Неверные данные прогрева GPU.");
     if(p.kind==="gpu"){
       if(values.gpuProof===1){
         if(![1,2,3].includes(p.gpuMode)||p.gpuMode!==values.dxMode||values.dxWidth!==(p.renderWidth||640)||
-          x.samples.some(s=>!s||!Number.isFinite(s.sec)||!Number.isFinite(s.temp)||s.temp<5||s.temp>=values.stopC||
-            s.phase==="render"&&(s.sec<p.seconds*.3-.001||s.sec>p.seconds*.8+3)))
+          (Object.hasOwn(values,"dxWarmupSec")?
+            !validGpuTimeline(x.samples,p.seconds,values,x.elapsed)||finished-started+1500<x.elapsed*1000:
+            x.samples.some(s=>!s||!Number.isFinite(s.sec)||!Number.isFinite(s.temp)||s.temp<5||s.temp>=values.stopC||
+              s.phase==="render"&&(s.sec<p.seconds*.3-.001||s.sec>p.seconds*.8+3))))
           fail("Параметры или датчики GPU не совпадают с отчётом.");
         const measured=measuredLoadTimes(x.samples,p.gpuMode,values,p.seconds);
         if(Object.entries(measured).some(([k,n])=>n!==values[k]))fail("Длительность нагрузки не совпадает с замерами.");

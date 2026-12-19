@@ -367,7 +367,7 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
       const bytes=Buffer.from(JSON.stringify({job,...data}))
       return {payload:bytes.toString('base64'),signature:sign('sha256',bytes,{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64')}
     }
-    const plan={kind,level,seconds,write:false,...(kind==='gpu'?{gpuMode:results.dxMode,renderWidth:640}:{})}
+    const plan={kind,level,seconds,write:false,...(kind==='gpu'?{gpuMode:results.dxMode,renderWidth:results.dxWidth}:{})}
     const start=time,samples=[],temp=order?32:30
     const binding=interrupted?hash('device/'+job):undefined
     let nonce=challenge,seq=0,next=0,offset=0,pause=0
@@ -375,7 +375,7 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
       const phase=phases(sec)
       // A single short burst. The two boundary intervals do not count as either 70–85 or 90+.
       const load=results.dxPulseCount===1?(sec>=900&&sec<=908?100:75):results.dxLoad
-      samples.push({sec,phase,...(kind==='mb'?{}:{temp}),...(phase==='render'?{load}:{}),
+      samples.push({sec,phase,...(kind==='mb'?{}:{temp}),...(phase==='render'?{load}:phase==='gpuWarmup'?{load:100}:{}),
         ...(results.dxMode===3?{hotspot:48,memoryC:44}:{}),
         ...(kind==='ram'?{hotspot:null,memoryC:35,mhz:1800,memoryMhz:null,watts:null,rpm:null,load:40,rate:null}:{})})
       time=start+sec*1000+pause
@@ -383,10 +383,10 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
         nonce=authority.receive(envelope({seq:seq++,nonce,binding,samples:samples.slice(offset)}),true).nonce
         offset=samples.length;next=sec+15
       }
-      if(interrupted&&sec===120){
-        // The worker has a safe checkpoint at 120 s. Simulate an additional
+      if(interrupted&&sec===(results.dxWarmupSec?1890:120)){
+        // The worker has a safe checkpoint. Simulate an additional
         // live packet after that point, then a reboot before another safe save.
-        const tail=[{...samples.at(-1),sec:135}]
+        const tail=[{...samples.at(-1),sec:sec+15}]
         time+=15000
         authority.receive(envelope({seq,nonce,binding,samples:tail}),true)
         pause=3600000
@@ -433,6 +433,17 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
       reject({results:{...results,dxAdaptive:2}})
       if(results.dxLoad>95)reject({results:{...results,dxAdaptive:undefined}})
     }
+    if(results.dxWarmupSec){
+      for(const dxWarmupSec of [-1,60.01,59.999,undefined,58])
+        reject({results:{...results,dxWarmupSec}})
+      reject({elapsed:seconds})
+      reject({samples:samples.map(s=>s.phase==='gpuWarmup'?{...s,phase:'render'}:s)})
+      reject({samples:samples.map(s=>s.sec===1650?{...s,temp:results.stopC}:s)})
+      reject({samples:samples.map(s=>s.sec===1651?{...s,temp:null}:s)})
+      reject({samples:samples.map(s=>s.sec===1652?{...s,sec:1648}:s)})
+      reject({samples:samples.map(s=>s.sec===1700?{...s,load:0}:s)})
+      reject({results:{...results,dxObservedSec:seconds/2+1}})
+    }
     if(results.dx70Sec!=null){
       reject({results:{...results,dx70LongestSec:800}})
       reject({results:{...results,dxAdaptive:1}})
@@ -451,6 +462,14 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
     assert.equal(record.live,true)
     assert.equal(record.summary.level,level)
     assert.equal(record.summary.seconds,seconds)
+    if(results.dxWarmupSec){
+      assert.equal(record.summary.elapsed,seconds+60)
+      assert.equal(record.summary.values.dxLoad,77)
+      assert.equal(record.summary.values.dxHighSec,0)
+      assert.equal(record.summary.values.dxProfileSec,seconds/2-(interrupted?2:1))
+      assert.equal(record.summary.values.tBin15,temp)
+      assert.equal(record.summary.values.dxMin0%128,78)
+    }
     if(results.dxPulseCount===1){
       const evidence=bbLoadSummary(record.summary)
       assert(evidence.adaptive.passed)
@@ -476,6 +495,11 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
     {pnpGroupErrors:0,boardPnpErrors:0,boardObservationSec:1800,boardPnpScans:41,boardPnpDevices:82,boardPnpAdded:0,boardPnpRemoved:0})
   run('ram',3,14400,.75,t=>!t?'idle':t%60<30?'fill':'verify',{'ОЗУ, МиБ':'8192'},
     {stopC:70,ramPatterns:12,ramErrors:0,bufferMiB:64,ramVerifiedMiB:65536,fillSec:7200,verifySec:7200})
+  run('gpu',3,5400,1,t=>!t?'idle':t<540?'vram':t<1620?'stress':t<1680?'gpuWarmup':t<4380?'render':t<4920?'warmVram':'bench',
+    facts,{stopC:80,gpuPreflightErrors:0,vramPatterns:12,dxWarmupSec:60,dxWarmupDraws:200,dxWarmupReady:1,
+      dxFrames:600,dxPixels:600*3840*2160,dxWidth:3840,dxHeight:2160,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:77,
+      vramSec:540,stressSec:1080,renderSec:2700,warmVramSec:540,benchSec:540,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,
+      integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,checkedGflops:312},1024,5460)
   for(const evidence of [
     {}, // Plain standard mode without pulse extensions.
     {dxLoad:76,dxPulseCount:2,dxObservedSec:1349,dxTargetSec:1349,dxHighSec:0,dxLongestHighSec:0},

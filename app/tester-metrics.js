@@ -3,6 +3,7 @@ const peaks={
   watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
 };
 const result={
+  dxWarmupSec:"Подготовка 3D вне зачётного времени, с",dxWarmupDraws:"Отрисовки при подготовке 3D",dxParallelBatches:"Параллельные пакеты",
   dxProfileSec:"Время от порога режима, с",dxProfileLongestSec:"От порога режима подряд, с",
   dxQueueDepth:"Глубина очереди",dxOverlapPairs:"Пар с перекрытием рендеринга и сверки",
   dxSleepSec:"Паузы программы в 3D, с",dxCpuCheckSec:"Сверка на процессоре, с",dxMapWaitSec:"Ожидание данных GPU, с",

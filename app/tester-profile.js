@@ -1,6 +1,57 @@
 // Versioned requirements for a new marketplace passport, independent of optional sensors.
 export const gpuDurations=[900,1200,1800];
 export const gpuWidths=[640,960,1280,1600,1920,2560,3840];
+// The signed plan and the required DirectX duration exclude the extra warm-up.
+// Only an explicit, bounded GPU extension may move the active clock.
+export const gpuWarmupLimit=60;
+export function gpuWarmupSeconds(kind,values){
+  if(!Object.hasOwn(values??{},"dxWarmupSec"))return 0;
+  const t=values.dxWarmupSec;
+  return kind==="gpu"&&Number.isFinite(t)&&t>=0&&t<=gpuWarmupLimit&&
+    Math.round(t*100)/100===t?t:NaN;
+}
+// Shared by the signed ledger and local raw-file import. Untrusted samples
+// cannot move the render window, replace a phase, or hide lost sensors.
+export function validGpuTimeline(samples,seconds,v,elapsed){
+  const warmup=gpuWarmupSeconds("gpu",v), total=seconds+warmup;
+  if(![1200,1800,2700,5400].includes(seconds)||!Number.isFinite(warmup)||
+     !Number.isFinite(elapsed)||elapsed<total||elapsed>total+3||!Array.isArray(samples)||
+     samples.length>Math.ceil((total+3)/.75)+8||samples[0]?.phase!=="idle"||samples[0].sec!==0||
+     !(samples.at(-1)?.sec>=total-3))return false;
+  const start=seconds*.3+warmup,end=start+seconds/2;
+  const windows=[
+    ["vram",0,seconds*.1],["stress",seconds*.1,seconds*.3],
+    ...(warmup?[["gpuWarmup",seconds*.3,start]]:[]),
+    ["render",start,end+3],["warmVram",end,seconds*.9+warmup],["bench",seconds*.9+warmup,elapsed]
+  ];
+  let prev=0,phase=-1,idles=0,hot=v.dxMode===3,memory=hot;
+  let first=Infinity,last=-Infinity,sum=0,count=0;
+  for(const s of samples){
+    if(!Number.isFinite(s?.sec)||s.sec<prev||s.sec-prev>=3.25||s.sec>elapsed+.006||
+       !Number.isFinite(s.temp)||s.temp<5||s.temp>=v.stopC||
+       (s.load!=null&&(!Number.isFinite(s.load)||s.load<0||s.load>101)))return false;
+    prev=s.sec;
+    hot||=s.hotspot!=null;
+    memory||=s.memoryC!=null;
+    if(hot&&(!Number.isFinite(s.hotspot)||s.hotspot<5||s.hotspot>=(v.hotspotStopC??92))||
+       memory&&(!Number.isFinite(s.memoryC)||s.memoryC<5||s.memoryC>=(v.vramStopC??88)))return false;
+    if(s.phase==="idle"){idles++;continue}
+    const index=windows.findIndex(([name])=>name===s.phase);
+    // Warm-up is rounded to centiseconds. A very short one can fit between polls.
+    if(index<0||index<phase||index>phase+1&&!(phase===1&&s.phase==="render"&&warmup<=3.25)||
+       s.sec<windows[index][1]-.006||s.sec>windows[index][2]+.006)return false;
+    phase=index;
+    if(s.phase==="render"){
+      if(s.load>100||s.load==null&&v.dxMode!==1)return false;
+      if(s.load!=null){sum+=s.load;count++}
+      first=Math.min(first,s.sec);
+      last=s.sec;
+    }
+  }
+  return phase===windows.length-1&&first<=start+3.25&&last>=end-3.25&&
+    idles===1+(v.resumeCount??0)&&v.tempSamples===samples.length-idles&&
+    count>0&&Math.abs(v.dxLoad-sum/count)<=.0051;
+}
 export const profiles={gpu:900,cpu:900,ram:900,ssd:60,hdd:120,mb:0};
 export const memoryFields=/^(?:Модуль \d+|(?:Настроено|Паспортная скорость) \d+, MT\/s|SPD \d+ · [^, ]{1,24}, нс)$/u;
 export const boardFields=["Устройства PCI / PCIe","Контроллеры SATA","USB","Сеть","Аудио"];
@@ -72,7 +123,7 @@ function extendedCycle(r){
     else for(const key of Object.keys(limits))limits[key]*=r.seconds/900;
   }
   if(Object.entries(limits).some(([name,max])=>!(p[name]>0&&p[name]<=max+3)))return false;
-  const total=Object.keys(limits).reduce((sum,name)=>sum+p[name],0);
+  const total=Object.keys(limits).reduce((sum,name)=>sum+p[name],gpuWarmupSeconds(k,p));
   if(total>r.elapsed+.1)return false;
   if(k==="cpu")return p.cpuIntegerErrors===0&&integer(p.cpuIntegerChecks,64)&&p.cpuIntegerChecks===p.cpuFloatChecks&&p.cpuIntegerChecks===r.passes*16;
   if(k==="ram")return p.ramPatterns===12&&r.passes>=12&&p.ramVerifiedMiB===r.passes*p.bufferMiB;
@@ -95,6 +146,10 @@ function extendedCycle(r){
 const loadCounters=["dxObservedSec","dxHighSec","dxLongestHighSec","dxTargetSec"];
 function bbValidLoadTimes(r){
   const v=r.values, has=k=>Object.hasOwn(v,k);
+  if(has("dxWarmupSec")&&(!Number.isFinite(gpuWarmupSeconds(r.kind,v))||v.gpuProof!==1||r.version!==currentTester||
+     v.dxObservedSec>r.seconds/2))return false;
+  if(has("dxWarmupReady")&&(!has("dxWarmupSec")||![0,1].includes(v.dxWarmupReady)))return false;
+  if(has("dxWarmupDraws")&&(!has("dxWarmupSec")||!integer(v.dxWarmupDraws)))return false;
   if(has("dxAdaptive")&&(r.kind!=="gpu"||v.dxMode!==3||v.dxAdaptive!==1||!has("dxObservedSec")))return false;
   if(has("dxPulseCount")&&(r.kind!=="gpu"||v.dxMode!==2||!Number.isSafeInteger(v.dxPulseCount)||v.dxPulseCount<0||v.dxPulseCount>Math.ceil(r.seconds/60)))return false;
   if(has("dx70Sec")||has("dx70LongestSec")){
@@ -211,7 +266,9 @@ export function validCycle(r){
     return k==="hdd"?p.pending===0&&p.reallocated===0&&p.sampleMiB===256&&p.sampleReadMiBs>0:
       (p.sampleMiB===128&&p.sampleReadMiBs>0||p.fileReadMiBs>0&&p.writtenMiB===64&&p.writeMiBs>0);
   }
-  if(!(r.elapsed>=r.seconds&&r.elapsed<=r.seconds+5&&integer(r.passes,1)&&p.activeSec>0&&p.activeSec<=r.elapsed+.05&&integer(p.tempSamples,r.seconds/2)))return false;
+  const elapsedPlan=r.seconds+gpuWarmupSeconds(k,p);
+  const grace=Object.hasOwn(p,"dxWarmupSec")?3:5;
+  if(!(r.elapsed>=elapsedPlan&&r.elapsed<=elapsedPlan+grace&&integer(r.passes,1)&&p.activeSec>0&&p.activeSec<=r.elapsed+.05&&integer(p.tempSamples,Math.ceil(elapsedPlan/2))))return false;
   if(k==="gpu")return p.gpuPreflightErrors===0&&p.vramErrors===0&&p.computeErrors===0&&p.integerErrors===0&&
     integer(p.integerRuns,1)&&integer(p.vramInitialRounds,8)&&integer(p.vramWarmRounds,8)&&integer(p.vramRounds,p.vramInitialRounds+p.vramWarmRounds)&&
     p.vramBufferMiB>=32&&p.vramBufferMiB<=(r.version===currentTester?8192:2048)&&p.vramBufferMiB%16===0&&p.checkedGflops>0&&(p.thermalFlags==null||p.thermalFlags===0);
@@ -224,13 +281,14 @@ export const gpuLoadTargets=["","Слабый · цель 40–60%","Станд�
 
 // Same active-time bins as Core/GpuLoadEvidence.cs. Seven 7-bit codes fit
 // exactly in a JS number. Zero means no reading, code 1 means measured 0%.
-export function packRenderMinutes(samples,seconds){
+export function packRenderMinutes(samples,seconds,values={}){
   const packed={};
-  if(![1200,1800,2700,5400].includes(seconds))return packed;
+  const start=seconds*.3+gpuWarmupSeconds("gpu",values);
+  if(![1200,1800,2700,5400].includes(seconds)||!Number.isFinite(start))return packed;
   const bins=Array.from({length:Math.ceil(seconds/120)},()=>[0,0]);
   for(const s of samples){
     if(s?.phase!=="render"||!Number.isFinite(s.sec)||!Number.isFinite(s.load)||s.load<0||s.load>100)continue;
-    const t=s.sec-seconds*3/10;
+    const t=s.sec-start;
     if(t<0||t>=seconds/2)continue;
     const bin=bins[Math.floor(t/60)];
     bin[0]+=s.load;
@@ -275,10 +333,14 @@ export function fpsMinutes({seconds,values:v}){
 export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
   // Match Core/GpuLoadEvidence.cs. The old intensive profile stops at 95%.
   const [min,max]=[[0,0],[40,60],[70,85],[90,values.dxAdaptive===1?100:95]][mode];
+  const warmup=gpuWarmupSeconds("gpu",values);
+  const timed=Object.hasOwn(values,"dxWarmupSec");
+  const from=timed?duration*300+Math.round(warmup*1000):0;
+  const to=timed?from+duration*500:Infinity;
   let prev=null,latest=-1,observed=0,high=0,streak=0,longest=0,target=0;
   let adaptive=0,run=0,best=0;
   for(const sample of samples){
-    if(!Number.isFinite(sample.sec)||sample.sec<0||sample.sec>duration+3){
+    if(!Number.isFinite(sample.sec)||sample.sec<0||sample.sec>duration+warmup+3){
       prev=null;streak=run=0;continue;
     }
     const time=Math.round(sample.sec*1000),load=sample.load;
@@ -286,8 +348,9 @@ export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
     if(time<latest||sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
       prev=null;streak=run=0;continue;
     }
-    const dt=prev?time-prev.time:0;
-    if(dt>0&&dt<=2000){
+    // Test the raw gap first. Clipping cannot turn a sensor outage into evidence.
+    const dt=prev&&time-prev.time<=2000?Math.min(time,to)-Math.max(prev.time,from):0;
+    if(dt>0){
       observed+=dt;
       if(load>=90&&prev.load>=90){
         high+=dt;streak+=dt;longest=Math.max(longest,streak);
@@ -322,7 +385,7 @@ export function gpuLoadPassed({values:v,seconds}){
   const {dxObservedSec:seen,dxProfileSec:met,dxProfileLongestSec:best}=v;
   const time=n=>Number.isFinite(n)&&n>=0&&Math.abs(n*100-Math.round(n*100))<1e-6;
   return v.gpuProof===1&&[1,2,3].includes(v.dxMode)&&[seen,met,best].every(time)&&
-    seen>=plan*.9&&seen<=plan+2&&met>=plan*.8&&met<=seen&&best>=60&&best<=met&&
+    seen>=plan*.9&&seen<=plan+(Object.hasOwn(v,"dxWarmupSec")?0:2)&&met>=plan*.8&&met<=seen&&best>=60&&best<=met&&
     best>=v.dxLongestHighSec&&met>=v.dxHighSec&&met>=v.dxTargetSec&&
     (v.dxMode===3?met===v.dxHighSec&&best===v.dxLongestHighSec:met+.001>=v.dxTargetSec+v.dxHighSec)&&
     (v.dx70Sec==null||v.dx70Sec===met&&v.dx70LongestSec===best)&&v.dxErrors===0&&v.dxFrames>=60;
@@ -348,16 +411,17 @@ export function gpuBenchPassed({values:v}){
 // Rebuild the public graphs from sensor samples in attestations and file imports.
 // Match the tester’s midpoint-to-even clock and temperature rounding.
 export function gpuMeasuredGraphs(samples,seconds,values){
-  const packed=packRenderMinutes(samples,seconds);
-  if(values.gpuProof!==1||![1200,1800,2700,5400].includes(seconds))return packed;
+  const warmup=gpuWarmupSeconds("gpu",values);
+  const packed=packRenderMinutes(samples,seconds,values);
+  if(values.gpuProof!==1||![1200,1800,2700,5400].includes(seconds)||!Number.isFinite(warmup))return packed;
   const nearest=n=>n%1===.5?Math.floor(n/2+.5)*2:Math.round(n);
   const clocks=Array.from({length:Math.ceil(seconds/120)},()=>[0,0]);
-  const temps=Array(seconds/60).fill(0);
+  const temps=Array(Math.ceil((seconds+warmup)/60)).fill(0);
   for(const s of samples){
-    if(!Number.isFinite(s?.sec)||s.sec<0||s.sec>seconds||s.phase==="idle")continue;
+    if(!Number.isFinite(s?.sec)||s.sec<0||s.sec>seconds+warmup||s.phase==="idle")continue;
     const i=Math.min(temps.length-1,Math.floor(s.sec/60));
     if(s.temp>0&&s.temp<=255)temps[i]=Math.max(temps[i],nearest(s.temp));
-    const t=s.sec-seconds*.3;
+    const t=s.sec-(seconds*.3+warmup);
     if(s.phase==="render"&&t>=0&&t<seconds/2&&s.mhz>0&&s.mhz<=8191){
       const bin=clocks[Math.floor(t/60)];
       bin[0]+=s.mhz;bin[1]++;

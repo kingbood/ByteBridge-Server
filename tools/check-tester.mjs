@@ -39,6 +39,13 @@ async function checkPilotNotebook(report){
    vramHostWords:49152,dxLoad:50,dxObservedSec:t-1,dxTargetSec:t-1,dxLongestHighSec:0,dxHighSec:0,
    dxProfileSec:t-1,dxProfileLongestSec:t-1,sceneFrames:1200,sceneAvg:1200/t,
    gfxVersion:1,gfxSec:30,gfxPairs:600,gfxFps:40,gfxErrors:0,gfxIterations:96});
+ for(const width of [640,1920,2560,3840]){
+   Object.assign(gpu.values,{dxWidth:width,dxHeight:width*9/16,dxPixels:gpu.values.dxFrames*width*width*9/16});
+   assert(validCycle(gpu));
+ }
+ gpu.elapsed+=16.75;
+ gpu.finished+=16750;
+ Object.assign(gpu.values,{dxWarmupSec:16.75,dxWarmupDraws:60,dxWarmupReady:1});
    async function packet(raw,secret){
      const payload=Buffer.from(JSON.stringify(raw)),key=Buffer.from(await exportKey(lot,secret),"hex");
      return {schema:"bb-nb-export-1",payload:payload.toString("base64"),mac:createHmac("sha256",key).update(payload).digest("hex")};
@@ -62,6 +69,8 @@ async function checkPilotNotebook(report){
    await req("seller","attachLaptop",lot,{report:await packet(full,next)});
    const sale=(await req("buyer")).lots[0];
    assert(sale.notebookBound&&sale.laptopReport.complete&&!sale.invalidSignature);
+   assert.equal(sale.laptopReport.stages.at(-1).values.dxWarmupSec,16.75);
+   assert.equal(sale.laptopReport.stages.at(-1).values.dxWidth,3840);
    assert(!JSON.stringify(sale).includes(info.fingerprint));
    const original=JSON.parse(db.prepare("SELECT data FROM lots WHERE id=?").get(lot).data);
    assert(!authority.validNotebook("seller",lot,{...original,name:"Other"}));
@@ -193,7 +202,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.28");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.29");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -208,7 +217,7 @@ async function fixture(task,state="completed",values={},duration,level,raw=false
       cpu:{shaErrors:0,cpuFloatErrors:0,cpuIntegerChecks:256,cpuIntegerErrors:0,cpuFloatChecks:256,rampSec:30,stressSec:690,benchSec:180,sha256MiBs:123},ram:{fillSec:400,verifySec:400,ramPatterns:12,ramVerifiedMiB:1024,ramErrors:0,bufferMiB:64},ssd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:128,sampleReadMiBs:612},
       hdd:{smartSamples:2,readErrors:0,readMaxMs:42,slowReads:0,readCoveragePct:.0128,sampleMiB:256,sampleReadMiBs:120,pending:0,reallocated:0},mb:{pnpGroupErrors:0}})[cat]};
   const r={v:2,level,buyer,signed:true,identified:true,condition:{grade:"A"},grade:"A",stars:5,score:100,version:"0.8.0",kind:cat,seconds,model:"Test only",state,finished:Date.now(),reason:"Fixture",
-    elapsed:seconds,passes:16,errors:state==="fault"?1:0,values:{...defaultValues,...values},peaks:{temp:42,...(values.dxMode===3&&values.dxLoad===93?{hotspot:52,memoryC:49}:{})},facts:{SMART:"Good",BIOS:"2.0","Опрошено устройств PnP":"16"},absent:[],missingCount:0};
+    elapsed:seconds+(values.dxWarmupSec??0),passes:16,errors:state==="fault"?1:0,values:{...defaultValues,...values},peaks:{temp:42,...(values.dxMode===3&&values.dxLoad===93?{hotspot:52,memoryC:49}:{})},facts:{SMART:"Good",BIOS:"2.0","Опрошено устройств PnP":"16"},absent:[],missingCount:0};
   if(level&&["ssd","hdd"].includes(cat)){
     r.facts["Ёмкость, байт"]="1073741824";
     r.passes=values.readOps;
@@ -825,4 +834,51 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   const graph=gpuMeasuredGraphs([{sec:810,phase:"render",mhz:900,temp:65.5},{sec:870,phase:"render",mhz:950.5,temp:61}],2700,proof);
   assert.equal(graph.mhzBin0,900+950*8192);
   assert.equal(graph.tBin2,66*256+61*256**2);
+
+  const warm={...proof,dxWarmupSec:60,dxWarmupDraws:60,dxWarmupReady:1,dxWidth:2560,dxHeight:1440,
+    dxPixels:600*2560*1440,tempSamples:1260,minute21:42};
+  const job=issue("gpu");
+  await page.accept(await fixture(job,"completed",warm,1200,1));
+  const warmed=JSON.parse(rows.get(job.id).data).hardwareCheck;
+  assert.equal(warmed.elapsed,1260);
+  assert.equal(assessCondition(warmed).grade,"A");
+  assert(!validCycle({...warmed,elapsed:1200}));
+  for(const invalid of [{dxWarmupSec:60.01},{dxWarmupSec:-1},{dxWarmupSec:59.999},
+    {dxWarmupDraws:-1},{dxWarmupReady:2},{dxObservedSec:600.01}]){
+    assert(!validCycle({...warmed,values:{...warmed.values,...invalid}}));
+  }
+  const render=sec=>({phase:"render",sec,load:95});
+  const window=measuredLoadTimes([419,420,421,1019,1020,1021].map(render),2,warm,1200);
+  assert.equal(window.dxProfileSec,2);
+  assert.equal(window.dxHighSec,2);
+  assert.equal(window.dxProfileLongestSec,1);
+  assert.equal(measuredLoadTimes([418,421].map(render),2,warm,1200).dxObservedSec,0);
+  const shifted=gpuMeasuredGraphs([
+    {sec:869.5,phase:"gpuWarmup",load:100,mhz:1500,temp:69},
+    {sec:870,phase:"render",load:77,mhz:900,temp:65.5},
+    {sec:930,phase:"render",load:80,mhz:950.5,temp:61},
+    {sec:2759,phase:"bench",temp:48}
+  ],2700,warm);
+  assert.equal(shifted.mhzBin0,900+950*8192);
+  assert.equal(shifted.tBin7,48*256**3);
+  assert.deepEqual(renderMinutes({values:shifted,seconds:2700}).slice(0,2),[77,80]);
+  // The local JSON path must reject an early start and a lost sensor, even
+  // with otherwise plausible summary counters and a successful final state.
+  const draft=issue("gpu"),raw=await fixture(draft,"completed",warm,1200,1,true);
+  raw.plan={...raw.plan,gpuMode:2,renderWidth:2560};
+  raw.started=new Date(+raw.finished-1260000);
+  raw.samples=Array.from({length:1261},(_,sec)=>{
+    const phase=!sec?"idle":sec<120?"vram":sec<360?"stress":sec<420?"gpuWarmup":sec<1020?"render":sec<1140?"warmVram":"bench";
+    return {phase,sec,temp:42,load:phase==="gpuWarmup"?100:78,mhz:910};
+  });
+  const attach=samples=>page.importLocal(draft.id,new Blob([JSON.stringify({...raw,samples})]));
+  for(const change of [{temp:null},{temp:70},{phase:"render"},{sec:396}]){
+    await assert.rejects(attach(raw.samples.map(s=>s.sec===400?{...s,...change}:s)));
+  }
+  globalThis.confirm=()=>true;
+  await attach(raw.samples);
+  const imported=JSON.parse(rows.get(draft.id).data).hardwareCheck;
+  assert.deepEqual(renderMinutes(imported),Array(10).fill(78));
+  assert.equal(imported.values.dxProfileSec,599);
+  assert.equal(imported.values.dxHighSec,0);
 }

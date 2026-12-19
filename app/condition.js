@@ -1,4 +1,4 @@
-import {currentTester,validCycle,boardFields,profiles,bbLoadSummary} from "./tester-profile.js";
+import {currentTester,validCycle,boardFields,profiles,bbLoadSummary,gpuWarmupSeconds} from "./tester-profile.js";
 
 // BB-1 describes one run. Never accept a seller's grade or score.
 // Check the reported safety limits against the profile requirements. Keep the rules identical for Pages, the API and signed receipts.
@@ -24,7 +24,7 @@ export function assessLegacyCondition(r){
   const invalid=missing("Данные неполны или противоречат друг другу. Повторите проверку.");
   if(!v||!p||!f||typeof r.model!=="string"||!validCycle(r)||
     !count(r.passes)||p.load>101||v.stressLoad<0||v.stressLoad>101||
-    !Number.isFinite(r.elapsed)||r.elapsed<0||r.elapsed>r.seconds+(r.level&&["ssd","hdd","mb"].includes(k)?20:5)||
+    !Number.isFinite(r.elapsed)||r.elapsed<0||r.elapsed>r.seconds+gpuWarmupSeconds(k,v)+(r.level&&["ssd","hdd","mb"].includes(k)?20:5)||
     Object.values(v).some(n=>!Number.isFinite(n))||Object.values(p).some(n=>!Number.isFinite(n)||n<0))return invalid;
   const steps=[];
   let total=100,limit=100;
