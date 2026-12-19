@@ -49,13 +49,13 @@ export function receiveTesterResult(id,job){
         credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
         headers:{'X-ByteBridge-Job':proof},signal:AbortSignal.timeout(12000)
       })
-      if(res.status!==200||!(Number(res.headers.get('Content-Length'))<=1900))return
+      if(res.status!==200||!(Number(res.headers.get('Content-Length'))<=(job.kind==="gpu"?16100:1900)))return
       const hash=await res.text(),start='#bb-result/'+id+'.'
       if(hash===profile&&valid()){
         location.hash='profile'
         return
       }
-      if(!hash.startsWith(start)||!/^[-_A-Za-z0-9]{40,1760}$/.test(hash.slice(start.length)))return
+      if(!hash.startsWith(start)||!/^[-_A-Za-z0-9]{40,16000}$/.test(hash.slice(start.length)))return
       // Authenticate before changing the URL. The normal return handler then
       // validates the report and re-reads the latest draft from local storage.
       const raw=Uint8Array.from(atob(hash.slice(start.length).replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))

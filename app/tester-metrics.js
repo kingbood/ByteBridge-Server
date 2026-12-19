@@ -3,6 +3,15 @@ const peaks={
   watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
 };
 const result={
+  dxProfileSec:"Время от порога режима, с",dxProfileLongestSec:"От порога режима подряд, с",
+  dxQueueDepth:"Глубина очереди",dxOverlapPairs:"Пар с перекрытием рендеринга и сверки",
+  dxSleepSec:"Паузы программы в 3D, с",dxCpuCheckSec:"Сверка на процессоре, с",dxMapWaitSec:"Ожидание данных GPU, с",
+  dxStressDraws:"Дополнительные отрисовки без сверки",
+  clBenchActiveSec:"Вычисления OpenCL в бенчмарке, с",gfxVersion:"Версия графического бенчмарка",gfxIterations:"Бенчмарк · итерации шейдера",
+  gfxSec:"Бенчмарк · время, с",gfxPairs:"Бенчмарк · сверено пар",gfxErrors:"Бенчмарк · ошибки",
+  vramTotalMiB:"Выделенная видеопамять карты, МиБ",vramCheckedMiB:"Проверенный буфер, МиБ",
+  vramCoveragePct:"Доля видеопамяти, %",gpuPcieIdleGen:"PCIe · поколение до теста",
+  gpuPcieIdleWidth:"PCIe · линии до теста",gpuPcieRenderGen:"PCIe · пиковое поколение в 3D",gpuPcieRenderWidth:"PCIe · пик активных линий в 3D",
   resumeCount:"Продолжений после перерыва",
   readUniqueMiB:"Уникально прочитано, МиБ",readSec:"Время чтения, с",
   boardObservationSec:"Наблюдение за платой, с",boardPnpScans:"Опросы PnP",boardPnpDevices:"Устройства PnP при последнем опросе",

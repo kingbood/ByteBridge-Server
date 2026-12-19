@@ -1,4 +1,5 @@
-import {LoadChart,LoadCriterion} from "./load-chart";
+import {CardSources,MemoryResult,GraphicsBenchmark,StressConditions} from "./gpu-details";
+import {LoadChart,LoadCriterion,TemperatureHistory,ClockHistory} from "./load-chart";
 import {bbOrderTable,bbOrderInfo,bbSamePlan,bbSellerPlan} from "./order-profile.js";
 import {RecoveryLink} from "./recovery-link";
 import React, { useEffect, useState } from "react";
@@ -41,7 +42,7 @@ export function LaunchPanel({busy,waiting,recheck,start,download,notebook=false}
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. {globalThis.bbPages?.pilot&&!notebook?"Во время диагностики потребуется интернет.":"Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge."}</div>}
-    <small>Windows 10/11 x64 · 1.6.23 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 1.6.25 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"20 / 45 / 90 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
@@ -68,7 +69,7 @@ export function TesterCard({p,toast,example=null}){
       <a className="bb-preview bb-method" href={notebook?"#notebook-guide":passportGuide(p.cat)} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      {!(notebook&&globalThis.bbPages?.pilot)&&<a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.23#"+p.cat} target="_blank" rel="noopener noreferrer">
+      {!(notebook&&globalThis.bbPages?.pilot)&&<a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.25#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>}
       <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.6.4-frames#intro"} target="_blank" rel="noopener noreferrer">
@@ -154,7 +155,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
   const recorded=temps.filter(Number.isFinite);
   const peak=Math.max(1,...recorded,v.stopC||0);
   const shift=v.rateChangePct;
-  const all=topic==="all";
+  const all=topic==="all", proof=r.kind==="gpu"&&v.gpuProof===1;
   if(topic==="missing")return <>
     <b>Не проверено · {r.missingCount}</b>
     {r.absent.length>0&&<ul>{r.absent.map((name,i)=><li key={i}>{missingText(name)}</li>)}</ul>}
@@ -162,6 +163,13 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {!r.missingCount&&<p>В отчёте нет отмеченных пропусков. У профиля есть ограничения.</p>}
   </>;
   if(topic==="adaptive"||topic==="sustained")return <LoadCriterion r={r} topic={topic}/>;
+  if(proof&&topic==="benchmark")return <GraphicsBenchmark r={r}/>;
+  if(proof&&topic==="profile")return <><b>Длительность нагрузки</b><StressConditions r={r}/></>;
+  if(proof&&["buffer","vram","vramErrors","passes"].includes(topic))return <>
+    <b>Видеопамять</b>
+    <MemoryResult r={r}/>
+    <details><summary>Все показатели VRAM</summary>{table(measurementRows(r,key=>topics.vram[1].test(key)))}</details>
+  </>;
   const [title,match]=all?["Этапы и показатели",null]:topics[topic];
   const modern=r.version===currentTester;
   const showStages=topic==="cycle"||all;
@@ -191,7 +199,14 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {showStages&&<>
       {!ok&&<p className="bb-warning">{r.reason||"Профиль не подтверждён полностью. Ниже приведены доступные замеры."}<RecoveryLink report={r}/></p>}
       <Stages r={r}/>
-      {r.signed&&r.calibration&&<div className="notice">
+      {proof&&<>
+        <p>Итог относится только к этим условиям. Скрытые неисправности могут остаться незамеченными.</p>
+        <details><summary>Карта и источники</summary><CardSources r={r}/></details>
+        <details><summary>Проверка видеопамяти</summary><MemoryResult r={r}/></details>
+        <details><summary>Загрузка, частота и FPS</summary><LoadChart r={r}/></details>
+        <GraphicsBenchmark r={r}/>
+      </>}
+      {!proof&&r.signed&&r.calibration&&<div className="notice">
         <b>Сравнение с выборкой · № {r.calibration.revision}</b>
         <p>{r.calibration.n} экз. · Скорость {r.calibration.percent}% от медианы · Пиковая температура {r.calibration.delta>0?"+":""}{r.calibration.delta} °C к медиане.</p>
         <p>{r.calibration.low?"Скорость ниже порога. ":""}{r.calibration.hot?"Температура выше порога. ":""}Сравнение не меняет класс.</p>
@@ -200,7 +215,8 @@ function ReportPanel({topic,p,r,data,ok,example}){
       {modern&&(cpu||stats)&&<p>Время включает паузы на охлаждение.</p>}
     </>}
     {topic==="identity"&&<>
-        {table([["Модель",r.model||"Нет данных"],[globalThis.bbPages?.pilot?"Версия формата отчёта":"Версия тестера",r.version||"Архив"],
+        {proof&&<CardSources r={r}/>}
+        {table([...(proof?[]:[["Модель",r.model||"Нет данных"]]),[proof||globalThis.bbPages?.pilot?"Версия формата отчёта":"Версия тестера",r.version||"Архив"],
           ["Отпечаток экземпляра",unit?"Доступен для сверки":"Нет данных"],["Серийный номер",r.facts["Серийный номер платы"]||"Не опубликован"],
           ...(r.kind==="gpu"?[["3DMark Time Spy","Не запускался"],["Часы работы","Нет счётчика в отчёте"],["Деградация","Нельзя измерить за один тест"]]:[])])}
         <details><summary>О проверке</summary><p>{note}</p></details>
@@ -208,7 +224,10 @@ function ReportPanel({topic,p,r,data,ok,example}){
         {!example&&<small>{r.signed?"Измерения получены с компьютера продавца. Перед завершением заказа проверьте устройство повторно.":"Отчёт без подписи сервера. Повторите тест при получении."}</small>}
       {ok&&r.signed&&["published","reserved","sold"].includes(p.state)&&<CertificateLink id={r.id}/>}
     </>}
-    {(topic==="heat"||all)&&recorded.length>0&&<figure className="bb-temperatures">
+    {proof&&topic==="speed"&&<ClockHistory r={r}/>}
+    {proof&&topic==="type"&&<p>Источник данных о типе памяти — {r.facts["Источник типа памяти"]||"не указан"}.</p>}
+    {proof&&(topic==="heat"||all)&&<TemperatureHistory r={r}/>}
+    {!proof&&(topic==="heat"||all)&&recorded.length>0&&<figure className="bb-temperatures">
       <figcaption>{cpu?"Температура CPU":"Температура"} · максимум за минуту</figcaption>
       <div className="bb-bars">{temps.map((t,i)=><div key={i} title={"Минута "+(i+1)+(t==null?" · нет данных":" · "+t+" °C")}>
         <span>{t==null?"–":Math.round(t)}</span>
@@ -216,7 +235,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       </div>)}</div>
       <div className="bb-axis"><span>1 мин</span><span>Порог {v.stopC} °C</span><span>{temps.length} мин</span></div>
     </figure>}
-    {(topic==="speed"||all)&&stats&&Number.isFinite(shift)&&<p className="bb-explain"><b>Скорость вычислений {shift>0?"+":""}{shift.toLocaleString("ru-RU")} %</b>. Первая и последняя минуты теста.</p>}
+    {(topic==="speed"||all)&&stats&&Number.isFinite(shift)&&<p className="bb-explain"><b>Скорость вычислений {shift>0?"+":""}{shift.toLocaleString("ru-RU")} %</b>. Первая и последняя минуты {proof?"вычислений OpenCL":"теста"}.</p>}
     {modern&&stats&&["speed","all"].includes(topic)&&<>
       {v.throttleReads>0?<p>Лимит мощности возможен и без перегрева.</p>:
         <p>Данных о троттлинге нет.</p>}
@@ -225,11 +244,11 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {modern&&["ssd","hdd"].includes(r.kind)&&["read","all"].includes(topic)&&<p>Отмечены задержки от 250 мс. Возможна фоновая нагрузка.</p>}
     {showStages&&<details><summary>О проверке</summary><p>{note}</p></details>}
     {showEvents&&<SystemEvents r={r}/>}
-    {showStages&&rows.length>0&&<b>Измерения</b>}
+    {!proof&&showStages&&rows.length>0&&<b>Измерения</b>}
     {topic==="heat"?<>
       {table(rows.filter(([k])=>/^(Температура|Hotspot|Порог остановки|Запас|Пик DIMM)/i.test(k)).slice(0,6))}
       <details><summary>Все показания датчиков</summary>{table(rows)}</details>
-    </>:table(rows)}
+    </>:proof&&topic==="identity"?<details><summary>Прочие данные карты</summary>{table(rows)}</details>:proof&&showStages?<details><summary>Все измерения</summary>{table(rows)}</details>:table(rows)}
     {!rows.length&&!showStages&&topic!=="identity"&&<p>Нет измерений по этому параметру.</p>}
     {topic==="buffer"&&r.kind==="gpu"&&r.values.vramLimit&&<p>Размер буфера ограничивает {["","свободная ОЗУ","запас выделения Windows","доступная видеопамять","общая память или неизвестный бюджет","предел тестера","половина памяти OpenCL"][r.values.vramLimit]}. Повторные проходы проверяют тот же буфер.</p>}
     {["type","vram","buffer","passes","vramErrors","ramErrors","modules","ports","read","smart","wear","compute"].includes(topic)&&<details><summary>О проверке</summary><p>{note}</p></details>}

@@ -184,6 +184,9 @@ export async function handleRequest(req, env, user) {
         try{await bindNotebook(listing,a.report,key,now,quick,normalizeLaptop,lot.state==="draft",launch)}
         catch(e){return fail(e.message||"Не удалось подтвердить экземпляр.")}
         if(env.BB_PILOT){
+          if(!quick&&listing.laptopReport?.complete&&
+            !listing.laptopReport.stages.some(s=>s.kind==="gpu"&&s.values?.gpuProof===1))
+            return fail("Для нового полного паспорта обновите тестер и пройдите проверку GPU.");
           env.BB_PILOT.endNotebook(id,key);
           listing.notebookSeal=env.BB_PILOT.signNotebook(id,key,listing);
         }

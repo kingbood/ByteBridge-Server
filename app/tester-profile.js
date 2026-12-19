@@ -76,6 +76,10 @@ function extendedCycle(r){
   if(total>r.elapsed+.1)return false;
   if(k==="cpu")return p.cpuIntegerErrors===0&&integer(p.cpuIntegerChecks,64)&&p.cpuIntegerChecks===p.cpuFloatChecks&&p.cpuIntegerChecks===r.passes*16;
   if(k==="ram")return p.ramPatterns===12&&r.passes>=12&&p.ramVerifiedMiB===r.passes*p.bufferMiB;
+  // Older immutable receipts remain readable. A proof extension is atomic:
+  // partial or unknown revisions cannot silently fall back to the legacy path.
+  if(hasGpuProof(p)&&(!gpuLoadPassed(r)||!gpuMemoryPassed(r)||!gpuBenchPassed(r)||
+     p.sceneFrames!==2*p.dxFrames||p.dxActiveSec<=0||!Number.isFinite(p.sceneAvg)||p.sceneAvg<=0))return false;
   const perRound=p.vramSegments*256;
   return p.vramPatterns===12&&p.vramInitialRounds>=12&&p.vramWarmRounds>=12&&p.vramSegments===p.vramBufferMiB/16&&
     integer(p.vramHostWords,p.vramRounds*perRound)&&p.vramHostWords%256===0&&p.vramHostWords<(p.vramRounds+2)*perRound&&
@@ -116,7 +120,7 @@ export function bbLoadSummary(r){
   const complete=r.state==="completed"&&r.errors===0;
   const status=!complete?"Тест не завершён":!measured?"Нет данных":
     v.dxObservedSec<plan*.9?"Мало замеров":
-    v.dxObservedSec>plan?"Не подтверждена":
+    v.dxObservedSec>plan+(v.gpuProof===1?2:0)?"Не подтверждена":
     v.dxHighSec>=plan*.8&&v.dxLongestHighSec>=60&&validCycle(r)?"Подтверждена":"Не подтверждена";
   const clock=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
   const high=measured?clock(v.dxHighSec)+" из "+clock(plan):"Нет данных";
@@ -128,7 +132,7 @@ export function bbLoadSummary(r){
   if(v.dxMode===2&&Number.isInteger(v.dxPulseCount)){
     const known=measured&&Number.isFinite(v.dx70Sec);
     const passed=known&&complete&&r.severity!=="critical"&&!v.displayResets&&!v.wheaEvents&&
-      v.dxObservedSec>=plan*.9&&v.dxObservedSec<=plan&&v.dx70Sec>=plan*.8&&v.dx70LongestSec>=60&&validCycle(r);
+      v.dxObservedSec>=plan*.9&&v.dxObservedSec<=plan+(v.gpuProof===1?2:0)&&v.dx70Sec>=plan*.8&&v.dx70LongestSec>=60&&validCycle(r);
     const result=!complete?"Тест не завершён":!known?"Нет данных":passed?"Подтверждён":"Не подтверждён";
     const duration=known?clock(v.dx70Sec)+" из "+clock(plan):"Нет данных";
     const fact="Адаптивный стресс-тест GPU · "+result.toLowerCase()+". "+
@@ -264,4 +268,107 @@ export function fpsMinutes({seconds,values:v}){
     result.push(2*n/Math.min(60,seconds/2-60*i));
   }
   return pairs===v.dxFrames?result:[];
+}
+
+// Recompute duration evidence from the original sample stream, independently
+// of the reported totals. Cooling is timed inside the tester, not in samples.
+export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
+  // Match Core/GpuLoadEvidence.cs. The old intensive profile stops at 95%.
+  const [min,max]=[[0,0],[40,60],[70,85],[90,values.dxAdaptive===1?100:95]][mode];
+  let prev=null,latest=-1,observed=0,high=0,streak=0,longest=0,target=0;
+  let adaptive=0,run=0,best=0;
+  for(const sample of samples){
+    if(!Number.isFinite(sample.sec)||sample.sec<0||sample.sec>duration+3){
+      prev=null;streak=run=0;continue;
+    }
+    const time=Math.round(sample.sec*1000),load=sample.load;
+    latest=Math.max(latest,time);
+    if(time<latest||sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
+      prev=null;streak=run=0;continue;
+    }
+    const dt=prev?time-prev.time:0;
+    if(dt>0&&dt<=2000){
+      observed+=dt;
+      if(load>=90&&prev.load>=90){
+        high+=dt;streak+=dt;longest=Math.max(longest,streak);
+      }else streak=0;
+      if(load>=min&&prev.load>=min){
+        adaptive+=dt;run+=dt;best=Math.max(best,run);
+      }else run=0;
+      if(load>=min&&load<=max&&prev.load>=min&&prev.load<=max)target+=dt;
+    }else streak=run=0;
+    prev={time,load};
+  }
+  const seconds=ms=>Math.floor(ms/10)/100;
+  const totals={dxObservedSec:seconds(observed),dxHighSec:seconds(high),
+    dxLongestHighSec:seconds(longest),dxTargetSec:seconds(target)};
+  // 1.6.18 has only dxPulseCount. Never certify it using inferred data.
+  if(mode===2&&Object.hasOwn(values,'dx70Sec')){
+    totals.dx70Sec=seconds(adaptive);
+    totals.dx70LongestSec=seconds(best);
+  }
+  if(values.gpuProof===1){
+    totals.dxProfileSec=seconds(adaptive);
+    totals.dxProfileLongestSec=seconds(best);
+  }
+  return totals;
+}
+
+export const gpuFields=["Источник загрузки GPU","Источник модели","Источник PCI ID","Источник VBIOS","Источник объёма видеопамяти","Источник типа памяти","Источник PCIe","Память GPU","Глобальная память OpenCL, МиБ","OpenCL · драйвер","Датчик температуры","Контроль троттлинга","Direct3D","PCI Vendor","Память по справочнику NVIDIA (не замер)"];
+const hasGpuProof=v=>["gpuProof","gfxVersion","gfxPairs","gfxFps","dxProfileSec","vramCheckedMiB"].some(k=>Object.hasOwn(v,k));
+
+export function gpuLoadPassed({values:v,seconds}){
+  const plan=seconds/2;
+  const {dxObservedSec:seen,dxProfileSec:met,dxProfileLongestSec:best}=v;
+  const time=n=>Number.isFinite(n)&&n>=0&&Math.abs(n*100-Math.round(n*100))<1e-6;
+  return v.gpuProof===1&&[1,2,3].includes(v.dxMode)&&[seen,met,best].every(time)&&
+    seen>=plan*.9&&seen<=plan+2&&met>=plan*.8&&met<=seen&&best>=60&&best<=met&&
+    best>=v.dxLongestHighSec&&met>=v.dxHighSec&&met>=v.dxTargetSec&&
+    (v.dxMode===3?met===v.dxHighSec&&best===v.dxLongestHighSec:met+.001>=v.dxTargetSec+v.dxHighSec)&&
+    (v.dx70Sec==null||v.dx70Sec===met&&v.dx70LongestSec===best)&&v.dxErrors===0&&v.dxFrames>=60;
+}
+export function gpuMemoryPassed({values:v,facts}){
+  const {vramTotalMiB:total,vramCheckedMiB:checked,vramCoveragePct:pct}=v;
+  if(v.gpuProof!==1||!integer(checked,32)||checked!==v.vramBufferMiB||checked>8192||checked%16||
+     v.vramSegments*16!==checked||!integer(v.vramRounds,v.vramInitialRounds+v.vramWarmRounds)||
+     v.vramErrors!==0||!integer(v.vramInitialRounds,12)||!integer(v.vramWarmRounds,12))return false;
+  if(v.gpuShared===1)return checked>=128&&checked<=256&&total==null&&pct==null;
+  return v.gpuShared===0&&integer(total,checked)&&checked*2>=total&&
+    (facts?.["VRAM, МиБ"]==null||Number(facts["VRAM, МиБ"])===total)&&
+    Number.isFinite(pct)&&pct===Math.floor(10000*checked/total)/100;
+}
+export function gpuBenchPassed({values:v}){
+  const {gfxPairs:pairs,gfxSec:t,gfxFps:fps}=v;
+  // Browser handoffs round durations and rates. Compare their rounding intervals.
+  return v.gpuProof===1&&v.gfxVersion===1&&v.gfxErrors===0&&v.gfxIterations===96&&
+    integer(pairs,30)&&Number.isFinite(t)&&t>=30&&t<=33&&Number.isFinite(fps)&&
+    fps>=2*pairs/(t+.005)-.0051&&fps<=2*pairs/(t-.005)+.0051;
+}
+
+// Rebuild the public graphs from sensor samples in attestations and file imports.
+// Match the tester’s midpoint-to-even clock and temperature rounding.
+export function gpuMeasuredGraphs(samples,seconds,values){
+  const packed=packRenderMinutes(samples,seconds);
+  if(values.gpuProof!==1||![1200,1800,2700,5400].includes(seconds))return packed;
+  const nearest=n=>n%1===.5?Math.floor(n/2+.5)*2:Math.round(n);
+  const clocks=Array.from({length:Math.ceil(seconds/120)},()=>[0,0]);
+  const temps=Array(seconds/60).fill(0);
+  for(const s of samples){
+    if(!Number.isFinite(s?.sec)||s.sec<0||s.sec>seconds||s.phase==="idle")continue;
+    const i=Math.min(temps.length-1,Math.floor(s.sec/60));
+    if(s.temp>0&&s.temp<=255)temps[i]=Math.max(temps[i],nearest(s.temp));
+    const t=s.sec-seconds*.3;
+    if(s.phase==="render"&&t>=0&&t<seconds/2&&s.mhz>0&&s.mhz<=8191){
+      const bin=clocks[Math.floor(t/60)];
+      bin[0]+=s.mhz;bin[1]++;
+    }
+  }
+  function put(prefix,i,size,bits,value){
+    if(!value)return;
+    const key=prefix+Math.floor(i/size);
+    packed[key]=(packed[key]||0)+value*2**(bits*(i%size));
+  }
+  clocks.forEach(([sum,n],i)=>{if(n)put("mhzBin",i,4,13,nearest(sum/n))});
+  if(seconds>1800)temps.forEach((v,i)=>put("tBin",i,6,8,v));
+  return packed;
 }

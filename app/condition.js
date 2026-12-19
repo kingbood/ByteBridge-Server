@@ -172,13 +172,19 @@ export function assessCondition(r){
     criterion("Вычисления без расхождений",true);
     criterion("Измерялось тепловое ограничение",v.throttleReads>0&&v.thermalFlags===0);
     if(k==="gpu"){
+      if(v.gpuProof===1&&v.dxMode===1)
+        limited("Слабый режим проверяет работу при умеренной нагрузке. Для класса состояния нужна подтверждённая высокая нагрузка.");
       criterion("Проверены кадры DirectX",r.version===currentTester);
       criterion("Есть показания горячей точки",p.hotspot>=5);
       criterion("Есть температура видеопамяти",p.memoryC>=5);
       const load=bbLoadSummary(r);
       weak=load?.status!=="Подтверждена";
       // Preserve coverage and confidence. Show the measured duration for adaptive runs.
-      if(load?.adaptive?.passed)criterion("Время при загрузке от 90 % (мин:с)",!weak,load.high);
+      if(v.gpuProof===1){
+        weak=v.dxMode===1;
+        criterion("Высокая нагрузка выбранного режима",!weak);
+        criterion("Графический бенчмарк DX11 · 30 с",true);
+      }else if(load?.adaptive?.passed)criterion("Время при загрузке от 90 % (мин:с)",!weak,load.high);
       else criterion("Подтверждена длительная загрузка от 90 %",!weak);
     }else{
       criterion("Целочисленная проверка",v.cpuIntegerChecks>0);

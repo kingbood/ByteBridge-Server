@@ -6,7 +6,7 @@ import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
 import {assessCondition} from '../app/condition.js'
-import {packRenderMinutes,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
 export {profiles}
 // A four-hour memory test reports up to 19,202 sensor records. Keep
 // checkpoints small even though the final signed envelope can be larger.
@@ -33,7 +33,7 @@ function parseKey(s){
   }catch{check(false)}
 }
 const fields=['temp','hotspot','memoryC','load','mhz','memoryMhz','watts','rpm','rate']
-const displayFields=['PCI ID','PCI Vendor','VRAM, МиБ','Тип видеопамяти','VBIOS','OpenCL · драйвер','Глобальная память OpenCL, МиБ','Ядра','Потоки','Сокет','Модулей','Настроено 1, MT/s','Ёмкость, байт','Интерфейс','Прошивка','SMART','Ревизия','BIOS','Слоты RAM по SMBIOS','Установлено модулей','Шина памяти, бит','Порог драйвера NVML, °C','Предел NVIDIA, °C','Память по справочнику NVIDIA (не замер)',
+const displayFields=[...gpuFields,'PCI ID','PCI Vendor','VRAM, МиБ','Тип видеопамяти','VBIOS','OpenCL · драйвер','Глобальная память OpenCL, МиБ','Ядра','Потоки','Сокет','Модулей','Настроено 1, MT/s','Ёмкость, байт','Интерфейс','Прошивка','SMART','Ревизия','BIOS','Слоты RAM по SMBIOS','Установлено модулей','Шина памяти, бит','Порог драйвера NVML, °C','Предел NVIDIA, °C','Память по справочнику NVIDIA (не замер)',
   'Производитель','Источник отпечатка','Серийный номер платы','Частота WMI, МГц','Кэш L2, КиБ','Кэш L3, КиБ','ОЗУ, МиБ','Опрошено устройств PnP',
   'Датчик температуры','Термозащита GPU','Контроль троттлинга','Direct3D','Direct3D · первое расхождение','VRAM · место расхождения','Память GPU','PawnIO','Термодатчики DIMM','Установленный процессор','HealthStatus Windows',...boardFields,...boardFields.map(k=>k+' · устройств')]
 function checkSamples(samples,seconds,grace=5){
@@ -59,45 +59,7 @@ function onTime(kind,level,sec,now,first,previous,at){
   return delta>=14&&delta<=checkpointGap(kind,level)&&
     Math.abs(now-at-delta*1000)<9000+slack&&Math.abs(now-first-sec*1000)<10000+slack
 }
-// Recompute duration evidence from the original sample stream, independently
-// of the reported totals. Cooling is timed inside the tester, not in samples.
-export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
-  // Match Core/GpuLoadEvidence.cs. The old intensive profile stops at 95%.
-  const [min,max]=[[0,0],[40,60],[70,85],[90,values.dxAdaptive===1?100:95]][mode];
-  let prev=null,latest=-1,observed=0,high=0,streak=0,longest=0,target=0;
-  let adaptive=0,run=0,best=0;
-  for(const sample of samples){
-    if(!Number.isFinite(sample.sec)||sample.sec<0||sample.sec>duration+3){
-      prev=null;streak=run=0;continue;
-    }
-    const time=Math.round(sample.sec*1000),load=sample.load;
-    latest=Math.max(latest,time);
-    if(time<latest||sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
-      prev=null;streak=run=0;continue;
-    }
-    const dt=prev?time-prev.time:0;
-    if(dt>0&&dt<=2000){
-      observed+=dt;
-      if(load>=90&&prev.load>=90){
-        high+=dt;streak+=dt;longest=Math.max(longest,streak);
-      }else streak=0;
-      if(load>=70&&prev.load>=70){
-        adaptive+=dt;run+=dt;best=Math.max(best,run);
-      }else run=0;
-      if(load>=min&&load<=max&&prev.load>=min&&prev.load<=max)target+=dt;
-    }else streak=run=0;
-    prev={time,load};
-  }
-  const seconds=ms=>Math.floor(ms/10)/100;
-  const totals={dxObservedSec:seconds(observed),dxHighSec:seconds(high),
-    dxLongestHighSec:seconds(longest),dxTargetSec:seconds(target)};
-  // 1.6.18 has only dxPulseCount. Never certify it using inferred data.
-  if(mode===2&&Object.hasOwn(values,'dx70Sec')){
-    totals.dx70Sec=seconds(adaptive);
-    totals.dx70LongestSec=seconds(best);
-  }
-  return totals;
-}
+export {measuredLoadTimes}
 // A level is explicit, never inferred from duration. GPU 1200 and CPU 900
 // also appear in older signed reports. Do not silently upgrade those.
 function reportPlan(r,j,seller){
@@ -173,6 +135,7 @@ function validate(r,j,now){
     near('meanC',active.reduce((a,s)=>a+s.temp,0)/active.length)
     near('marginC',p.stopC-peaks.temp)
     if(k==='gpu'){
+      check(p.gpuProof===1,400,'Для новой проверки GPU обновите тестер и пройдите полный цикл.')
       const render=active.filter(s=>s.phase==='render')
       check(render.length>0&&render[0].sec<=j.seconds*.3+3.25&&render.at(-1).sec>=j.seconds*.8-3.25)
       if(p.dxMode===3)check(r.samples.every(s=>s.hotspot>=5&&s.memoryC>=5))
@@ -243,8 +206,8 @@ const localDiagnostics=new Set(['readWorstOffset','ramFaultOffset','ramFaultBits
 function summary(r,j,id,now,live){
   const values=Object.fromEntries(Object.entries(r.results).filter(([key])=>!localDiagnostics.has(key)))
   if(j.kind==="gpu"){
-    for(const key of Object.keys(values))if(/^dxMin[0-9]+$/.test(key))delete values[key]
-    Object.assign(values,packRenderMinutes(r.samples,j.seconds))
+    for(const key of Object.keys(values))if(/^(?:dxMin|mhzBin|tBin)[0-9]+$/.test(key))delete values[key]
+    Object.assign(values,gpuMeasuredGraphs(r.samples,j.seconds,values))
   }
   const peaks={}
   for(const s of r.samples)for(const k of fields)if(!(s.phase==="render"&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])

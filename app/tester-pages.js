@@ -9,7 +9,7 @@ import {compare} from "./identity.js";
 import {seeds} from "./parts.js";
 // Private handoff for the static GitHub Pages build. No trust is placed in
 // reports from a seller-controlled computer. No Worker API accepts these.
-import {packRenderMinutes,profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
+import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
 // Append only, matching the compact metric order in Core/Pages.cs.
 const metricNames="activeSec stopC tempSamples idleC meanC marginC stressLoad stressMhz stressWatts earlyRate lateRate rateChangePct clockChangePct thermalFlags throttleReads slowdownFlags powerFlags sensorLosses minTjMarginC wheaEvents displayResets diskEvents availableRamMiB availableCommitMiB gpuPreflightErrors vramBufferMiB vramSegments vramPatterns vramHostWords vramInitialRounds vramWarmRounds vramRounds vramErrors computeErrors integerErrors integerRuns checkedGflops dxWidth dxHeight dxFrames dxErrors dxPixels dxFps dxActiveSec dxHresult vramSec stressSec renderSec warmVramSec benchSec rampSec fillSec verifySec workers shaErrors sha256MiBs cpuFloatChecks cpuFloatErrors cpuIntegerChecks cpuIntegerErrors bufferMiB ramErrors ramPatterns ramVerifiedMiB smartSamples readCoveragePct sampleMiB sampleReadMiBs readErrors readMaxMs slowReads availableSpare spareThreshold unsafeShutdowns powerOnHours percentageUsed pending reallocated mediaErrors criticalWarning uncorrectable minute1 minute2 minute3 minute4 minute5 minute6 minute7 minute8 minute9 minute10 minute11 minute12 minute13 minute14 minute15".split(" ");
 function expand(r){
@@ -91,15 +91,15 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.23",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.25",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
-    const match=/^#bb-result\/([a-f0-9]{32})\.([-_A-Za-z0-9]{40,1760})$/.exec(hash);
+    const match=/^#bb-result\/([a-f0-9]{32})\.([-_A-Za-z0-9]{40,16000})$/.exec(hash);
     ensure(match,"Некорректная ссылка возврата.");
     const [,id,token]=match;
     const job=pending(id);
-    ensure(job && job.id.replaceAll("-","")===id && supported(job.kind),sameProfile);
+    ensure(job && (job.kind==="gpu"||token.length<=1760) && job.id.replaceAll("-","")===id && supported(job.kind),sameProfile);
     let r;
     try{
       const key=await crypto.subtle.importKey("raw",Uint8Array.from(job.key.match(/../g),b=>parseInt(b,16)),"AES-GCM",false,["decrypt"]);
@@ -170,7 +170,7 @@ function validate(r,job){
   ensure(r.unit==null||typeof r.unit==="string"&&/^[a-f0-9]{64}$/.test(r.unit));
   ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
   ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);
-  ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,r.kind==="gpu"?143:128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
+  ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,r.kind==="gpu"?256:128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
   if(r.state==="completed"){
     ensure(r.errors===0&&r.model.trim());
     if(r.kind==="gpu")ensure(r.v===2&&r.version===currentTester&&(r.level||[1200,1800].includes(r.seconds))&&[1,2,3].includes(r.values.dxMode),"Обновите ByteBridge Hardware Tester и повторите проверку GPU с выбранным уровнем.");
@@ -203,10 +203,18 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
       if(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/.test(k)&&!["constructor","prototype","readWorstOffset","ramFaultOffset","ramFaultBits","ramFaultPattern","cpuFaultWorker","cpuFaultElement"].includes(k)&&Number.isFinite(v))values[k]=v;
     }
     if(p.kind==="gpu"){
-      for(const key of Object.keys(values))if(/^dxMin[0-9]+$/.test(key))delete values[key];
-      Object.assign(values,packRenderMinutes(x.samples,p.seconds));
+      if(values.gpuProof===1){
+        if(![1,2,3].includes(p.gpuMode)||p.gpuMode!==values.dxMode||values.dxWidth!==(p.renderWidth||640)||
+          x.samples.some(s=>!s||!Number.isFinite(s.sec)||!Number.isFinite(s.temp)||s.temp<5||s.temp>=values.stopC||
+            s.phase==="render"&&(s.sec<p.seconds*.3-.001||s.sec>p.seconds*.8+3)))
+          fail("Параметры или датчики GPU не совпадают с отчётом.");
+        const measured=measuredLoadTimes(x.samples,p.gpuMode,values,p.seconds);
+        if(Object.entries(measured).some(([k,n])=>n!==values[k]))fail("Длительность нагрузки не совпадает с замерами.");
+      }
+      for(const key of Object.keys(values))if(/^(?:dxMin|mhzBin|tBin)[0-9]+$/.test(key))delete values[key];
+      Object.assign(values,gpuMeasuredGraphs(x.samples,p.seconds,values));
     }
-    for(const k of ["PCI ID","VRAM, МиБ","Тип видеопамяти","VBIOS","Ядра","Потоки","Сокет","Модулей","ОЗУ, МиБ","Ёмкость, байт","Интерфейс","SMART","BIOS","Опрошено устройств PnP","Производитель","Шина памяти, бит","Термозащита GPU","Установлено модулей","Настроено 1, MT/s"]){
+    for(const k of [...gpuFields,"PCI ID","VRAM, МиБ","Тип видеопамяти","VBIOS","Ядра","Потоки","Сокет","Модулей","ОЗУ, МиБ","Ёмкость, байт","Интерфейс","SMART","BIOS","Опрошено устройств PnP","Производитель","Шина памяти, бит","Термозащита GPU","Установлено модулей","Настроено 1, MT/s"]){
       if(typeof x.facts?.[k]==="string")facts[k]=x.facts[k].slice(0,156);
     }
     if(Date.now()>=finished+604800000)fail("Срок паспорта истёк. Нужна новая проверка.");const r={v:2,version:x.version,kind:p.kind,level:p.level??0,seconds:p.seconds,model:x.model,finished,state:x.state,
@@ -315,7 +323,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
     const base="http://127.0.0.1:"+(40000+parseInt(id.slice(0,4),16)%8000)+"/bytebridge/";
     const request=(path,token)=>fetch(base+path,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers:{"X-ByteBridge-Job":token},signal:AbortSignal.timeout(45000)});
     const response=await request("result",proof);
-    const laptop=kind==="laptop",limit=laptop?190000:1900;
+    const laptop=kind==="laptop",limit=laptop?190000:kind==="gpu"?16100:1900;
     if(!response.ok||Number(response.headers.get("Content-Length"))>limit)throw Error("Тестер не ответил.");
     const fragment=await response.text(),prefix=laptop?"#laptop/":"#bb-result/"+id+".";
     if(fragment.length>limit||!fragment.startsWith(prefix))throw Error("Неверная сводка.");
@@ -335,7 +343,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
       normalized={historyId:testId,kind,notebook,model:name,signed:false,buyer:false,state:"completed",errors:0,
         level:notebook.stages[0].level,finished:notebook.finished,elapsed:(notebook.finished-notebook.started)/1000};
     }else{
-      if(!fragment.startsWith(prefix)||!/^[-_A-Za-z0-9]{40,1760}$/.test(fragment.slice(prefix.length)))throw Error("Неверная сводка.");
+      if(!fragment.startsWith(prefix)||!/^[-_A-Za-z0-9]{40,16000}$/.test(fragment.slice(prefix.length)))throw Error("Неверная сводка.");
       const raw=Uint8Array.from(atob(fragment.slice(prefix.length).replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
       const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:encode("bb-history1/"+id+"/"+kind)},key,raw.slice(12));
       const r=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await unpack(plain)));

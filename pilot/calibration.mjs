@@ -8,16 +8,17 @@ function measure(s,build,write){
  const {kind,values:v,peaks:p,facts:f}=s
  const model=identity(s)[1]||'Модель неизвестна'
  const driver=f['OpenCL · драйвер']
- const extras={gpu:[driver,v.dxWidth,v.dxHeight,v.vramBufferMiB,...(v.dxMode?["DirectX "+v.dxMode]:[])],cpu:[v.workers,f['Сокет']],ram:[f['ОЗУ, МиБ'],v.bufferMiB,...Object.keys(f).filter(k=>/^Модуль \d+|^Настроено /.test(k)).sort().map(k=>f[k])],ssd:[write,v.sampleMiB],hdd:[v.sampleMiB],mb:[]}
+ const extras={gpu:[driver,v.dxWidth,v.dxHeight,v.vramBufferMiB,...(v.gpuProof===1?["BB DX11 v"+v.gfxVersion,v.gfxIterations,"30s"]:[]),...(v.dxMode?["DirectX "+v.dxMode]:[])],cpu:[v.workers,f['Сокет']],ram:[f['ОЗУ, МиБ'],v.bufferMiB,...Object.keys(f).filter(k=>/^Модуль \d+|^Настроено /.test(k)).sort().map(k=>f[k])],ssd:[write,v.sampleMiB],hdd:[v.sampleMiB],mb:[]}
  const parts=[...identity(s).slice(2),...extras[kind],...(s.level?[bbLevelName(s.level)]:[])]
  const key=idOf([kind,model,parts,s.version,s.seconds,build])
  const profile=[s.version,s.seconds+' с',...parts.filter(x=>x!==''&&x!=null)].join(' · ')
- const speed={gpu:v.dxFps,cpu:v.sha256MiBs,ram:v.ramVerifiedMiB/s.elapsed,ssd:v.sampleReadMiBs??v.extendedReadMiBs,hdd:v.sampleReadMiBs??v.extendedReadMiBs,mb:Number(f['Опрошено устройств PnP'])}[kind]
+ const speed={gpu:v.gpuProof===1?v.gfxFps:v.dxFps,cpu:v.sha256MiBs,ram:v.ramVerifiedMiB/s.elapsed,ssd:v.sampleReadMiBs??v.extendedReadMiBs,hdd:v.sampleReadMiBs??v.extendedReadMiBs,mb:Number(f['Опрошено устройств PnP'])}[kind]
  const temp=kind==='ram'?p.memoryC:p.temp
  const fault=critical.find(k=>v[k]>0)
  const reason=s.state!=='completed'||s.errors||fault?'Ошибки или неполный цикл':
   !s.identified?'Нет идентификатора экземпляра':!build?'Неизвестная версия приложения':
   v.thermalFlags||v.powerFlags||v.slowdownFlags||v.sensorLosses?'Ограничение или потеря датчика':
+  kind==='gpu'&&v.gpuProof===1&&(v.dxMode===1||v.gfxVersion!==1||!v.gfxFps||v.gfxErrors!==0)?'Нет сопоставимого графического теста':
   kind==='gpu'&&(!driver||!f.VBIOS||!/SUBSYS_(?!00000000)[A-F0-9]{8}/i.test(f['PCI ID']))?'Нет драйвера, VBIOS или версии платы':
   kind==='gpu'&&(!v.dxActiveSec||Math.abs(v.dxFrames/v.dxActiveSec-v.dxFps)>Math.max(.5,v.dxFps*.03))?'Несогласованный FPS':null
  return {key,kind,model,profile,build:build||'неизвестно',speed,temp,reason,fault}

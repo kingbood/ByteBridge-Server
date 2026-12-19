@@ -1,3 +1,4 @@
+import {StressConditions,GraphicsBenchmark} from "./gpu-details";
 import React from "react";
 import {attachMinutes,localMinutes,localChartEligible} from "./passport-minutes.js";
 import {fpsMinutes,bbLoadSummary} from "./tester-profile.js";
@@ -15,18 +16,39 @@ function SceneFps({values:v}){
   )}</span>;
 }
 
-function MinuteChart({minutes,r,source,fps=false}){
-  const ceiling=fps?Math.max(...minutes):100;
-  const minWidth=minutes.length*(fps?(ceiling>=100?36:27):21);
+export function ClockHistory({r}){
+  if(r.values.gpuProof!==1)return null;
+  const minutes=Array.from({length:Math.max(0,Math.min(45,Math.ceil(r.seconds/120)))},(_,i)=>{
+    const n=r.values["mhzBin"+Math.floor(i/4)];
+    if(!Number.isSafeInteger(n)||n<0||n>=2**52)return null;
+    return Math.floor(n/2**(13*(i%4)))%8192||null;
+  });
+  return minutes.some(Number.isFinite)?<MinuteChart minutes={minutes} r={r} mhz/>:
+    <p>Замеров частоты GPU по минутам нет.</p>;
+}
+
+export function TemperatureHistory({r}){
+  const minutes=Array.from({length:Math.max(0,Math.min(90,Math.ceil(r.seconds/60)))},(_,i)=>{
+    const n=r.values["tBin"+Math.floor(i/6)];
+    const peak=Number.isSafeInteger(n)&&n>=0&&n<2**48?Math.floor(n/256**(i%6))%256:null;
+    return peak||r.values["minute"+(i+1)]||null;
+  });
+  return minutes.some(Number.isFinite)?<MinuteChart minutes={minutes} r={r} heat/>:
+    <p>Замеров температуры GPU по минутам нет.</p>;
+}
+
+function MinuteChart({minutes,r,source,fps=false,mhz=false,heat=false}){
+  const ceiling=heat?Math.max(1,...minutes,r.values.stopC||0):fps||mhz?Math.max(1,...minutes):100;
+  const minWidth=minutes.length*(mhz?27:fps?(ceiling>=100?36:27):21);
   return <figure className="bb-temperatures pp-minutes">
-      <figcaption>{fps?"Средний FPS за минуту":"Средняя загрузка за минуту, %"}</figcaption>
-      <div className="pp-scroll" tabIndex={0} role="group" aria-label={fps?"FPS по минутам":"Загрузка GPU по минутам"}>
+      <figcaption>{heat?"Пик температуры GPU за минуту, °C":mhz?"Средняя частота GPU за минуту, МГц":fps?"Средний FPS за минуту":"Средняя загрузка за минуту, %"}</figcaption>
+      <div className="pp-scroll" tabIndex={0} role="group" aria-label={heat?"Температура GPU по минутам":mhz?"Частота GPU по минутам":fps?"FPS по минутам":"Загрузка GPU по минутам"}>
         <div className="bb-bars" style={{minWidth:minWidth}}>
           {minutes.map((value,i)=>{
             const number=fps?value.toLocaleString("ru-RU",{maximumFractionDigits:2}):value;
-            const label="Минута "+(i+1)+" · "+(value==null?"нет замеров":number+(fps?" FPS":" %"));
+            const label="Минута "+(i+1)+" · "+(value==null?"нет замеров":number+(heat?" °C":mhz?" МГц":fps?" FPS":" %"));
             return <div key={i} title={label} aria-label={label} role="img">
-              <span>{fps?value.toLocaleString("ru-RU",{maximumFractionDigits:1}):value??"–"}</span>
+              <span>{fps?value.toLocaleString("ru-RU",{maximumFractionDigits:1}):heat&&value!=null?Math.round(value):value??"–"}</span>
               <i style={{height:100*(value??0)/ceiling+"%"}}/>
             </div>;
           })}
@@ -35,8 +57,8 @@ function MinuteChart({minutes,r,source,fps=false}){
           {minutes.map((_,i)=><span key={i}>{i+1}</span>)}
         </div>
       </div>
-      <small>Минуты 3D-теста{minWidth>300?" · листайте вправо":""}
-        {r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
+      <small>{heat?"Минуты всего теста":"Минуты 3D-теста"}{minWidth>300?" · листайте вправо":""}
+        {!heat&&r.seconds===2700?" · последняя 30 с":""}{minutes.includes(null)?" · прочерк — нет замеров":""}</small>
       {source&&<small>{source}</small>}
     </figure>;
 }
@@ -46,6 +68,7 @@ function FpsRow({r}){
   return <details className="pp-fps-row">
     <summary><span>FPS</span><SceneFps values={r.values}/></summary>
     {minutes.length?<MinuteChart minutes={minutes} r={r} fps/>:
+      r.values.gpuProof===1?<p>Для графика нужны счётчики за каждую минуту и совпадение суммы пар с итогом 3D-этапа.</p>:
       <p>В отчёте нет полного набора замеров FPS по минутам. Для графика пройдите тест в версии 1.6.23 или новее.</p>}
   </details>;
 }
@@ -72,20 +95,26 @@ export function LoadChart({r}){
 
   const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["FPS",<FpsRow key="fps" r={r}/>],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
     ["Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
-    ["Время с замерами",Number.isFinite(total)&&time(total)],
+    ["Время с замерами",v.gpuProof!==1&&Number.isFinite(total)&&time(total)],
     ["В цели",Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
-    ["Охлаждение",v.dxCoolingSec>0&&time(v.dxCoolingSec)],
+    ["Охлаждение",v.gpuProof!==1&&v.dxCoolingSec>0&&time(v.dxCoolingSec)],
     ["Пик за весь тест",Number.isFinite(r.peaks?.load)&&pct(r.peaks?.load)],
-    ["Стресс-тест · средняя",Number.isFinite(v.stressLoad)&&pct(v.stressLoad)]].filter(([,n])=>n);
+    [v.gpuProof===1?"OpenCL · средняя":"Стресс-тест · средняя",Number.isFinite(v.stressLoad)&&pct(v.stressLoad)]].filter(([,n])=>n);
   return <>
-    <b>Загрузка в 3D</b>
+    <b>{v.gpuProof===1?"Стресс-тест · 3D":"Загрузка в 3D"}</b>
     {minutes.length?<MinuteChart minutes={minutes} r={r} source={source}/>:localChartEligible(r)?<>
       <p>Поминутных замеров в браузере нет. Выберите исходный JSON один раз. После обновления страницы график загрузится автоматически.</p>
       <label className="pp-restore">Выбрать JSON тестера<input type="file" accept=".json,application/json" onChange={restore}/></label>
       {error&&<p role="alert">{error}</p>}
     </>:<p>В этом отчёте нет поминутных замеров.</p>}
-    {avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
+    {v.gpuProof!==1&&avg!=null&&avg<[0,40,70,90][v.dxMode]&&<p>Загрузка ниже цели.{v.dxCoolingSamples>0?" Тестер снижал её для охлаждения.":""}</p>}
     <div className="pp-table">{metrics.map(([k,n])=>k==="FPS"?n:<div key={k}><span>{k}</span><b>{n}</b></div>)}</div>
+    {v.gpuProof===1&&<>
+      <StressConditions r={r}/>
+      <ClockHistory r={r}/>
+      <small>FPS стресс-теста учитывает только пары кадров со сверкой. Сложность сцены меняется в ходе нагрузки.</small>
+      <GraphicsBenchmark r={r}/>
+    </>}
   </>;
 }
 
@@ -108,7 +137,7 @@ export function LoadCriterion({r,topic}){
   const reason=r.state!=="completed"?"Тест не завершён.":
     r.errors?"При проверке обнаружены ошибки.":
     !known?"В отчёте недостаточно замеров.":
-    v.dxObservedSec>plan?"Время замеров превышает длительность этапа.":
+    v.dxObservedSec>plan+(v.gpuProof===1?2:0)?"Время замеров превышает длительность этапа.":
     v.dxObservedSec<plan*.9?"Датчик передавал данные меньше 90 % времени.":
     seconds<plan*.8?"Карта работала при загрузке от "+limit+" % меньше 80 % времени.":
     longest<60?"Загрузка не держалась на этом уровне минуту подряд.":

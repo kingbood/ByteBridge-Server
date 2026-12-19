@@ -1,11 +1,12 @@
-import {LoadChart,LoadCriterion} from "./load-chart";
+import {CardSources,MemoryResult} from "./gpu-details";
+import {LoadChart,LoadCriterion,TemperatureHistory} from "./load-chart";
 import {RecoveryLink} from "./recovery-link";
 import React, { useId, useState } from "react";
 import { Star, Copy, ChevronDown } from "lucide-react";
 import { assessCondition } from "./condition.js";
 import { metrics, checkedTime, passportId, passportGuide } from "./passport";
 import { duration } from "./tester-metrics";
-import { currentTester, bbLoadRows, bbLevelName, bbPlanTime } from "./tester-profile.js";
+import { gpuBenchPassed,gpuLoadPassed,currentTester, bbLoadRows, bbLevelName, bbPlanTime } from "./tester-profile.js";
 
 function summaryRows(r,data){
   const values=Object.fromEntries(data.main);
@@ -20,7 +21,10 @@ function summaryRows(r,data){
       ...(r.values.dxMode?[["Режим 3D",["","Слабый","Стандартный","Интенсивный"][r.values.dxMode],"render"],["Загрузка 3D · средняя",Number.isFinite(r.values.dxLoad)?r.values.dxLoad.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %":"Нет данных","render"]]:[]),
       ["Разрешение 3D",r.values.dxWidth&&r.values.dxHeight?r.values.dxWidth+" × "+r.values.dxHeight:"Нет данных","render"],
       ["Время DirectX 11",r.values.renderSec?duration(r.values.renderSec):"Нет данных","render"],
-      ...bbLoadRows(r),
+      ...(r.values.gpuProof===1?[
+        ["Нагрузка режима",gpuLoadPassed(r)?"Подтверждена":"Не подтверждена","profile"],
+        ["Бенчмарк 3D",gpuBenchPassed(r)?num(r.values.gfxFps)+" FPS":"Не подтверждён","benchmark"]
+      ]:bbLoadRows(r)),
       field("Видеопамять"),field("Тип памяти"),field("Пик температуры","Температура GPU"),field("Ошибки VRAM","Ошибки памяти"),
       field("Буфер VRAM"),r.version===currentTester?[...field("DirectX 11","DirectX 11 · 3D"),"render"]:field("Проходы до / после прогрева","Проходы до / после"),
       field("ByteBridge OpenCL"),field("Ошибки FP32 / целых чисел","Ошибки FP32 / целых")];
@@ -58,6 +62,11 @@ function NotebookDetails({book,topic}){
  if(gpu&&(topic==="adaptive"||topic==="sustained"))return <LoadCriterion r={gpu} topic={topic}/>;
  const table=k=><>
   {k==="gpu"&&gpu?.values&&<LoadChart r={gpu}/>}
+  {k==="gpu"&&gpu?.values?.gpuProof===1&&<>
+    <TemperatureHistory r={gpu}/>
+    <details><summary>Карта и источники</summary><CardSources r={gpu}/></details>
+    <details><summary>Проверка видеопамяти</summary><MemoryResult r={gpu}/></details>
+  </>}
   <div className="pp-table">{panels[k].filter(([label])=>label!=="Как измеряли").map(([label,value],i)=><div key={i}><span>{label}</span><b>{value}</b></div>)}</div></>;
  return <>
   {example&&<b>Демонстрационные данные</b>}
@@ -142,7 +151,7 @@ function Readings({fields,r,detail,example,ok,notebook}){
     </div>
     <small className="passport-disclosure" role="status">
       {notebook?(example?"Демонстрационные данные · ноутбук не проходил проверку.":r.signed?"Сервер подписал итоговый отчёт из тестера. Осмотр со слов продавца. Отдельные этапы без онлайн-контроля.":"Локальный отчёт без подписи сервера · осмотр со слов продавца."):example?"Демо · расчёт по учебным данным.":<>
-        {ok?(r.kind==="mb"?"Только опрос Windows":"Ошибок не выявлено"):
+        {ok?(r.kind==="mb"?"Только опрос Windows":r.values.gpuProof===1?"Профиль пройден":"Ошибок не выявлено"):
           (r.state==="fault"?"Обнаружена ошибка. ":"Проверка не завершена. ")+(r.reason||"")}
         {!ok&&<RecoveryLink report={r}/>}
         {r.signed?" · Подпись сервера":" · Без подписи сервера"}
@@ -202,7 +211,7 @@ function Calculation({kind,rating,example}){
 }
 
 const priority={
-  gpu:["Видеопамять","Температура GPU","Ошибки памяти","Ошибки сверки","Тип памяти","Частота ядра","Загрузка 3D · средняя","Цикл GPU","Адаптивный стресс-тест","Длительная нагрузка","Стресс-тест"],
+  gpu:["Видеопамять","Температура GPU","Ошибки памяти","Ошибки сверки","Тип памяти","Частота ядра","Загрузка 3D · средняя","Цикл GPU","Нагрузка режима","Бенчмарк 3D","Адаптивный стресс-тест","Длительная нагрузка","Стресс-тест"],
   cpu:["Температура","Пик температуры","Ошибки вычислений","Ошибки SHA-256 / FP32","Стресс-тест","Троттлинг","Сокет","Ядра / потоки","Конфигурация","Запас до остановки"],
   laptop:["Ёмкость батареи","Осмотр продавцом","Ошибки тестов","Экран","Пик CPU","Пик GPU","Процессор","Видеокарта","Оперативная память","SSD"],
   ram:["Ошибки ОЗУ","Ошибки памяти","Объём","Буфер ОЗУ","Полных проходов","Модулей","Пик DIMM","Стресс-тест"],
@@ -241,7 +250,7 @@ function Brief({p,r,fields,example,notebook,ok,score,stars,grade,detail}){
     notebook?(r.signed?"Подписана сводка · осмотр продавца":"Без подписи сервера · осмотр продавца"):
     !r?(p.report?"Стендовая проверка 16 МиБ":"Устройство не проверено"):
     (!ok||r.severity==="critical"?(r.state==="fault"||r.severity==="critical"?"Обнаружены проблемы":"Тест не завершён"):
-    r.severity==="warning"?"Есть замечания":r.kind==="mb"?"Только опрос Windows":"Ошибок не выявлено")+
+    r.severity==="warning"?"Есть замечания":r.kind==="mb"?"Только опрос Windows":r.values.gpuProof===1?"Профиль пройден":"Ошибок не выявлено")+
     (r.signed?" · Подпись сервера":" · Без подписи сервера");
   return <>
     {notebook&&!rating.grade?<b className="pp-basic">{r.level?"Без общей оценки":"Базовый паспорт · без нагрузки и оценки"}</b>:

@@ -32,7 +32,13 @@ async function checkPilotNotebook(report){
    const created=await req("seller","create",null,{cat:"laptop",name:"Lenovo",beginLaptop:true,city:"Москва",price:23456});
    const lot=created.next,ticket=lot.replaceAll("-","");
    const info={...report.info,fingerprint:"0123456789abcdef".repeat(4)};
-   const full={...report,ticket,info};
+   const full=structuredClone({...report,ticket,info});
+ const gpu=full.stages.find(s=>s.kind==="gpu");
+ const t=gpu.seconds/2;
+ Object.assign(gpu.values,{gpuProof:1,gpuShared:1,vramCheckedMiB:128,vramBufferMiB:128,vramSegments:8,
+   vramHostWords:49152,dxLoad:50,dxObservedSec:t-1,dxTargetSec:t-1,dxLongestHighSec:0,dxHighSec:0,
+   dxProfileSec:t-1,dxProfileLongestSec:t-1,sceneFrames:1200,sceneAvg:1200/t,
+   gfxVersion:1,gfxSec:30,gfxPairs:600,gfxFps:40,gfxErrors:0,gfxIterations:96});
    async function packet(raw,secret){
      const payload=Buffer.from(JSON.stringify(raw)),key=Buffer.from(await exportKey(lot,secret),"hex");
      return {schema:"bb-nb-export-1",payload:payload.toString("base64"),mac:createHmac("sha256",key).update(payload).digest("hex")};
@@ -52,6 +58,7 @@ async function checkPilotNotebook(report){
    db.prepare("UPDATE notebook_tokens SET issued=?").run(full.started-100);
    const wrong={...info,fingerprint:"fedcba9876543210".repeat(4)};
    await req("seller","attachLaptop",lot,{report:await packet({...full,info:wrong},next)},400);
+   await req("seller","attachLaptop",lot,{report:await packet({...report,ticket,info},next)},400);
    await req("seller","attachLaptop",lot,{report:await packet(full,next)});
    const sale=(await req("buyer")).lots[0];
    assert(sale.notebookBound&&sale.laptopReport.complete&&!sale.invalidSignature);
@@ -186,7 +193,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.23");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.25");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -775,4 +782,41 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     assert.deepEqual(fpsMinutes({seconds,values}),[]);
   }
   assert.deepEqual(fpsMinutes({seconds:1200,values:{dxFrames:1,sceneAvg:40}}),[]);
+}
+
+
+// New GPU proofs use the authenticated browser receiver rather than shell-sized URLs.
+{
+  const {gpuMeasuredGraphs,measuredLoadTimes}=await import("../app/tester-profile.js");
+  const x=issue("gpu");
+  const proof={gpuProof:1,gpuShared:0,vramTotalMiB:2048,vramBufferMiB:1344,vramCheckedMiB:1344,
+    vramCoveragePct:65.62,vramSegments:84,vramHostWords:24*84*256,
+    dxMode:2,dxLoad:78,dxObservedSec:599,dxHighSec:0,dxTargetSec:599,dxLongestHighSec:0,
+    dxProfileSec:599,dxProfileLongestSec:599,sceneFrames:1200,sceneAvg:2,
+    gfxVersion:1,gfxSec:30,gfxPairs:600,gfxFps:40,gfxErrors:0,gfxIterations:96};
+  for(let i=0;i<120;i++)proof["metric"+i]=Math.floor((Math.sin(i)+1)*1e14);
+  const url=await fixture(x,"completed",proof);
+  assert(url.length>1900&&url.length<16100);
+  assert.equal(await page.accept(url),x.id);
+  const accepted=JSON.parse(rows.get(x.id).data).hardwareCheck;
+  assert.equal(accepted.values.gfxFps,40);
+  const weak={...accepted,values:{...accepted.values,dxMode:1,dxLoad:50}};
+  assert(validCycle(weak));
+  assert.equal(assessCondition(weak).limited,true);
+  assert.equal(assessCondition(weak).score,null);
+  assert.equal(assessCondition(accepted).grade,"A");
+  for(const invalid of [{gpuProof:undefined},{dxProfileSec:0},{dxProfileLongestSec:59},{dxObservedSec:539},{gfxIterations:88},
+    {gfxPairs:599},{gfxFps:90},{gfxSec:29},{vramCheckedMiB:208},{vramCoveragePct:100},{vramTotalMiB:4096},
+    {vramErrors:1},{dxErrors:1},{sensorLosses:1},{thermalFlags:1},{gfxErrors:1}]){
+    const changed={...accepted,values:{...accepted.values,...invalid}};
+    assert(!validCycle(changed),JSON.stringify(invalid));
+    assert.equal(assessCondition(changed).score,null);
+  }
+  const short=Array.from({length:600},(_,i)=>({phase:"render",sec:360+i,temp:62,load:i%2?61:4.22,mhz:900}));
+  const readings=measuredLoadTimes(short,2,proof,1200);
+  assert.equal(readings.dxProfileSec,0);
+  assert(!validCycle({...accepted,values:{...accepted.values,...readings,dxLoad:32.61}}));
+  const graph=gpuMeasuredGraphs([{sec:810,phase:"render",mhz:900,temp:65.5},{sec:870,phase:"render",mhz:950.5,temp:61}],2700,proof);
+  assert.equal(graph.mhzBin0,900+950*8192);
+  assert.equal(graph.tBin2,66*256+61*256**2);
 }

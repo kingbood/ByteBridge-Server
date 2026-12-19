@@ -18,6 +18,15 @@ import {hash,measuredLoadTimes} from './ledger.mjs'
 import {verifyPassport} from './verify.mjs'
 const vendor='NVIDIA',model='GeForce RTX 2060'
 const facts={'PCI ID':'VEN_10DE&DEV_1F08&SUBSYS_12345678','VRAM, МиБ':'6144',VBIOS:'1.01'}
+function gpuProof(samples,seconds,v){
+  Object.assign(v,{
+    gpuProof:1,sceneFrames:v.dxFrames*2,sceneAvg:v.dxFrames*4/seconds,
+    gpuShared:0,vramTotalMiB:6144,vramBufferMiB:4096,vramCheckedMiB:4096,vramCoveragePct:66.66,
+    vramSegments:256,vramHostWords:24*256*256,
+    gfxVersion:1,gfxSec:30,gfxPairs:600,gfxFps:40,gfxErrors:0,gfxIterations:96
+  });
+  Object.assign(v,measuredLoadTimes(samples,v.dxMode,v,seconds));
+}
 const original={kind:'gpu',seconds:1200,values:{dxMode:2,dxWidth:640,dxHeight:360,renderSec:600},state:'completed',model,facts,errors:0,unit:hash('first')}
 test('Load coverage counts adjacent render samples and never bridges missing readings',()=>{
   const samples=[[0,90],[1,95],[3,98],[5.001,91],[6.006,93],[7,null],[8,90],[9.004,95],[10,90,'bench'],[11,94],[12,89]]
@@ -184,12 +193,16 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
       condition:{grade:'A',score:100},state:'completed',elapsed:seconds,reason:'Test',vendor,model,errors:0,missing:[],samples,unitHash:unit,configuration:hash('cfg'),snapshot:hash('snap'),
       facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,vramRetentionRounds:2,vramHostCoverageKiB:96,gpuMemoryBusyPeakPct:85,vramAddressRounds:4,vramWalkingRounds:4,gpuPciePeakGen:3,gpuPciePeakWidth:16,gpuMemoryBusBits:192,gpuVramPeakUsedMiB:3572.41,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:76,vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
         ...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
-    if(temp!==43)Object.assign(r.results,{dxObservedSec:seconds/2-1,dxTargetSec:seconds/2-1,dxHighSec:0,dxLongestHighSec:0,dxCoolingSec:0})
+    gpuProof(samples,seconds,r.results)
     const packet=report=>envelope({report,seq,last:nonce,challenge:a.challenge})
     if(fail){
       await post({...packet(r),signature:Buffer.alloc(64).toString('base64')},403)
       await post(packet({...r,errors:1}),400)
-      for(const field of [{dxMode:1},{dxMode:0},{dxLoad:91},{renderSec:599},{vramPatterns:11},{vramHostWords:512},{vramRetentionRounds:3},{gpuMemoryBusyPeakPct:101},{gpuPciePeakWidth:33},{gpuVramPeakUsedMiB:-1},{vramWalkingRounds:9},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:601},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{idleC:3},{meanC:1},{marginC:19},{rateChangePct:10},{vramWarmRounds:7},{integerErrors:1},{minute8:1},{tempSamples:700},{vramErrors:1}])await post(packet({...r,results:{...r.results,...field}}),400)
+      for(const field of [{gpuProof:undefined,gfxVersion:undefined,gfxFps:undefined,gfxPairs:undefined,vramCheckedMiB:undefined,dxProfileSec:undefined},
+      {gpuProof:0},{gfxErrors:1},{gfxVersion:2},{gfxFps:39},{gfxSec:29},{gfxIterations:32},{gfxPairs:0},
+      {dxProfileSec:0},{dxProfileLongestSec:59.99},{dxObservedSec:539},{dxProfileLongestSec:350},{vramCheckedMiB:64},
+      {vramBufferMiB:64,vramCheckedMiB:64,vramSegments:4,vramHostWords:24576,vramCoveragePct:1.04},{vramTotalMiB:4096,vramCoveragePct:100},
+      {dxMode:1},{dxMode:0},{dxLoad:91},{renderSec:599},{vramPatterns:11},{vramHostWords:512},{vramRetentionRounds:3},{gpuMemoryBusyPeakPct:101},{gpuPciePeakWidth:33},{gpuVramPeakUsedMiB:-1},{vramWalkingRounds:9},{vramSegments:8},{dxFrames:59},{dxErrors:1},{dxWidth:320},{dxPixels:0},{dxActiveSec:601},{dxHresult:42},{renderSec:0},{slowdownFlags:1},{sensorLosses:1},{idleC:3},{meanC:1},{marginC:19},{rateChangePct:10},{vramWarmRounds:7},{integerErrors:1},{minute8:1},{tempSamples:700},{vramErrors:1}])await post(packet({...r,results:{...r.results,...field}}),400)
       await post(packet({...r,version:'0.7.0'}),400)
       await post(packet({...r,plan:{...r.plan,extended:true}}),400)
       await post(packet({...r,plan:{...r.plan,combined:true}}),400)
@@ -249,6 +262,9 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.ok(rating.coverage>0&&rating.coverage<100)
   assert.equal((await api(buyer)).lots[0].grade,rating.grade)
   assert.equal(JSON.parse(packet.payload).ticks,81)
+  assert.equal(JSON.parse(packet.payload).summary.values.gpuProof,1)
+  assert.equal(JSON.parse(packet.payload).summary.values.gfxFps,40)
+  assert.equal(JSON.parse(packet.payload).summary.values.dxProfileSec,599)
   assert.equal(JSON.parse(packet.payload).summary.values.dxMode,2)
   assert.equal(JSON.parse(packet.payload).summary.values.dxLoad,76)
   await action(seller,'edit',first,{hardwareCheck:{model:'other'},price:11111})
@@ -395,6 +411,7 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
       idleC:temp,meanC:temp,marginC:results.stopC-temp,activeSec:seconds/2,tempSamples:samples.length-1-(interrupted?1:0),
       ...Object.fromEntries(Array.from({length:Math.min(30,seconds/60)},(_,i)=>['minute'+(i+1),temp]))
     })
+    if(kind==='gpu')gpuProof(samples,seconds,results)
     const report={version:'0.8.0',started:new Date(start).toISOString(),finished:new Date(time).toISOString(),
       plan,samples,passes,elapsed,results,facts:extra,model,vendor,state:'completed',reason:'',errors:0,missing:[],
       unitHash:hash(kind),configuration:hash('cfg'),snapshot:hash('snap')}
@@ -460,7 +477,7 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
   run('ram',3,14400,.75,t=>!t?'idle':t%60<30?'fill':'verify',{'ОЗУ, МиБ':'8192'},
     {stopC:70,ramPatterns:12,ramErrors:0,bufferMiB:64,ramVerifiedMiB:65536,fillSec:7200,verifySec:7200})
   for(const evidence of [
-    {}, // Legacy, no duration counters.
+    {}, // Plain standard mode without pulse extensions.
     {dxLoad:76,dxPulseCount:2,dxObservedSec:1349,dxTargetSec:1349,dxHighSec:0,dxLongestHighSec:0},
     {dxLoad:75.17,dxPulseCount:1,dxObservedSec:1349,dxTargetSec:1339,dxHighSec:8,dxLongestHighSec:8,dx70Sec:1349,dx70LongestSec:1349},
     {dxLoad:86,dxPulseCount:0,dxObservedSec:1349,dxTargetSec:0,dxHighSec:0,dxLongestHighSec:0,dx70Sec:1349,dx70LongestSec:1349},

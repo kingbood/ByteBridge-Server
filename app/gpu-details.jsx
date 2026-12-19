@@ -1,0 +1,90 @@
+import React from "react";
+import {gpuBenchPassed,gpuLoadPassed,gpuMemoryPassed} from "./tester-profile.js";
+import {duration} from "./tester-metrics.js";
+
+const fmt=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2})+unit:"Нет данных";
+const minLoad=v=>[null,40,70,90][v.dxMode];
+
+function Rows({items}){
+  return <div className="pp-table">{items.map(([name,value])=>
+    <div key={name}><span>{name}</span><b>{value||"Нет данных"}</b></div>)}</div>;
+}
+
+export function CardSources({r}){
+  const v=r.values, f=r.facts;
+  const source=(value,name)=>value?value+" · "+(f["Источник "+name]||"источник не указан"):"Нет данных";
+  const link=(gen,width)=>[gen>0&&"Gen "+gen,width>0&&"×"+width].filter(Boolean).join(" ");
+  return <>
+    <Rows items={[
+      ["Модель",source(r.model,"модели")],["PCI ID",source(f["PCI ID"],"PCI ID")],
+      ["VBIOS",source(f.VBIOS,"VBIOS")],
+      ["Память",source(v.gpuShared===1?"Общая с ОЗУ":v.vramTotalMiB>0?fmt(v.vramTotalMiB," МиБ"):f["Память GPU"],"объёма видеопамяти")],
+      ["Тип памяти",source(f["Тип видеопамяти"],"типа памяти")],
+      ["Источник PCIe",f["Источник PCIe"]],
+      ["PCIe до старта",link(v.gpuPcieIdleGen,v.gpuPcieIdleWidth)],
+      ["PCIe в 3D · пики",link(v.gpuPcieRenderGen,v.gpuPcieRenderWidth)],
+      ["Предел PCIe",link(v.gpuPcieMaxGen,v.gpuPcieMaxWidth)]
+    ]}/>
+    {(/WMI/.test(f["Тип видеопамяти"]||"")||!f["Тип видеопамяти"])&&<p>Точный стандарт видеопамяти не подтверждён.</p>}
+    <p>Версия VBIOS не подтверждает подлинность прошивки. Сверьте маркировку на карте.</p>
+    <p>В простое PCIe может снижать скорость и число линий. Два пика в 3D могли быть в разные моменты.</p>
+  </>;
+}
+
+export function MemoryResult({r}){
+  const v=r.values, shared=v.gpuShared===1;
+  return <>
+    <Rows items={[
+      ["Проверка VRAM",v.vramErrors>0?"Ошибки":gpuMemoryPassed(r)?"Охват подтверждён":"Не подтверждена"],
+      ["Объём",shared?"Общая с ОЗУ":fmt(v.vramTotalMiB," МиБ")],
+      ["Выделено",fmt(v.vramBufferMiB," МиБ")],["Проверено",fmt(v.vramCheckedMiB," МиБ")],
+      ["Доля от объёма",shared?"Не применяется":fmt(v.vramCoveragePct," %")],
+      ["Проходы до / после",fmt(v.vramInitialRounds)+" / "+fmt(v.vramWarmRounds)],
+      ["Ошибки памяти",fmt(v.vramErrors)],
+      ...(v.vramLimit?[["Что ограничивает объём",[null,"Свободная ОЗУ","Запас памяти Windows","Доступная видеопамять","Общая память или нет сведений","Предел тестера","Предел OpenCL"][v.vramLimit]]]:[])
+    ]}/>
+    <p>Требуется по 12 проходов до и после прогрева. {shared?"При общей памяти проверяется буфер 128–256 МиБ.":"Нужно охватить от половины объёма."} Повторные проходы используют тот же буфер. Области, занятые Windows и драйвером, могут остаться вне проверки.</p>
+  </>;
+}
+
+export function GraphicsBenchmark({r}){
+  const v=r.values, passed=gpuBenchPassed(r);
+  return <>
+    <b>Графический бенчмарк</b>
+    <Rows items={[
+      ["ByteBridge DX11 · v1",v.gfxErrors>0?"Ошибка":passed?fmt(v.gfxFps," FPS"):"Не подтверждён"],
+      ["Сцена по плану","Вращающийся тор · 128 × 48"],
+      ["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],
+      ["Итерации шейдера",fmt(v.gfxIterations)],
+      ["Время",fmt(v.gfxSec," с")],["Сверено пар",fmt(v.gfxPairs)],["Ошибки",fmt(v.gfxErrors)]
+    ]}/>
+    <p>Отдельный прогон на 30 секунд без вывода на экран. FPS — число кадров в сверенных парах, делённое на время с паузами и проверкой на процессоре.</p>
+    <p>Игры могут работать иначе. Сравнение с другими картами без проверенных результатов по той же методике недоступно.</p>
+  </>;
+}
+
+export function StressConditions({r}){
+  const v=r.values, target=minLoad(v), plan=r.seconds/2;
+  const passed=gpuLoadPassed(r);
+  const flags=n=>v.throttleReads>0?fmt(n):"Нет данных";
+  return <>
+    <Rows items={[
+      ["Источник загрузки",r.facts?.["Источник загрузки GPU"]],
+      ["Нагрузка режима",passed?"Подтверждена":"Не подтверждена"],
+      ["От "+(target||"—")+" %",duration(v.dxProfileSec)],["Дольше всего подряд",duration(v.dxProfileLongestSec)],
+      ["Замеры загрузки",duration(v.dxObservedSec)],["План 3D",duration(plan)]
+    ]}/>
+    <p>Нужны замеры за 90 % этапа и нагрузка от {target||"—"} % минимум 80 % времени, включая минуту подряд. {v.dxMode===1&&"Слабый режим не подтверждает работу при высокой нагрузке."}</p>
+    <details>
+      <summary>Паузы и ограничения</summary>
+      <Rows items={[
+        ["Паузы программы",duration(v.dxSleepSec)],["Ожидание данных GPU",duration(v.dxMapWaitSec)],
+        ["Сверка на CPU",duration(v.dxCpuCheckSec)],["Снижение для охлаждения",duration(v.dxCoolingSec)],
+        ["Потери датчика",fmt(v.sensorLosses)],["Опросы драйвера",fmt(v.throttleReads)],
+        ["Лимит мощности",flags(v.powerFlags)],["Тепловой лимит",flags(v.thermalFlags)],
+        ["Аппаратное замедление",flags(v.slowdownFlags)]
+      ]}/>
+      <p>Время охлаждения может включать паузы. У ограничений драйвера указано число замеров. Снижение частоты само по себе не доказывает перегрев или поломку.</p>
+    </details>
+  </>;
+}

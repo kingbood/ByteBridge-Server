@@ -1,5 +1,5 @@
 import {hasUnit} from "./identity.js";
-import {validCycle,boardFields,currentTester,bbLoadSummary,gpuTarget} from "./tester-profile.js";
+import {gpuLoadPassed,gpuBenchPassed,gpuMemoryPassed,validCycle,boardFields,currentTester,bbLoadSummary,gpuTarget} from "./tester-profile.js";
 import {duration,hresult} from "./tester-metrics.js";
 
 const fmt=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2})+unit:"Нет данных";
@@ -16,7 +16,22 @@ export function stageReadings(r){
   }
   const stat=(label,n,unit="")=>Number.isFinite(n)?label+fmt(n,unit):null;
   const errors=n=>stat("Ошибок ",n);
-  if(kind==="gpu"){
+  if(kind==="gpu"&&v.gpuProof===1){
+    const checked=(ok,failed)=>failed?"Есть ошибки":ok?"Подтверждено":"Не подтверждено";
+    const memory=(name,sec,rounds)=>add(name,sec,[rounds>=12?"Серия выполнена":"Неполная серия",stat("Проходов ",rounds),stat("Проверено ",v.vramCheckedMiB," МиБ")]);
+    add("Проба OpenCL",null,[checked(v.gpuPreflightErrors===0,v.gpuPreflightErrors>0)],v.gpuPreflightErrors>0);
+    memory("VRAM до прогрева",v.vramSec,v.vramInitialRounds);
+    const failed=v.computeErrors>0||v.integerErrors>0;
+    add("Вычисления GPU",v.stressSec,[checked(v.computeErrors===0&&v.integerErrors===0&&r.passes>0&&v.integerRuns>0,failed),
+      stat("Ошибок FP32 ",v.computeErrors),stat("Ошибок целых чисел ",v.integerErrors)],failed);
+    add("Стресс-тест DirectX 11",v.renderSec,[gpuLoadPassed(r)?"Нагрузка режима подтверждена":"Недостаточно данных о длительной нагрузке",
+      stat("Средняя загрузка ",v.dxLoad," %"),stat("От "+[0,40,70,90][v.dxMode]+" % ",v.dxProfileSec," с"),
+      stat("Сверено пар ",v.dxFrames),errors(v.dxErrors),f["Direct3D · первое расхождение"]],v.dxErrors>0||v.dxHresult);
+    memory("VRAM после прогрева",v.warmVramSec,v.vramWarmRounds);
+    add("Итог по VRAM",null,[checked(gpuMemoryPassed(r),v.vramErrors>0),stat("Охват ",v.vramCoveragePct," %"),errors(v.vramErrors),f["VRAM · место расхождения"]],v.vramErrors>0);
+    add("Скорость OpenCL",v.clBenchActiveSec,[stat("",v.checkedGflops," GFLOP/s")]);
+    add("Бенчмарк ByteBridge DX11",v.gfxSec,[gpuBenchPassed(r)?fmt(v.gfxFps," FPS"):checked(false,v.gfxErrors>0)],v.gfxErrors>0);
+  }else if(kind==="gpu"){
     add("Проба OpenCL",null,[errors(v.gpuPreflightErrors)],v.gpuPreflightErrors>0);
     add("VRAM до прогрева",v.vramSec,[stat("Проходов ",v.vramInitialRounds),stat("Буфер ",v.vramBufferMiB," МиБ")]);
     add("Вычисления GPU",v.stressSec,[stat("Ошибок FP32 ",v.computeErrors),stat("Ошибок целых чисел ",v.integerErrors)],v.computeErrors>0||v.integerErrors>0);
@@ -95,7 +110,7 @@ export function evidence(r) {
     return fmt(volume," МиБ")+(total>0&&ratio<=100?" · "+(ratio<0.01?"< 0,01 %":fmt(ratio," %")):"");
   }
   if(k==="gpu"){
-    const size=Number(f["VRAM, МиБ"]),type=f["Тип видеопамяти"];
+    const size=v.gpuProof===1?v.vramTotalMiB:Number(f["VRAM, МиБ"]),type=f["Тип видеопамяти"];
     field("PCI ID");field("VBIOS");field("OpenCL · драйвер");
     item("Объём видеопамяти",size>0);
     item("Тип памяти по данным устройства",/GDDR|HBM/i.test(type||""));
@@ -115,7 +130,7 @@ export function evidence(r) {
     measured("rateChangePct","Динамика скорости");
     if(!modern)measured("thermalFlags","Флаги троттлинга NVML");
     for(const [x,y] of Object.entries({hotspot:"Hotspot",memoryC:"Температура памяти",mhz:"Частота GPU",memoryMhz:"Частота памяти",load:"Загрузка",watts:"Мощность",rpm:"Вентилятор"}))sensor(x,y);
-    show("Видеопамять",size>0?fmt(size/1024," ГиБ"):f["Память GPU"]||"Нет данных");
+    show("Видеопамять",v.gpuShared===1?"Общая с ОЗУ":size>0?fmt(size/1024," ГиБ"):f["Память GPU"]||"Нет данных");
     show("Тип памяти",/GDDR|HBM/i.test(type||"")?type:"Точно не определён");
     if(f["Память по справочнику NVIDIA (не замер)"])show("Варианты по NVIDIA",f["Память по справочнику NVIDIA (не замер)"]);
     show("Буфер VRAM",area(v.vramBufferMiB,size));
