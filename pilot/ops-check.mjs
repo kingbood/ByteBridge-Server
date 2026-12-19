@@ -23,7 +23,7 @@ function workspace(t){
 }
 test('Deployment preflight checks domain, version, EXE, update objects and bundle presence',t=>{
  const {dir,run}=workspace(t)
- const domain='beta.example.org',version='1.6.25',origin='https://'+domain
+ const domain='beta.example.org',version='1.6.26',origin='https://'+domain
  const write=(file,obj)=>writeFileSync(join(dir,file),JSON.stringify(obj))
  mkdirSync(join(dir,'pilot'))
  mkdirSync(join(dir,'updates/objects'),{recursive:true})
