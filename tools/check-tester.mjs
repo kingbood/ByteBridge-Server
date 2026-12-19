@@ -45,7 +45,7 @@ async function checkPilotNotebook(report){
  }
  gpu.elapsed+=16.75;
  gpu.finished+=16750;
- Object.assign(gpu.values,{dxWarmupSec:16.75,dxWarmupDraws:60,dxWarmupReady:1});
+ Object.assign(gpu.values,{dxWarmupSec:16.75,dxWarmupDraws:60,dxWarmupReady:1,dxFlowVersion:1,dxCalLoad:49.51});
    async function packet(raw,secret){
      const payload=Buffer.from(JSON.stringify(raw)),key=Buffer.from(await exportKey(lot,secret),"hex");
      return {schema:"bb-nb-export-1",payload:payload.toString("base64"),mac:createHmac("sha256",key).update(payload).digest("hex")};
@@ -70,6 +70,8 @@ async function checkPilotNotebook(report){
    const sale=(await req("buyer")).lots[0];
    assert(sale.notebookBound&&sale.laptopReport.complete&&!sale.invalidSignature);
    assert.equal(sale.laptopReport.stages.at(-1).values.dxWarmupSec,16.75);
+   assert.equal(sale.laptopReport.stages.at(-1).values.dxFlowVersion,1);
+   assert.equal(sale.laptopReport.stages.at(-1).values.dxCalLoad,49.51);
    assert.equal(sale.laptopReport.stages.at(-1).values.dxWidth,3840);
    assert(!JSON.stringify(sale).includes(info.fingerprint));
    const original=JSON.parse(db.prepare("SELECT data FROM lots WHERE id=?").get(lot).data);
@@ -202,7 +204,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.30");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.31");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -838,6 +840,8 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   // Scheduler diagnostics must survive the handoff but never count as
   // evidence of measured GPU utilization or a verified stress duration.
   const diagnostic={dxDutyAvg:.85,dxRiseCuts:4,dxHeatHolds:5,dxReserveSamples:6,dxPendingSec:510.4,
+    dxFlowVersion:1,dxCalReady:1,dxCalLoad:91,dxCalIterations:96,dxCalBatch:2,dxCalLatencyMs:28.5,
+    vramRequiredMiB:1024,vramProbeMiB:1344,vramPlannedMiB:1344,
     dxLoadPeak:99,dxPauseEvents:11,dxSensorGapSamples:0,dxLimitedSamples:0};
   const warm={...proof,...diagnostic,dxWarmupSec:60,dxWarmupDraws:60,dxWarmupReady:1,dxWidth:2560,dxHeight:1440,
     dxPixels:600*2560*1440,tempSamples:1260,minute21:42};
@@ -850,6 +854,20 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert(!validCycle(belowThreshold));
   assert.equal(assessCondition(belowThreshold).score,null);
   assert.equal(assessCondition(warmed).grade,"A");
+  assert(validCycle({...warmed,values:{...warmed.values,dxCalLoad:14,dxCalReady:0,dxWarmupReady:0}}));
+  // A probe cannot replace verified passes. Only dedicated GPUs with
+  // a known total over 16 GiB qualify for the extended allocation.
+  const withBuffer=(total,n,extra={})=>({...warmed,values:{...warmed.values,
+    vramTotalMiB:total,vramCheckedMiB:n,vramBufferMiB:n,vramSegments:n/16,
+    vramHostWords:24*(n/16)*256,vramCoveragePct:Math.floor(n*10000/total)/100,...extra}});
+  assert(validCycle(withBuffer(24576,12288)));
+  assert(validCycle(withBuffer(32768,16384)));
+  for(const sample of [withBuffer(2048,816),withBuffer(16384,8208),withBuffer(32768,16400),
+    withBuffer(24576,12272),withBuffer(undefined,12288),withBuffer(24576,12288,{gpuShared:1}),
+    withBuffer(32768,16384,{vramSegments:512}),withBuffer(32768,16384,{vramErrors:1})]){
+    assert(!validCycle(sample));
+    assert.equal(assessCondition(sample).score,null);
+  }
   assert(!validCycle({...warmed,elapsed:1200}));
   for(const invalid of [{dxWarmupSec:60.01},{dxWarmupSec:-1},{dxWarmupSec:59.999},
     {dxWarmupDraws:-1},{dxWarmupReady:2},{dxObservedSec:600.01}]){

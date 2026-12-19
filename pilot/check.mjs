@@ -464,6 +464,9 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
     assert.equal(record.summary.seconds,seconds)
     if(results.dxWarmupSec){
       assert.equal(record.summary.elapsed,seconds+60)
+      assert.equal(record.summary.values.dxFlowVersion,1)
+      assert.equal(record.summary.values.dxCalReady,0)
+      assert.equal(record.summary.values.dxCalLoad,32)
       assert.equal(record.summary.values.dxLoad,77)
       assert.equal(record.summary.values.dxHighSec,0)
       assert.equal(record.summary.values.dxProfileSec,seconds/2-(interrupted?2:1))
@@ -496,7 +499,8 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
   run('ram',3,14400,.75,t=>!t?'idle':t%60<30?'fill':'verify',{'ОЗУ, МиБ':'8192'},
     {stopC:70,ramPatterns:12,ramErrors:0,bufferMiB:64,ramVerifiedMiB:65536,fillSec:7200,verifySec:7200})
   run('gpu',3,5400,1,t=>!t?'idle':t<540?'vram':t<1620?'stress':t<1680?'gpuWarmup':t<4380?'render':t<4920?'warmVram':'bench',
-    facts,{stopC:80,gpuPreflightErrors:0,vramPatterns:12,dxWarmupSec:60,dxWarmupDraws:200,dxWarmupReady:1,
+    facts,{stopC:80,gpuPreflightErrors:0,vramPatterns:12,dxWarmupSec:60,dxWarmupDraws:200,dxWarmupReady:0,
+      dxFlowVersion:1,dxCalReady:0,dxCalLoad:32,dxCalIterations:96,dxCalBatch:1,dxCalLatencyMs:35,
       dxFrames:600,dxPixels:600*3840*2160,dxWidth:3840,dxHeight:2160,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:77,
       vramSec:540,stressSec:1080,renderSec:2700,warmVramSec:540,benchSec:540,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,
       integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,checkedGflops:312},1024,5460)

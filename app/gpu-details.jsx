@@ -33,6 +33,7 @@ export function CardSources({r}){
 
 export function MemoryResult({r}){
   const v=r.values, shared=v.gpuShared===1;
+  const minimum=shared?128:Math.max(32,Math.ceil(v.vramTotalMiB/32)*16);
   return <>
     <Rows items={[
       ["Проверка VRAM",v.vramErrors>0?"Ошибки":gpuMemoryPassed(r)?"Охват подтверждён":"Не подтверждена"],
@@ -43,6 +44,7 @@ export function MemoryResult({r}){
       ["Ошибки памяти",fmt(v.vramErrors)],
       ...(v.vramLimit?[["Что ограничивает объём",[null,"Свободная ОЗУ","Запас памяти Windows","Доступная видеопамять","Общая память или нет сведений","Предел тестера","Предел OpenCL"][v.vramLimit]]]:[])
     ]}/>
+    {v.vramCheckedMiB<minimum&&v.vramRequiredMiB===minimum&&<p>Охват недостаточен. Для оценки нужно проверить минимум {fmt(minimum," МиБ")} за один тест.</p>}
     <p>Требуется по 12 проходов до и после прогрева. {shared?"При общей памяти проверяется буфер 128–256 МиБ.":"Нужно охватить от половины объёма."} Повторные проходы используют тот же буфер. Области, занятые Windows и драйвером, могут остаться вне проверки.</p>
   </>;
 }
@@ -74,7 +76,9 @@ export function StressConditions({r}){
       ["От "+(target||"—")+" %",duration(v.dxProfileSec)],["Дольше всего подряд",duration(v.dxProfileLongestSec)],
       ["Замеры загрузки",duration(v.dxObservedSec)],["План 3D",duration(plan)]
     ]}/>
-    {v.dxWarmupSec>0&&<p>Прогрев занял {duration(v.dxWarmupSec)}. Прогрев и отдельный бенчмарк в замеры 3D-нагрузки не входят.</p>}
+    {v.dxWarmupSec>0&&<p>{v.dxFlowVersion===1?
+      <>Тестер подбирал сложность сцены ByteBridge Flow {duration(v.dxWarmupSec)}. Калибровка и бенчмарк не входят в замеры 3D-нагрузки.</>:
+      <>Прогрев занял {duration(v.dxWarmupSec)}. Прогрев и отдельный бенчмарк в замеры 3D-нагрузки не входят.</>}</p>}
     <p>{v.dxWarmupSec>0?
       <>Для подтверждения нужны замеры за {duration(plan*.9)} и загрузка от {target||"—"} % минимум {duration(plan*.8)} суммарно, включая минуту подряд.</>:
       <>Нужны замеры за 90 % этапа и нагрузка от {target||"—"} % минимум 80 % времени, включая минуту подряд.</>} {v.dxMode===1&&"Слабый режим не подтверждает работу при высокой нагрузке."}</p>
