@@ -202,7 +202,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.29");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.30");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -799,7 +799,7 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
 
 // New GPU proofs use the authenticated browser receiver rather than shell-sized URLs.
 {
-  const {gpuMeasuredGraphs,measuredLoadTimes}=await import("../app/tester-profile.js");
+  const {gpuMeasuredGraphs,measuredLoadTimes,validGpuTimeline}=await import("../app/tester-profile.js");
   const x=issue("gpu");
   const proof={gpuProof:1,gpuShared:0,vramTotalMiB:2048,vramBufferMiB:1344,vramCheckedMiB:1344,
     vramCoveragePct:65.62,vramSegments:84,vramHostWords:24*84*256,
@@ -835,12 +835,20 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(graph.mhzBin0,900+950*8192);
   assert.equal(graph.tBin2,66*256+61*256**2);
 
-  const warm={...proof,dxWarmupSec:60,dxWarmupDraws:60,dxWarmupReady:1,dxWidth:2560,dxHeight:1440,
+  // Scheduler diagnostics must survive the handoff but never count as
+  // evidence of measured GPU utilization or a verified stress duration.
+  const diagnostic={dxDutyAvg:.85,dxRiseCuts:4,dxHeatHolds:5,dxReserveSamples:6,dxPendingSec:510.4,
+    dxLoadPeak:99,dxPauseEvents:11,dxSensorGapSamples:0,dxLimitedSamples:0};
+  const warm={...proof,...diagnostic,dxWarmupSec:60,dxWarmupDraws:60,dxWarmupReady:1,dxWidth:2560,dxHeight:1440,
     dxPixels:600*2560*1440,tempSamples:1260,minute21:42};
   const job=issue("gpu");
   await page.accept(await fixture(job,"completed",warm,1200,1));
   const warmed=JSON.parse(rows.get(job.id).data).hardwareCheck;
   assert.equal(warmed.elapsed,1260);
+  for(const [key,value] of Object.entries(diagnostic))assert.equal(warmed.values[key],value,key);
+  const belowThreshold={...warmed,values:{...warmed.values,dxLoad:16,dxProfileSec:0,dxProfileLongestSec:0,dxTargetSec:0}};
+  assert(!validCycle(belowThreshold));
+  assert.equal(assessCondition(belowThreshold).score,null);
   assert.equal(assessCondition(warmed).grade,"A");
   assert(!validCycle({...warmed,elapsed:1200}));
   for(const invalid of [{dxWarmupSec:60.01},{dxWarmupSec:-1},{dxWarmupSec:59.999},
@@ -872,11 +880,23 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     return {phase,sec,temp:42,load:phase==="gpuWarmup"?100:78,mhz:910};
   });
   const attach=samples=>page.importLocal(draft.id,new Blob([JSON.stringify({...raw,samples})]));
+  const leading=sec=>raw.samples.map(s=>s.sec===420?{...s,sec}:s);
+  const checkClock=samples=>validGpuTimeline(samples,1200,warmed.values,1260);
+  assert(checkClock(raw.samples));
+  assert(checkClock(leading(419.990)));
+  assert(!checkClock(leading(419.989)));
+  assert(!checkClock(leading(419.990).map(s=>s.sec===421?{...s,sec:419.992}:s)));
+  assert(!checkClock(raw.samples.map(s=>s.sec===1020?{...s,sec:1019.992}:s)));
+  const edge=measuredLoadTimes([419.990,421,422].map(render),2,warm,1200);
+  assert.equal(edge.dxObservedSec,2);
+  assert.equal(edge.dxProfileSec,2);
+  assert.equal(edge.dxHighSec,2);
+  await assert.rejects(attach(leading(419.989)));
   for(const change of [{temp:null},{temp:70},{phase:"render"},{sec:396}]){
     await assert.rejects(attach(raw.samples.map(s=>s.sec===400?{...s,...change}:s)));
   }
   globalThis.confirm=()=>true;
-  await attach(raw.samples);
+  await attach(leading(419.990));
   const imported=JSON.parse(rows.get(draft.id).data).hardwareCheck;
   assert.deepEqual(renderMinutes(imported),Array(10).fill(78));
   assert.equal(imported.values.dxProfileSec,599);

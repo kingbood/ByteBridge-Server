@@ -37,9 +37,12 @@ export function validGpuTimeline(samples,seconds,v,elapsed){
        memory&&(!Number.isFinite(s.memoryC)||s.memoryC<5||s.memoryC>=(v.vramStopC??88)))return false;
     if(s.phase==="idle"){idles++;continue}
     const index=windows.findIndex(([name])=>name===s.phase);
-    // Warm-up is rounded to centiseconds. A very short one can fit between polls.
+    // The leading render sample can precede the rounded-up warm-up duration
+    // by one centisecond. Only that sample gets extra start tolerance.
+    // measuredLoadTimes still clips credit to the exact scheduled window.
+    const lead=warmup>0&&s.phase==="render"&&first===Infinity ? .0100001 : .006;
     if(index<0||index<phase||index>phase+1&&!(phase===1&&s.phase==="render"&&warmup<=3.25)||
-       s.sec<windows[index][1]-.006||s.sec>windows[index][2]+.006)return false;
+       s.sec<windows[index][1]-lead||s.sec>windows[index][2]+.006)return false;
     phase=index;
     if(s.phase==="render"){
       if(s.load>100||s.load==null&&v.dxMode!==1)return false;
