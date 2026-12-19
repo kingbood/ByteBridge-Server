@@ -112,7 +112,9 @@ export function LoadChart({r}){
     {v.gpuProof===1&&<>
       <StressConditions r={r}/>
       <ClockHistory r={r}/>
-      <small>FPS стресс-теста учитывает только пары кадров со сверкой. Сложность сцены меняется в ходе нагрузки.</small>
+      <small>FPS стресс-теста учитывает только пары кадров со сверкой. {v.dxContinuous===1?
+        <>Дополнительные отрисовки создают нагрузку и не входят в FPS.{Number.isSafeInteger(v.dxStressDraws)&&v.dxStressDraws>=0&&" Всего таких отрисовок — "+v.dxStressDraws.toLocaleString("ru-RU")+"."}</>:
+        "Сложность сцены меняется в ходе нагрузки."}</small>
       <GraphicsBenchmark r={r}/>
     </>}
   </>;

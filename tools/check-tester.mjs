@@ -193,7 +193,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.27");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.28");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -776,6 +776,9 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
       values[key]=(values[key]||0)+Math.min(60,seconds/2-i*60)*20*2**(17*(i%3));
     }
     assert.deepEqual(fpsMinutes({seconds,values}),Array(Math.ceil(seconds/120)).fill(40));
+    // Unverified workload draws must not inflate scene FPS.
+    const continuous={...values,dxContinuous:1,dxStressDraws:999999};
+    assert.deepEqual(fpsMinutes({seconds,values:continuous}),fpsMinutes({seconds,values}));
     values.dxFrames++;
     assert.deepEqual(fpsMinutes({seconds,values}),[]);
     values.fpsBin0=2**51;
@@ -800,6 +803,9 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(await page.accept(url),x.id);
   const accepted=JSON.parse(rows.get(x.id).data).hardwareCheck;
   assert.equal(accepted.values.gfxFps,40);
+  const continuous={...accepted,values:{...accepted.values,dxContinuous:1,dxStressDraws:10000}};
+  assert(validCycle(continuous));
+  assert(!validCycle({...continuous,values:{...continuous.values,sceneFrames:11200}}));
   const weak={...accepted,values:{...accepted.values,dxMode:1,dxLoad:50}};
   assert(validCycle(weak));
   assert.equal(assessCondition(weak).limited,true);
