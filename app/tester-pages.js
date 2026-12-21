@@ -94,7 +94,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.42",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.46",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -214,14 +214,16 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
       if(values.gpuProof===1){
         if(![1,2,3].includes(p.gpuMode)||p.gpuMode!==values.dxMode||values.dxWidth!==(p.renderWidth||640)||
           (Object.hasOwn(values,"dxWarmupSec")?
-            !validGpuTimeline(x.samples,p.seconds,values,x.elapsed)||finished-started+1500<x.elapsed*1000:
+            !validGpuTimeline(x.samples,p.seconds,values,x.elapsed,x.gpuTelemetry)||finished-started+1500<x.elapsed*1000:
             x.samples.some(s=>!s||!Number.isFinite(s.sec)||!Number.isFinite(s.temp)||s.temp<5||s.temp>=values.stopC||
               s.phase==="render"&&(s.sec<p.seconds*.3-.001||s.sec>p.seconds*.8+3))))
           fail("Параметры или датчики GPU не совпадают с отчётом.");
         if(values.dualApi===1&&(!validGlRows(x)||finished-started+1500<(x.elapsed+values.glExtensionSec+(values.gpuRestSec||0))*1000))
           fail("Не подтверждены отдельные замеры OpenGL.");
-        const measured=measuredLoadTimes(x.samples,p.gpuMode,values,p.seconds);
-        if(Object.entries(measured).some(([k,n])=>n!==values[k]))fail("Длительность нагрузки не совпадает с замерами.");
+        if(!(values.dualApi===1&&x.gpuTelemetry?.loadPoints)){
+          const measured=measuredLoadTimes(x.samples,p.gpuMode,values,p.seconds);
+          if(Object.entries(measured).some(([k,n])=>n!==values[k]))fail("Длительность нагрузки не совпадает с замерами.");
+        }
       }
       for(const key of Object.keys(values))if(/^(?:dxMin|mhzBin|tBin)[0-9]+$/.test(key))delete values[key];
       Object.assign(values,gpuMeasuredGraphs(x.samples,p.seconds,values));

@@ -154,16 +154,17 @@ function validate(r,j,now){
     near('marginC',p.stopC-peaks.temp)
     if(k==='gpu'){
       check(p.gpuProof===1,400,'Для новой проверки GPU обновите тестер и пройдите полный цикл.')
-      if(Object.hasOwn(p,'dxWarmupSec'))check(validGpuTimeline(r.samples,j.seconds,p,r.elapsed))
+      if(Object.hasOwn(p,'dxWarmupSec'))check(validGpuTimeline(r.samples,j.seconds,p,r.elapsed,r.gpuTelemetry))
       const render=active.filter(s=>s.phase==='render')
       check(render.length>0&&render[0].sec<=j.seconds*.3+warmup+3.25&&render.at(-1).sec>=j.seconds*.8+warmup-3.25)
       if(p.dxMode===3)check(r.samples.every(s=>s.hotspot>=5&&s.memoryC>=5))
       const loads=render.map(s=>s.load).filter(Number.isFinite)
       check(loads.every(n=>n>=0&&n<=100)&&(p.dxMode===1||loads.length===render.length))
-      if(loads.length)near('dxLoad',loads.reduce((a,b)=>a+b,0)/loads.length)
+      const full=p.dualApi===1&&r.gpuTelemetry?.loadPoints
+      if(loads.length)near('dxLoad',full?p.dxRawLoad:loads.reduce((a,b)=>a+b,0)/loads.length)
       else check(p.dxLoad==null)
       // validCycle requires the whole duration set if any of it is present.
-      if("dxObservedSec" in p){
+      if("dxObservedSec" in p&&!full){
         const durations=measuredLoadTimes(r.samples,p.dxMode,p,j.seconds)
         check(durations.dxObservedSec>0&&Object.entries(durations).every(([key,value])=>p[key]===value))
       }

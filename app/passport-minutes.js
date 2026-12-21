@@ -62,14 +62,14 @@ export function attachMinutes(r,file){
   }
   const values=packRenderMinutes(file.samples,r.seconds,v);
   if(!count||!Object.keys(values).length)throw Error("В файле нет замеров загрузки 3D.");
-  if(Math.abs(sum/count-r.values.dxLoad)>.01||Math.abs(peak-r.peaks?.temp)>.01)
+  if(Math.abs((v.dualApi===1&&file.gpuTelemetry?.loadPoints?v.dxRawLoad:sum/count)-r.values.dxLoad)>.01||Math.abs(peak-r.peaks?.temp)>.01)
     throw Error("Замеры не совпадают с паспортом.");
   let gpuChart;
   if(r.values.dualApi===1){
     const same=["glFrames","glLoad","glHighSec","glPeakC","glSec","glExtensionSec"].every(k=>
       Number.isFinite(v[k])&&Math.abs(v[k]-r.values[k])<=.0051);
     gpuChart=packGpuTimeline(file);
-    if(!same||!validGpuTimeline(file.samples,r.seconds,v,file.elapsed)||!validGlRows(file)||!gpuTimeline({...r,gpuChart}))
+    if(!same||!validGpuTimeline(file.samples,r.seconds,v,file.elapsed,file.gpuTelemetry)||!validGlRows(file)||!gpuTimeline({...r,gpuChart}))
       throw Error("Замеры двух движков не совпадают с паспортом.");
   }
   try{localStorage.setItem(cacheKey(r),JSON.stringify({identity:identity(r),values,gpuChart}))}

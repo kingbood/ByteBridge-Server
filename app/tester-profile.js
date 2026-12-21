@@ -12,7 +12,7 @@ export function gpuWarmupSeconds(kind,values){
 }
 // Shared by the signed ledger and local raw-file import. Untrusted samples
 // cannot move the render window, replace a phase, or hide lost sensors.
-export function validGpuTimeline(samples,seconds,v,elapsed){
+export function validGpuTimeline(samples,seconds,v,elapsed,trace){
   const warmup=gpuWarmupSeconds("gpu",v), total=seconds+warmup;
   if(![1200,1800,2700,5400].includes(seconds)||!Number.isFinite(warmup)||
      !Number.isFinite(elapsed)||elapsed<total||elapsed>total+3||!Array.isArray(samples)||
@@ -54,7 +54,7 @@ export function validGpuTimeline(samples,seconds,v,elapsed){
   }
   return phase===windows.length-1&&first<=start+3.25&&last>=end-3.25&&
     idles===1+(v.resumeCount??0)&&v.tempSamples===samples.length-idles&&
-    count>0&&Math.abs(v.dxLoad-sum/count)<=.0051;
+    count>0&&Math.abs(v.dxLoad-(v.dualApi===1&&trace?.loadPoints?v.dxRawLoad:sum/count))<=.0051;
 }
 export const profiles={gpu:900,cpu:900,ram:900,ssd:60,hdd:120,mb:0};
 export const memoryFields=/^(?:Модуль \d+|(?:Настроено|Паспортная скорость) \d+, MT\/s|SPD \d+ · [^, ]{1,24}, нс)$/u;
@@ -315,7 +315,45 @@ export function validGlRows(r){
     }
     prior=s.sec;
   }
-  return end-start>=599&&end-start<=603.1&&count>=540&&high>=480&&longest>=60;
+  if(!(end-start>=599&&end-start<=603.1))return false;
+  // Older exports have only graph rows. Never mix the two formats in one run.
+  if(r.gpuTelemetry?.loadPoints===undefined&&r.glTelemetry?.loadPoints===undefined)
+    return count>=540&&high>=480&&longest>=60;
+  return validApiLoad(r,false)&&validApiLoad(r,true);
+}
+
+// Verify API-local timestamps against the displayed samples, then reproduce
+// the tester's interval calculation from the original observations.
+function validApiLoad(r,gl){
+  const v=r.results,trace=gl?r.glTelemetry:r.gpuTelemetry,points=trace?.loadPoints;
+  const duration=gl?600:r.plan.seconds/2,warm=gl?v.glWarmupSec:v.dxWarmupSec;
+  const samples=gl?r.glSamples:r.samples,summary=trace?.summary?.loadPct;
+  if(!Array.isArray(points)||!Array.isArray(samples)||!points.length||points.length>(duration+3)*30||
+     !Number.isFinite(warm)||warm<0||warm>60||Math.round(warm*100)/100!==warm||
+     trace.api!==(gl?"OpenGL":"DirectX 11")||!summary)return false;
+  const rows=samples.filter(s=>s.phase==="render");
+  if(!rows.length||!Number.isFinite(points[0]?.sec))return false;
+  const offset=rows[0].sec-points[0].sec;
+  let previous=-1,i=0,sum=0,n=0,gap=false;
+  for(const p of points){
+    if(!Number.isFinite(p?.sec)||p.sec<previous||p.sec<warm-.011||p.sec>warm+duration+3||
+       typeof p.gap!=="boolean"||p.load!==null&&(!Number.isFinite(p.load)||p.load<0||p.load>100))return false;
+    previous=p.sec;
+    if(p.load!==null){sum+=p.load;n++}
+    gap||=p.gap;
+    const displayed=rows[i];
+    if(displayed&&Math.abs(displayed.sec-offset-p.sec)<.00051){
+      if(displayed.load!==p.load||(i>0||gap)&&gap!==!!displayed.gpuTelemetryGap)return false;
+      i++;gap=false;
+    }
+  }
+  if(i!==rows.length||!n||n!==summary.count||Math.abs(sum/n-summary.average)>.000006||
+     !Number.isFinite(summary.average)||!Number.isFinite(gl?v.glLoad:v.dxRawLoad)||Math.abs(sum/n-(gl?v.glLoad:v.dxRawLoad))>.0051)return false;
+  const times=measuredLoadTimes(points,v.dxMode,{...v,dxWarmupSec:warm},duration*2,true);
+  const prefix=gl?"gl":"dx";
+  return trace.observedSec===times.dxObservedSec&&
+    ["ObservedSec","HighSec","LongestHighSec","99Sec"].every(k=>times["dx"+k]===v[prefix+k])&&
+    (gl||Object.entries(times).every(([k,t])=>v[k]===t));
 }
 export function validCycle(r){
   const k=r.kind,p=r.values,s=r.peaks,f=r.facts;
@@ -396,28 +434,29 @@ export function fpsMinutes({seconds,values:v}){
 
 // Recompute duration evidence from the original sample stream, independently
 // of the reported totals. Cooling is timed inside the tester, not in samples.
-export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
+export function measuredLoadTimes(samples,mode,values={},duration=Infinity,apiClock=false){
   // Match Core/GpuLoadEvidence.cs. The old intensive profile stops at 95%.
   const [min,max]=[[0,0],[40,60],[70,85],[90,values.dxAdaptive===1?100:95]][mode];
   const warmup=gpuWarmupSeconds("gpu",values);
   const timed=Object.hasOwn(values,"dxWarmupSec");
-  const from=timed?duration*300+Math.round(warmup*1000):0;
+  const from=timed?(apiClock?0:duration*300)+Math.round(warmup*1000):0;
   const to=timed?from+duration*500:Infinity;
   let prev=null,latest=-1,observed=0,high=0,streak=0,longest=0,target=0;
-  let adaptive=0,run=0,best=0;
+  let adaptive=0,run=0,best=0,full=0;
   for(const sample of samples){
     if(!Number.isFinite(sample.sec)||sample.sec<0||sample.sec>duration+warmup+3){
       prev=null;streak=run=0;continue;
     }
     const time=Math.round(sample.sec*1000),load=sample.load;
     latest=Math.max(latest,time);
-    if(time<latest||sample.gpuTelemetryGap||sample.gpuCooling||sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
+    if(time<latest||(apiClock?sample.gap:sample.gpuTelemetryGap||sample.gpuCooling||sample.phase!=="render")||!Number.isFinite(load)||load<0||load>100){
       prev=null;streak=run=0;continue;
     }
     // Test the raw gap first. Clipping cannot turn a sensor outage into evidence.
     const dt=prev&&time-prev.time<=2000?Math.min(time,to)-Math.max(prev.time,from):0;
     if(dt>0){
       observed+=dt;
+      if(load>=99&&prev.load>=99)full+=dt;
       if(load>=90&&prev.load>=90){
         high+=dt;streak+=dt;longest=Math.max(longest,streak);
       }else streak=0;
@@ -431,6 +470,7 @@ export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
   const seconds=ms=>Math.floor(ms/10)/100;
   const totals={dxObservedSec:seconds(observed),dxHighSec:seconds(high),
     dxLongestHighSec:seconds(longest),dxTargetSec:seconds(target)};
+  if(apiClock)totals.dx99Sec=seconds(full);
   // 1.6.18 has only dxPulseCount. Never certify it using inferred data.
   if(mode===2&&Object.hasOwn(values,'dx70Sec')){
     totals.dx70Sec=seconds(adaptive);

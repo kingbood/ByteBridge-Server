@@ -206,7 +206,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.42");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.46");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -835,6 +835,32 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   const glSamples=[row("handoff",.3,7),row("gpuWarmup",1,81),...Array.from({length:601},(_,i)=>row("render",4+i,100))];
   const dualReport={plan:{seconds:two.seconds},results:{...two.values,dxWarmupSec:0},glSamples};
   assert(validGlRows(dualReport));
+  // One short polling gap per second for 30 s out of every 150.
+  // The graph retains 4/5 of the rows without flags, the actual clock 96%.
+  {
+    const trace=(api,start)=>({api,summary:{loadPct:{count:6001,average:100}},observedSec:576,
+      loadPoints:Array.from({length:6001},(_,i)=>({sec:start+i/10,load:100,gap:i%1500<300&&i%10===1}))});
+    const rows=start=>Array.from({length:601},(_,i)=>({phase:"render",temp:80,load:100,sec:start+i,
+      gpuTelemetryGap:i>0&&(i-1)%150<30}));
+    const full={...dualReport,plan:{seconds:1200},gpuTelemetry:trace("DirectX 11",0),glTelemetry:trace("OpenGL",4),
+      samples:rows(360),glSamples:[{phase:"handoff",temp:80,sec:960.3},{phase:"gpuWarmup",sec:961,temp:80},...rows(964)],
+      results:{...dualReport.results,dxLoad:100,dxRawLoad:100,glLoad:100,glWarmupSec:4,
+        dxObservedSec:576,dxHighSec:576,dxProfileSec:576,dx99Sec:576,glObservedSec:576,glHighSec:576,gl99Sec:576,
+        dxLongestHighSec:120.8,dxProfileLongestSec:120.8,glLongestHighSec:120.8}};
+    assert(validGlRows(full));
+    assert(!validGlRows({...full,glTelemetry:undefined}));
+    assert(!validGlRows({...full,glTelemetry:undefined,gpuTelemetry:undefined}));
+    for(const delta of [{dxHighSec:585},{glObservedSec:600},{dxRawLoad:undefined},{dx99Sec:500}])
+      assert(!validGlRows({...full,results:{...full.results,...delta}}));
+    for(const key of ["gpuTelemetry","glTelemetry"]){
+      const samples=full[key].loadPoints;
+      for(const delta of [{sec:0},{load:0},{load:null},{load:105},{gap:true}]){
+        const copy=samples.slice();
+        copy[3040]={...samples[3040],...delta};
+        assert(!validGlRows({...full,[key]:{...full[key],loadPoints:copy}}));
+      }
+    }
+  }
   const rested={...monitored,values:{...monitored.values,gpuRestPlanSec:60,gpuRestSec:60}};
   assert(validCycle(rested));
   assert.equal(bbPlanTime(rested),(two.seconds/60+11)+" мин");
