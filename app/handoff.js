@@ -18,6 +18,7 @@ export function handoff(action,uri,installer,filename,onDownload){
   const stop=()=>{
     done=true
     clearTimeout(timer)
+    window.removeEventListener('bb-updating',stop)
     window.removeEventListener('bb-connected',stop)
     window.removeEventListener('blur',stop)
     window.removeEventListener('pagehide',stop)
@@ -39,6 +40,7 @@ export function handoff(action,uri,installer,filename,onDownload){
     try{navigator.msLaunchUri(uri,stop,fallback);return}catch{}
   }
   window.addEventListener('blur',stop)
+  window.addEventListener('bb-updating',stop)
   window.addEventListener('bb-connected',stop)
   timer=setTimeout(fallback,3200)
   try{

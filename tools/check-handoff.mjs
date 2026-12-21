@@ -28,6 +28,10 @@ test('installer fallback, app focus, explicit retry, hidden tab and OS callback'
   window.dispatchEvent(new Event('bb-connected'))
   tick()
   assert.equal(files.length,1)
+  start()
+  window.dispatchEvent(new Event('bb-updating'))
+  tick()
+  assert.equal(files.length,1)
   start('download')
   tick()
   assert.equal(files.length,2)
@@ -76,6 +80,13 @@ test('reopen a pending order and authenticate a profile request without consumin
   await poll()
   assert.equal(location.hash,original)
   assert.equal(testerAnswered(id),false)
+  let updating
+  window.addEventListener('bb-updating',e=>updating=e.detail)
+  answer='#bb-updating'
+  await poll()
+  assert.equal(updating,id)
+  assert.equal(testerAnswered(id),false)
+  assert.equal(location.hash,original)
   answer='#bb-connect'
   await poll()
   assert.equal(testerAnswered(id),true)
@@ -87,5 +98,5 @@ test('reopen a pending order and authenticate a profile request without consumin
   await poll()
   assert.equal(location.hash,'profile')
   assert.equal(sessionStorage.getItem('bb.return.tab.v1'),id)
-  assert.deepEqual(requests,Array(3).fill(mac('bb-tab-v1/')))
+  assert.deepEqual(requests,Array(4).fill(mac('bb-tab-v1/')))
 })

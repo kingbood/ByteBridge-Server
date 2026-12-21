@@ -56,6 +56,10 @@ export function receiveTesterResult(id,job){
       if(res.status!==200||!(Number(res.headers.get('Content-Length'))<=(job.kind==="gpu"?52100:1900)))return
       const hash=await res.text(),start='#bb-result/'+id+'.'
       // Status hint only. The actual result must still authenticate below.
+      if(hash==='#bb-updating'&&valid()){
+        window.dispatchEvent(new CustomEvent('bb-updating',{detail:id}))
+        return
+      }
       if(hash==='#bb-connect'&&valid()){
         connected=id
         window.dispatchEvent(new Event('bb-connected'))
