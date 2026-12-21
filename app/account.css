@@ -249,3 +249,24 @@ html:not(.dark) .invite-details :is(small,p){color:#45566d}
 .site :is(.test-cards,.bb-order-list) .card{background:transparent}
 .test-cards .bb-saved-test span{color:var(--muted)}
 @media(max-width:420px){.test-cards .seller-card-status{font-size:12px;gap:5px}}
+
+/* Private test history uses the same columns and passport as a listing. */
+.test-cards .card>.hit{position:absolute;inset:0;z-index:2;border-radius:inherit}
+.test-cards .card>.hit:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.test-cards .test-model canvas{z-index:3}
+.test-cards .test-model span{z-index:4}
+.test-cards .bb-saved-test button{position:relative;z-index:3}
+.my-test .test-model{width:100%;height:auto;aspect-ratio:1.24;border-radius:18px;overflow:hidden}
+.my-test .test-hint{display:block;color:var(--muted);font-size:12px;margin:9px 0}
+.my-test .buybox .seller-card-status{font-size:17px;font-weight:700;margin:0}
+.my-test .test-meta,.my-test .buybox small{font-size:13px;color:var(--muted);line-height:1.5}
+.my-test .buybox>.secondary,.my-test .buybox>.primary{width:100%}
+.my-test .test-failure{padding:10px 0;margin:6px 0;border-block:1px solid currentColor;font-size:13px;line-height:1.42;overflow-wrap:anywhere}
+.my-test .test-failure b{display:block;margin-bottom:3px}
+@media(max-width:999px){
+ .site[data-screen=lot] .product-detail.my-test{display:flex;flex-direction:column;gap:14px}
+ .my-test .leftcol{display:contents}
+ .my-test .bb-media{order:0;width:100%}
+ .my-test .bb-pass-column{order:1}
+ .my-test .buybox{order:2;width:100%}
+}

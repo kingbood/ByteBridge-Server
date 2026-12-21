@@ -266,7 +266,7 @@ function Brief({p,r,fields,example,notebook,ok,score,stars,grade,detail}){
   </>;
 }
 
-export function PassportFace({p,toast,r,data,ok,example,detail}){
+export function PassportFace({p,toast,r,data,ok,example,detail,failure}){
   const card=React.useRef(null),id=useId();
   const [listing,setListing]=useState(false);
   const [opened,open]=useState(null);
@@ -319,6 +319,7 @@ export function PassportFace({p,toast,r,data,ok,example,detail}){
         </button>
         <span>{legacy?(p.report?"Проверено ":"Демо от "):""}{date}</span>
       </div>
+      {failure&&<div className="test-failure" role="status"><b>Проверка не пройдена</b>{failure}</div>}
       <div id={id} className="pp-body">
       {compact?<Brief key={p.id} {...{detail,p,r,fields,example,notebook,ok,score,stars,grade}}/>:<>
       {r?.values?.resumeCount>0&&<small className="passport-disclosure">Проверка с перерывами. Время простоя исключено из длительности нагрузки.</small>}

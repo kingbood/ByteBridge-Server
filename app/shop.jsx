@@ -21,6 +21,7 @@ import { Following, SellerPage, OrderSeller, ListingDescription, Detail, Passpor
 import { BrandHeader } from "./brand";
 import {stripBrand} from "./brand-identity.js";
 import Account from "./account";
+import {MyTest} from "./my-test";
 import { Promotions } from "./promotions";
 import { passportId } from "./passport";
 import { Assembly } from "./journal";
@@ -533,6 +534,9 @@ export default function Shop({ initialId = "" }) {
   const mark = stripBrand({screen,current,draft,brands,models,results,cat,modal,pick,inventory,build:known});
   const color = colorFor(mark);
   const feed = bbFresh(live,db.me.city||city,cityKey,homeSort);
+  const singleTest=screen.startsWith("tests/");
+  const accountScreen=screen==="profile"||screen==="tests";
+  const createFromTest=r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")};
   const detail = current && screen === "lot";
   const headerRef = useRef(null);
   useEffect(() => {
@@ -693,7 +697,7 @@ export default function Shop({ initialId = "" }) {
     </aside>
   );
   return (
-    <div className="site" data-screen={screen} style={{ "--brand": color }}>
+    <div className="site" data-screen={singleTest?"lot":accountScreen?"profile":screen} style={{ "--brand": color }}>
       {/* Use the same ink palette for WebGL and Canvas, including paused frames. */}
       <svg width="0" height="0" aria-hidden="true" focusable="false" style={{position:"absolute"}}>
         <defs>
@@ -704,7 +708,7 @@ export default function Shop({ initialId = "" }) {
           </filter>
         </defs>
       </svg>
-      {screen !== "profile" && <header ref={headerRef} className={screen === "lot" ? "product-header" : undefined}>
+      {!accountScreen && <header ref={headerRef} className={screen === "lot"||singleTest ? "product-header" : undefined}>
         <nav className="wrap">
           <button className="word" onClick={() => go("home")}>
             <Logo />
@@ -795,7 +799,7 @@ export default function Shop({ initialId = "" }) {
           </div>
         </nav>
       </header>}
-      {screen !== "profile" && <BrandHeader brand={mark} screen={screen} go={go} />}
+      {!accountScreen && <BrandHeader brand={mark} screen={screen} go={go} />}
       <main className="wrap">
         {returnSlot&&screen!=="build"&&screen!=="pc-guide"&&<div className="pc-return"><button className="link" onClick={()=>go("build")}><ChevronLeft size={17}/>К конфигуратору</button>
         <span>{summary.count} / 8 · {money(summary.total)}</span><button aria-label="Скрыть возврат" onClick={()=>rememberSlot("")}><X size={15}/></button></div>}
@@ -833,11 +837,11 @@ export default function Shop({ initialId = "" }) {
               <button
                 className="crumb"
                 onClick={() =>
-                  screen==="subscriptions"?go("profile"):screen.startsWith("orders/") ? go("orders") : screen.startsWith("vendor/") || screen === "lot" ? returnFromItem() : go("home")
+                  singleTest?go("tests"):screen==="subscriptions"?go("profile"):screen.startsWith("orders/") ? go("orders") : screen.startsWith("vendor/") || screen === "lot" ? returnFromItem() : go("home")
                 }
               >
                 <ChevronLeft size={17} />
-                {screen==="subscriptions"?"Мой профиль":screen.startsWith("orders/") ? "Мои заказы" : screen.startsWith("vendor/") || screen === "lot" ? "Назад" : "Главная"}
+                {singleTest?"Мои тесты":screen==="subscriptions"?"Мой профиль":screen.startsWith("orders/") ? "Мои заказы" : screen.startsWith("vendor/") || screen === "lot" ? "Назад" : "Главная"}
               </button>
               {detail && (
                 <>
@@ -1058,7 +1062,8 @@ export default function Shop({ initialId = "" }) {
                 {cards(live.filter((p) => fav.includes(p.id)))}
               </>
             )}
-            {screen === "profile" && <Account ProductCard={ProductCard} Photo={Photo} dark={dark} createFromTest={r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")}} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
+            {singleTest&&<MyTest key={screen} route={screen.slice(6)} db={db} products={all} go={go} open={open} dark={dark} toast={toast} create={createFromTest}/>}
+            {accountScreen && <Account key={screen} testsView={screen==="tests"} Photo={Photo} dark={dark} createFromTest={createFromTest} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
             {screen === "sell" && !posting && !draft.id && (
               <section className="stack panel">
                 <h1>Публикация с компьютера</h1>
@@ -1164,7 +1169,7 @@ export default function Shop({ initialId = "" }) {
                       <button value="test-laptop" className="primary" disabled={busy}>Проверить ноутбук</button>
                       <small>Сохраним черновик и откроем Hardware Tester. Запустите его на продаваемом ноутбуке с Windows 10 или 11 x64 и подключите зарядку. Отметьте, что проверили вручную. Тестер по очереди проверит плату, диски, процессор, память и графику.</small>
                       <small>Разрешите доступ к локальной сети и отправку отчёта. Оставьте вкладку открытой. Когда появится паспорт, проверьте его и нажмите «Опубликовать объявление».</small>
-                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.35">Скачать установщик</a>
+                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.36">Скачать установщик</a>
                       <small>После установки нажмите «Проверить ноутбук» в этой форме. Скачивание само по себе не сохраняет черновик.</small>
                       <button value="save" className="link" disabled={busy}>Сохранить черновик</button>
                     </>:draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>

@@ -1,4 +1,4 @@
-import {devices,inspection,laptopAdvice} from "./laptop";
+import {myTests as collectTests,testInfo} from "./my-test";
 import {TestModel} from "./test-model";
 import {Pro,ProfileBanner} from "./pro";
 import {Diagnostics} from "./operations"
@@ -92,72 +92,32 @@ function ProfilePhoto({name,avatar,save,toast}){
   </label>
 }
 
-const testDate=t=>new Date(t).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"});
-function ArchiveCard({report:r,create,dark}){
-  const archive=globalThis.bbPages.archive;
-  const usable=archive.usable(r);
-  const notebook=r.notebook;
-  const info=!archive.fresh(r)?"Срок истёк. Для публикации нужен новый тест.":!usable?"Проверка не пройдена. Публикация недоступна.":"Для публикации до "+testDate(r.finished+604800000);
-  const metrics=[["Температура",r.peaks?.temp," °C"],["Нагрузка",r.peaks?.load,"%"],["Видеопамять",r.facts?.["VRAM, МиБ"]," МиБ"],["Разрешение",r.values?.dxWidth?r.values.dxWidth+" × "+r.values.dxHeight:null,""],["Ошибки",r.errors,""]];
-  return <article className="card">
-    <TestModel report={r} dark={dark}/>
-    <div className="seller-card-status" data-state={usable?"passed":"warn"}>{!archive.fresh(r)?"Срок истёк":usable?(notebook?"Паспорт готов":"Проверка пройдена"):"Не пройдена"}</div>
-    <h3>{r.model||"Проверка"}</h3>
-    <div className="bb-saved-test">
-      <small>{["","Basic","Standard","Pro"][r.level]} · {Math.round(r.elapsed/60)} мин</small>
-      <small>{testDate(r.finished)}</small>
-      <span>{info}</span>
-      <details><summary>Результаты проверки</summary>
-        <small>Локальный отчёт без подписи сервера</small>
-        {notebook&&<>
-          {notebook.stages.map(s=><div key={s.kind}>{devices[s.kind]} · {s.model}{s.peaks.temp!=null?" · "+s.peaks.temp+" °C":""}</div>)}
-          <b>Осмотр продавцом</b>
-          {Object.entries(inspection).map(([k,label])=><div key={k}>{label} · {{ok:"Работает",unknown:"Не проверено",issue:"Есть проблема"}[notebook.manual[k]]}</div>)}
-          <b>{laptopAdvice(notebook).verdict}</b>
-        </>}
-        {r.reason&&<p>{r.reason}</p>}
-        {metrics.filter(x=>x[1]!=null).map(([label,value,unit])=><div key={label}>{label} · {value}{unit}</div>)}
-        {Object.entries(r.facts||{}).filter(([k])=>k!=="VRAM, МиБ").map(([k,v])=><div key={k}>{k} · {v}</div>)}
-      </details>
-      {usable&&<button className="secondary" onClick={()=>create(r)}>Создать объявление</button>}
-    </div>
-  </article>
-}
-function bbMyTests(own,orders,products){
-  const entries=(globalThis.bbPages?.archive?.list()||[]).map(report=>({id:report.historyId,report,standalone:true}));
-  const linked=new Set(own.filter(p=>p.laptopReport&&!p.invalidSignature).map(p=>p.id.replaceAll("-","")));
-  for(const p of own){
-    const report=p.hardwareCheck||p.laptopReport;
-    if(report&&!p.invalidSignature)entries.push({id:p.id,report,p});
-  }
-  for(const o of orders){
-    const p=products.find(item=>item.id===o.lot);
-    const report=o.buyerReport?.summary||o.notebookCheck;
-    if(report&&!o.invalidSignature)entries.push({id:o.id,report,p,order:true,comparison:o.buyerReport?.comparison||o.notebookCheck?.comparison});
-  }
-  return entries.filter(e=>!e.standalone||!linked.has(e.report.notebook?.ticket)).sort((a,b)=>b.report.finished-a.report.finished);
-}
-function TestCards({tests,open,go,create,dark,ProductCard}){
+function TestCards({tests,go,create,dark}){
   if(!tests.length)return <p>{globalThis.bbPages?.pilot?"Запустите тест из объявления или заказа. После передачи отчёта он появится здесь.":"Здесь появятся результаты из тестера, объявлений и заказов."}</p>;
-  return <div className="cards test-cards">{tests.map(({id,report:r,p,order,comparison,standalone})=>{
-    if(standalone)return <ArchiveCard key={id} report={r} create={create} dark={dark}/>;
-    const outcome=order&&comparison&&!r.state?(comparison==="MATCH"?"Экземпляр совпадает":"Совпадение не подтверждено"):
-      r.schema==="bb-laptop-basic-1"?"Базовый паспорт · без оценки":r.complete?"Паспорт ноутбука":r.state!=="completed"||r.errors?"Проверка не пройдена":order?
-      (comparison==="MATCH"?"Экземпляр совпадает":comparison==="MISMATCH"?"Есть расхождения":"Совпадение не подтверждено"):
-      r.imported?"JSON без подтверждения":r.signed?"Подписанный отчёт":"Локальный отчёт";
-    const text=[order?"Заказ":"Объявление",["","Basic","Standard","Pro"][r.level],r.elapsed>0?Math.round(r.elapsed/60)+" мин":""].filter(Boolean).join(" · ");
-    return <ProductCard key={(order?"order":"lot")+id} p={p||{name:r.model,cat:r.kind}} dark={dark}
-      status={order&&comparison!=="MATCH"||r.errors||r.state&&r.state!=="completed"?"warn":"report"} label={outcome}
-      onClick={()=>order?go("orders/"+id):open("lot",id)}>
-      <h3>{r.model||p?.name||"Проверка оборудования"}</h3>
-      <small>{text}</small>
-      {r.finished&&<small className="town">{testDate(r.finished)}</small>}
-    </ProductCard>
+  return <div className="cards test-cards">{tests.map(entry=>{
+    const {report:r,key}=entry;
+    const {book,model,kind,status,meta,when,warn,info,usable}=testInfo(entry);
+    const route="tests/"+key;
+    return <article className="card" key={key}>
+      <a className="hit" aria-label={model+" · "+status+" · "+when} href={"#"+route} onClick={e=>{
+        if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();go(route)
+      }}/>
+      <TestModel report={entry.standalone?r:{...r,model,kind,notebook:book}} dark={dark} onOpen={()=>go(route)}/>
+      <div className="seller-card-status" data-state={warn?"warn":"passed"}>{status}</div>
+      <h3>{model}</h3>
+      <div className="bb-saved-test">
+        {meta&&<small>{meta}</small>}
+        {when&&<small>{when}</small>}
+        {info&&<span>{info}</span>}
+        {usable&&<button className="secondary" onClick={()=>create(r)}>Создать объявление</button>}
+      </div>
+    </article>
   })}</div>
 }
 
-export default function Account({ProductCard,Photo,dark,createFromTest, db, update, products, go, open, save, busy, prefs, toast }) {
-  const [view, setView] = useState(()=>{const b=globalThis.bbPages;if(!b?.showTests)return "";b.showTests=false;return "tests"});
+export default function Account({testsView,Photo,dark,createFromTest, db, update, products, go, open, save, busy, prefs, toast }) {
+  const [view, setView] = useState(()=>{if(testsView)return "tests";const b=globalThis.bbPages;if(!b?.showTests)return "";b.showTests=false;return "tests"});
   const [data, setData, ready] = useAccount(db.me.id);
   const [amount, setAmount] = useState("1000");
   const [installment, setInstallment] = useState("4000");
@@ -165,12 +125,12 @@ export default function Account({ProductCard,Photo,dark,createFromTest, db, upda
   const [deposit, setDeposit] = useState("10");
   const [reviewText, setReviewText] = useState("");
   const [reviewStars, setReviewStars] = useState(5);
-  const navigate = (next) => { setView(next); window.scrollTo(0, 0); };
+  const navigate = (next) => { if(next==="tests")return go("tests");if(testsView&&!next)return go("profile");setView(next); window.scrollTo(0, 0); };
   const patch = (change) => setData((previous) => ({ ...previous, ...change }));
   const buyerOrders = db.orders.filter((order) => order.buyer === db.me.id);
   const completed = buyerOrders.filter((order) => order.state === "done");
   const own = db.lots.filter((lot) => lot.seller === db.me.id);
-  const myTests=bbMyTests(own,buyerOrders,products);
+  const myTests=collectTests(db,products);
   const sold = own.filter(lot => db.orders.some(o => o.lot===lot.id && o.state==="done"));
   const profile = db.me.profile;
   const ratingText = profile?.rating?.toLocaleString("ru-RU",{minimumFractionDigits:1, maximumFractionDigits:1});
@@ -236,7 +196,7 @@ export default function Account({ProductCard,Photo,dark,createFromTest, db, upda
           <h2>Только то, что вам интересно</h2>{[["orders", "Изменения заказов и броней"], ["deals", "Акции для покупателей и продавцов"], ["newsletter", "Подборки железа и новости"]].map(([key, title]) => <label className="account-toggle" key={key}><span>{title}</span><input type="checkbox" checked={data.notifications[key]} onChange={(e) => patch({ notifications: { ...data.notifications, [key]: e.target.checked } })} /></label>)}<p>Предпочтения сохранены в браузере. Отправка писем, звонков и push-уведомлений пока не подключена.</p>
         </>}
         {view === "delivery" && <><Truck size={42} className="account-blue" /><h2>От продавца до вашего ПК</h2><p>После подключения доставки здесь будут посылки, трек-номера, сроки и пункты получения. Сейчас статус тестовых заказов можно посмотреть в покупках.</p><button className="primary" onClick={() => go("orders")}>Перейти к заказам</button></>}
-        {view === "tests" && <TestCards tests={myTests} open={open} go={go} create={createFromTest} dark={dark} ProductCard={ProductCard}/>}
+        {view === "tests" && <TestCards tests={myTests} go={go} create={createFromTest} dark={dark}/>}
         {view === "sales" && <><div className="account-stat-grid"><div><strong>{sold.length}</strong><span>Продано товаров</span></div><div><strong>{own.filter((p) => p.state === "published").length}</strong><span>Активных объявлений</span></div><div><strong>{money(sold.reduce((sum, p) => sum + p.price, 0))}</strong><span>Объём тестовых продаж</span></div></div><p>Счётчики рассчитаны по объявлениям этого профиля. Фактических денежных поступлений ещё нет.</p><button className="primary" onClick={() => go("seller")}>Мои объявления</button></>}
         {view === "received" && !sampleProfile && <>
           <h2>{db.me.badge}</h2><p>Средняя оценка · {ratingText || "Пока нет отзывов"}</p>

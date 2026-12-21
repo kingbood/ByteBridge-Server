@@ -14,11 +14,11 @@ export function handoff(action,uri,installer,filename,onDownload){
   const download=()=>{click(installer,filename);onDownload?.()}
   if(action==='open')return click(uri)
   if(action!=='auto')return download()
-  let done=false,timer,frame
+  let done=false,timer
   const stop=()=>{
     done=true
     clearTimeout(timer)
-    if(frame)setTimeout(()=>frame.remove(),5000)
+    window.removeEventListener('bb-connected',stop)
     window.removeEventListener('blur',stop)
     window.removeEventListener('pagehide',stop)
     window.removeEventListener('hashchange',stop)
@@ -39,13 +39,9 @@ export function handoff(action,uri,installer,filename,onDownload){
     try{navigator.msLaunchUri(uri,stop,fallback);return}catch{}
   }
   window.addEventListener('blur',stop)
+  window.addEventListener('bb-connected',stop)
   timer=setTimeout(fallback,3200)
   try{
-    // Do not navigate away from the draft if no handler is registered.
-    frame=document.createElement('iframe')
-    frame.hidden=true
-    frame.referrerPolicy='no-referrer'
-    frame.src=uri
-    document.body.appendChild(frame)
+    click(uri)
   }catch{fallback()}
 }

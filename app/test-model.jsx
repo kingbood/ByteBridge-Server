@@ -17,7 +17,8 @@ function preview(){
  }).catch(e=>{engine=null;throw e});
  return engine;
 }
-export function TestModel({report,dark}){
+export function TestModel({report,dark,onOpen}){
+ const dragged=useRef(false);
  const ref=useRef(null);
  const [failed,fail]=useState(false);
  useEffect(()=>{
@@ -37,9 +38,9 @@ export function TestModel({report,dark}){
    preview().then(s=>{if(live){scene=s;paint()}}).catch(()=>{if(live)fail(true)});
   });
   observer.observe(canvas);
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,x,y]};
+  canvas.onpointerdown=e=>{dragged.current=false;canvas.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,x,y]};
   canvas.onlostpointercapture=()=>start=null;
-  canvas.onpointermove=e=>{if(start){x=start[2]+(e.clientX-start[0])*.018;y=start[3]+(e.clientY-start[1])*.018;paint()}};
+  canvas.onpointermove=e=>{if(start){if(Math.hypot(e.clientX-start[0],e.clientY-start[1])>5)dragged.current=true;x=start[2]+(e.clientX-start[0])*.018;y=start[3]+(e.clientY-start[1])*.018;paint()}};
   canvas.ondblclick=()=>{x=y=0;paint()};
   canvas.onkeydown=e=>{
    if(e.key==="Home")x=y=0;
@@ -51,6 +52,6 @@ export function TestModel({report,dark}){
   return ()=>{live=false;observer.disconnect();cancelAnimationFrame(frame)};
  },[report,dark]);
  return <div className="picture test-model">{failed?<span>3D недоступно</span>:<>
-  <canvas ref={ref} tabIndex={0} aria-label={"3D-модель · "+report.model+". Вращайте мышью или стрелками."}/>
+  <canvas ref={ref} onClick={e=>{if(!dragged.current&&e.button===0)onOpen?.()}} tabIndex={0} aria-label={"3D-модель · "+report.model+". Вращайте мышью или стрелками."}/>
   <span>↔ 3D</span></>}</div>;
 }

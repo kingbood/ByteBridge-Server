@@ -17,12 +17,28 @@ export function usesTester(kind) {
 }
 export async function launchTester(lot,toast,action="auto"){
   try{
-    if(action!=="download")toast("Разрешите браузеру открыть ByteBridge. Если окно не появилось, проверьте загрузки.")
+    if(action==="open")toast("Разрешите браузеру открыть ByteBridge. Если окна нет, откройте тестер с ярлыка.");
+    if(action==="auto")toast("Разрешите браузеру открыть ByteBridge. Если окно не появилось, проверьте загрузки.")
     await window.bbPages.start(lot,action,()=>toast("Откройте установщик из загрузок. Не меняйте имя файла."))
   }catch(e){toast(e.message)}
 }
 export function LaunchButtons({p,busy,toast}){
   const [waiting,set]=useState(false);
+  const [answer,show]=useState("");
+  useEffect(()=>{
+    if(!waiting||!window.bbPages.testerAnswered)return;
+    let timer;
+    function refresh(){
+      clearTimeout(timer);
+      if(window.bbPages.testerAnswered(p.id)){show("yes");return}
+      show("pending");
+      timer=setTimeout(()=>show("help"),15000);
+    }
+    refresh();
+    window.addEventListener("bb-connected",refresh);
+    window.addEventListener("bb-job",refresh);
+    return ()=>{clearTimeout(timer);window.removeEventListener("bb-connected",refresh);window.removeEventListener("bb-job",refresh)};
+  },[p.id,waiting]);
   useEffect(()=>{
     if(window.bbPages.waiting(p.id))window.bbPages.resume?.();
     const refresh=()=>set(window.bbPages.waiting(p.id));
@@ -31,9 +47,9 @@ export function LaunchButtons({p,busy,toast}){
     window.addEventListener("storage",refresh);
     return ()=>{window.removeEventListener("bb-job",refresh);window.removeEventListener("storage",refresh)};
   },[p.id]);
-  return <LaunchPanel busy={busy} waiting={waiting} recheck={p.recheck} start={()=>launchTester(p,toast)} download={()=>launchTester(p,toast,"download")}/>;
+  return <LaunchPanel busy={busy} waiting={waiting} answer={answer} recheck={p.recheck} start={()=>launchTester(p,toast,waiting?"open":"auto")} download={()=>launchTester(p,toast,"download")}/>;
 }
-export function LaunchPanel({busy,waiting,recheck,start,download,notebook=false}){
+export function LaunchPanel({busy,waiting,answer,recheck,start,download,notebook=false}){
   return <section className="bb-launch">
     <button className="primary" disabled={busy} onClick={start}>
       <MonitorPlay size={18}/>{waiting?"Открыть тестер повторно":notebook?"Открыть тестер":recheck?"Проверить полученный товар":"Проверить комплектующее"}
@@ -41,8 +57,15 @@ export function LaunchPanel({busy,waiting,recheck,start,download,notebook=false}
     <button className="secondary" disabled={busy} onClick={download}>
       <Download size={18}/>Скачать установщик
     </button>
-    {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. {globalThis.bbPages?.pilot&&!notebook?"Во время диагностики потребуется интернет.":"Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge."}</div>}
-    <small>Windows 10/11 x64 · 1.6.35 · Тестовая сборка без цифровой подписи</small>
+    {waiting&&answer==="yes"?<div role="status" className="bb-waiting">Тестер ответил. Продолжите проверку в его окне. Оставьте вкладку открытой.</div>:
+     waiting&&answer==="help"?<div role="status" className="bb-waiting">
+      <b>Тестер ещё не ответил</b>
+      <p>Если окно уже открыто, разрешите сайту доступ к локальной сети. Переключиться в тестер можно через Alt + Tab.</p>
+      <p>Если окна нет, запустите ByteBridge с ярлыка и дождитесь обновления. Затем нажмите «Открыть тестер повторно».</p>
+      Если это не помогло, закройте тестер и скачайте установщик выше. Запустите его без переименования. Он откроет эту проверку.
+     </div>:
+     waiting && <div role="status" className="bb-waiting">{answer==="pending"?"Ждём ответа тестера.":"Ожидаем результат."} Оставьте вкладку открытой. {globalThis.bbPages?.pilot&&!notebook?"Во время диагностики потребуется интернет.":"Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge."}</div>}
+    <small>Windows 10/11 x64 · 1.6.36 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"30 / 55 / 100 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
@@ -54,10 +77,10 @@ function notebookMinutes(level,disks){
 function notebookRange(level){
  return notebookMinutes(level,["ssd"])+"–"+notebookMinutes(level,["ssd","hdd"])+" мин";
 }
-export function TesterCard({p,toast,example=null}){
+export function TesterCard({p,toast,example=null,failure}){
   const notebook=p.cat==="laptop";
   const r=example||p.hardwareCheck;
-  if(r)return <PassportReport key={p.id} p={p} r={r} toast={toast} example={!!example}/>;
+  if(r)return <PassportReport failure={failure} key={p.id} p={p} r={r} toast={toast} example={!!example}/>;
   return <section className="bb-check bb-ticket" aria-label="Hardware Tester">
     <div className="bb-ticket-meta">ByteBridge / Диагностика <strong>{notebook?"Ноутбук":p.cat.toUpperCase()}</strong></div>
     <h2 className="bb-ticket-title"><span className="passport-hardware">HARDWARE</span><span className="passport-digital">Tester</span></h2>
@@ -69,7 +92,7 @@ export function TesterCard({p,toast,example=null}){
       <a className="bb-preview bb-method" href={notebook?"#notebook-guide":passportGuide(p.cat)} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      {!(notebook&&globalThis.bbPages?.pilot)&&<a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.35#"+p.cat} target="_blank" rel="noopener noreferrer">
+      {!(notebook&&globalThis.bbPages?.pilot)&&<a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.36#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>}
       <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.6.4-frames#intro"} target="_blank" rel="noopener noreferrer">
@@ -120,10 +143,10 @@ const topics={
   ports:["Контроллеры и разъёмы",/PCI|USB|SATA|Сеть|Аудио|PnP|pnpGroupErrors|boardPnp|boardObservation/]
 };
 
-function PassportReport({p,r,toast,example}){
+function PassportReport({p,r,toast,example,failure}){
   const data=evidence(r);
   const ok=validCycle(r);
-  return <PassportFace p={p} toast={toast} r={r} data={data} ok={ok} example={example}
+  return <PassportFace failure={failure} p={p} toast={toast} r={r} data={data} ok={ok} example={example}
     detail={topic=><ReportPanel {...{topic,p,r,data,ok,example}}/>}/>;
 }
 function Stages({r}){

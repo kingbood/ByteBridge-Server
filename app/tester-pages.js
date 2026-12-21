@@ -4,7 +4,7 @@ import {normalizeLaptop} from "./laptop.js";
 import {checkIdentity,readPacket} from "./notebook-identity.js";
 import {bbApplyModel} from "./model-review.js";
 import {bbOrderSuffix,bbSendCard,bbSamePlan} from "./order-profile.js";
-import {receiveTesterResult} from "./tab-return.js";
+import {receiveTesterResult,clearAnswer,testerAnswered} from "./tab-return.js";
 import {handoff} from "./handoff.js";
 import {assessCondition} from "./condition.js";
 import {compare} from "./identity.js";
@@ -88,12 +88,13 @@ export function testerPages({one,run,persist,refresh,locked}){
         storage.setItem(keyOf(id),JSON.stringify(job));
       }
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
+    clearAnswer();
     window.dispatchEvent(new Event("bb-job"));
     receiveTesterResult(id,job);
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.35",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.36",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -157,7 +158,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       return row.id;
     });
   }
-  return {archive:bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}),openResult:hash=>bbOpenResult(hash,accept),resume:()=>receiveTesterResult(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
+  return {testerAnswered,archive:bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}),openResult:hash=>bbOpenResult(hash,accept),resume:()=>receiveTesterResult(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
 }
 function admissibleCycle(r){
   const result=assessCondition({...r,signed:false,condition:null});

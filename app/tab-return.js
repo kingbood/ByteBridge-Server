@@ -1,7 +1,11 @@
 import {bbJobLifetime} from "./tester-profile.js";
 // Only the initiating tab starts a receiver. Session storage survives a reload.
 // Localhost receives a job-specific proof, never the AES key or listing data.
-let stopReturn
+let stopReturn,connected
+export function testerAnswered(id){
+  return !!connected&&connected===id.replaceAll("-","")
+}
+export function clearAnswer(){connected=undefined}
 export function receiveTesterResult(id,job){
   if(typeof window==='undefined'||window.location?.origin!=='https://kingbood.github.io'||window.top!==window)return
   const slot='bb.return.tab.v1', prefix='bytebridge.job.v1.'
@@ -51,6 +55,12 @@ export function receiveTesterResult(id,job){
       })
       if(res.status!==200||!(Number(res.headers.get('Content-Length'))<=(job.kind==="gpu"?52100:1900)))return
       const hash=await res.text(),start='#bb-result/'+id+'.'
+      // Status hint only. The actual result must still authenticate below.
+      if(hash==='#bb-connect'&&valid()){
+        connected=id
+        window.dispatchEvent(new Event('bb-connected'))
+        return
+      }
       if(hash===profile&&valid()){
         location.hash='profile'
         return
