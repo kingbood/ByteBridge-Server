@@ -66,22 +66,31 @@ export function GraphicsBenchmark({r}){
 }
 
 export function StressConditions({r}){
-  const v=r.values, target=minLoad(v), plan=r.seconds/2;
+  const v=r.values, target=v.dualApi?90:minLoad(v), plan=r.seconds/2;
   const passed=gpuLoadPassed(r);
   const flags=n=>v.throttleReads>0?fmt(n):"Нет данных";
   return <>
     <Rows items={[
       ["Источник загрузки",r.facts?.["Источник загрузки GPU"]],
       ["Нагрузка режима",passed?"Подтверждена":"Не подтверждена"],
-      ["От "+(target||"—")+" %",duration(v.dxProfileSec)],["Дольше всего подряд",duration(v.dxProfileLongestSec)],
-      ["Замеры загрузки",duration(v.dxObservedSec)],["План 3D",duration(plan)]
+      ["От "+(target||"—")+" %",duration(v.dualApi?v.dxHighSec:v.dxProfileSec)],["Дольше всего подряд",duration(v.dualApi?v.dxLongestHighSec:v.dxProfileLongestSec)],
+      ["Замеры загрузки",duration(v.dxObservedSec)],[v.dualApi?"План DirectX 11":"План 3D",duration(plan)]
     ]}/>
-    {v.dxWarmupSec>0&&<p>{v.dxFlowVersion===1?
+    {v.dualApi===1&&<details>
+      <summary>OpenGL · {duration(v.glSec)} · {fmt(v.glLoad," %")}</summary>
+      <Rows items={[
+        ["Нагрузка от 90 %",duration(v.glHighSec)],["Дольше всего подряд",duration(v.glLongestHighSec)],
+        ["Средняя температура",fmt(v.glMeanC," °C")],["Пик ядра",fmt(v.glPeakC," °C")],
+        ["Средний FPS",fmt(v.glFps)],["Сверено пар",fmt(v.glFrames)],["Ошибки",fmt(v.glErrors)]
+      ]}/>
+      <p>Оба движка проверяются отдельно. Для каждого нужны замеры за 90 % времени и нагрузка от 90 % хотя бы 80 % времени, включая минуту подряд.</p>
+    </details>}
+    {v.dualApi!==1&&v.dxWarmupSec>0&&<p>{v.dxFlowVersion===1?
       <>Тестер подбирал сложность сцены ByteBridge Flow {duration(v.dxWarmupSec)}. Калибровка и бенчмарк не входят в замеры 3D-нагрузки.</>:
       <>Прогрев занял {duration(v.dxWarmupSec)}. Прогрев и отдельный бенчмарк в замеры 3D-нагрузки не входят.</>}</p>}
-    <p>{v.dxWarmupSec>0?
+    {v.dualApi!==1&&<p>{v.dxWarmupSec>0?
       <>Для подтверждения нужны замеры за {duration(plan*.9)} и загрузка от {target||"—"} % минимум {duration(plan*.8)} суммарно, включая минуту подряд.</>:
-      <>Нужны замеры за 90 % этапа и нагрузка от {target||"—"} % минимум 80 % времени, включая минуту подряд.</>} {v.dxMode===1&&"Слабый режим не подтверждает работу при высокой нагрузке."}</p>
+      <>Нужны замеры за 90 % этапа и нагрузка от {target||"—"} % минимум 80 % времени, включая минуту подряд.</>} {v.dxMode===1&&"Слабый режим не подтверждает работу при высокой нагрузке."}</p>}
     <details>
       <summary>Паузы и ограничения</summary>
       <Rows items={[

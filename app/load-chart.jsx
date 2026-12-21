@@ -94,15 +94,16 @@ export function LoadChart({r}){
   const time=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
   const pct=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:1})+" %";
 
-  const metrics=[["Средняя загрузка 3D",avg!=null&&pct(avg)],["FPS",<FpsRow key="fps" r={r}/>],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
-    ["Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
+  const metrics=[[v.dualApi?"DirectX 11 · средняя":"Средняя загрузка 3D",avg!=null&&pct(avg)],
+    ["OpenGL · средняя",v.dualApi===1&&Number.isFinite(v.glLoad)&&pct(v.glLoad)],["FPS",<FpsRow key="fps" r={r}/>],["Режим",["","Слабый","Стандартный","Интенсивный"][v.dxMode]],["Разрешение",v.dxWidth&&v.dxHeight?v.dxWidth+" × "+v.dxHeight:null],["Цель",v.dualApi?"До 100 %":["","40–60 %","70–85 %",v.dxAdaptive===1?"90–100 %":"90–95 %"][v.dxMode]],
+    [v.dualApi?"DirectX 11":"Этап 3D",Number.isFinite(v.renderSec)&&time(v.renderSec)],
     ["Время с замерами",v.gpuProof!==1&&Number.isFinite(total)&&time(total)],
-    [v.dxWarmupSec>0?"В целевом диапазоне":"В цели",Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
+    [v.dualApi?"DirectX от 90 %":v.dxWarmupSec>0?"В целевом диапазоне":"В цели",v.dualApi?time(v.dxHighSec):Number.isFinite(v.dxTargetSec)&&time(v.dxTargetSec)],
     ["Охлаждение",v.gpuProof!==1&&v.dxCoolingSec>0&&time(v.dxCoolingSec)],
-    ["Пик за весь тест",Number.isFinite(r.peaks?.load)&&pct(r.peaks?.load)],
+    ["Пик за весь тест",Number.isFinite(r.peaks?.load)&&pct(Math.max(r.peaks.load,v.glLoadPeak??0))],
     [v.gpuProof===1?"OpenCL · средняя":"Стресс-тест · средняя",Number.isFinite(v.stressLoad)&&pct(v.stressLoad)]].filter(([,n])=>n);
   return <>
-    <b>{v.gpuProof===1?"Стресс-тест · 3D":"Загрузка в 3D"}</b>
+    <b>{v.dualApi?"Стресс-тест · DirectX 11":v.gpuProof===1?"Стресс-тест · 3D":"Загрузка в 3D"}</b>
     {minutes.length?<MinuteChart minutes={minutes} r={r} source={source}/>:localChartEligible(r)?<>
       <p>Поминутных замеров в браузере нет. Выберите исходный JSON один раз. После обновления страницы график загрузится автоматически.</p>
       <label className="pp-restore">Выбрать JSON тестера<input type="file" accept=".json,application/json" onChange={restore}/></label>

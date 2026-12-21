@@ -6,7 +6,7 @@ import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
 import {assessCondition} from '../app/condition.js'
-import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,gpuWarmupLimit,validGpuTimeline,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+import {validGlRows,gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,gpuWarmupLimit,validGpuTimeline,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
 export {profiles}
 // A four-hour memory test reports up to 19,202 sensor records. Keep
 // checkpoints small even though the final signed envelope can be larger.
@@ -14,7 +14,7 @@ export const reportBytes=12*1024*1024
 const disk=k=>k==='ssd'||k==='hdd'
 // Tickets and live checkpoints precede the signed final plan. Only GPU
 // checkpoints may need the extra minute. validate() binds the actual value.
-const longest=k=>Math.max(...bbLevelDurations[k])+(k==='gpu'?gpuWarmupLimit:0)
+const longest=k=>Math.max(...bbLevelDurations[k])+(k==='gpu'?gpuWarmupLimit+720:0)
 const sampleCap=seconds=>Math.min(19210,Math.ceil(seconds/.75)+8)
 export const hash=s=>createHash('sha256').update(s).digest('hex')
 const token=(n=32)=>randomBytes(n).toString('hex')
@@ -117,7 +117,8 @@ function validate(r,j,now){
     }
     return
   }
-  const limit={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k]
+  if(k==="gpu"&&p.dualApi===1)check(validGlRows(r)&&end-start+1500>=(r.elapsed+p.glExtensionSec)*1000);
+  const limit={gpu:p.dualApi===1?100:80,cpu:82,ram:70,ssd:60,hdd:48}[k]
   if(Object.hasOwn(p,'hotspotStopC')||Object.hasOwn(p,'vramStopC'))
     check(k==='gpu'&&Number.isInteger(p.hotspotStopC)&&p.hotspotStopC>=20&&p.hotspotStopC<=92&&
           Number.isInteger(p.vramStopC)&&p.vramStopC>=20&&p.vramStopC<=88)
@@ -324,7 +325,7 @@ export function ledger(db,key,clock=Date.now){
     check(sellerPlan!==null,409,"В паспорте нет параметров проверки")
     // Unclaimed tickets still expire after 15 min. The native client chooses
     // a level after claiming, so allow a full run plus 15 min for setup.
-    const duration=seller?(sellerPlan?.seconds??j.seconds)+(j.kind==='gpu'?gpuWarmupLimit:0):longest(j.kind)
+    const duration=seller?(sellerPlan?.seconds??j.seconds)+(j.kind==='gpu'?gpuWarmupLimit+720:0):longest(j.kind)
     run('UPDATE jobs SET expires=? WHERE id=?',now+(duration+900)*1000,j.id)
     cal.claim(j.id,build)
     return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,sellerPlan,seconds:sellerPlan?.seconds??j.seconds,live:true,challenge:nonce}
@@ -414,9 +415,17 @@ export function ledger(db,key,clock=Date.now){
     }
     validate(r,{...j,points},now)
     const ticks=db.prepare('SELECT seq,stamp,digest,count FROM ticks WHERE job=? ORDER BY seq').all(j.id)
+    // GL uses a separate evidence clock. Replay the exact live ordering
+    // including the handoff, without giving its time to the DirectX stage.
+    const extra=j.kind==="gpu"&&r.results.dualApi===1?r.results.glExtensionSec:0
+    const elapsed=r.elapsed+extra
+    const stream=extra?[
+      ...r.samples.filter(s=>!["warmVram","bench"].includes(s.phase)),...(r.glSamples||[]),
+      ...r.samples.filter(s=>["warmVram","bench"].includes(s.phase)).map(s=>({...s,sec:Math.round(s.sec*1000+extra*1000)/1000}))
+    ]:r.samples
     let offset=0,lastSec=0,lastAt=0
     for(const t of ticks){
-      const chunk=r.samples.slice(offset,offset+t.count)
+      const chunk=stream.slice(offset,offset+t.count)
       check(hash(JSON.stringify(chunk))===t.digest,409)
       const sec=chunk.at(-1).sec
       // The exact profile is signed in the final report. Reapply the tighter
@@ -425,8 +434,8 @@ export function ledger(db,key,clock=Date.now){
       lastSec=sec;lastAt=t.stamp
       offset+=t.count
     }
-    const live=j.kind==='mb'&&!j.level||(m.last===j.nonce&&m.seq===j.seq&&ticks.length>0&&r.elapsed>=j.lastSec-.5&&
-      r.elapsed-j.lastSec<checkpointGap(j.kind,j.level)&&activeNow-ticks[0].stamp>=r.elapsed*1000-10000&&activeNow-j.lastAt<=120000)
+    const live=j.kind==='mb'&&!j.level||(m.last===j.nonce&&m.seq===j.seq&&ticks.length>0&&elapsed>=j.lastSec-.5&&
+      elapsed-j.lastSec<checkpointGap(j.kind,j.level)&&activeNow-ticks[0].stamp>=elapsed*1000-10000&&activeNow-j.lastAt<=120000)
     const id=randomUUID(),s=summary(r,j,id,now,live)
     s.condition=assessCondition(s)
     cal.attach(j.id,s,r.plan.write)

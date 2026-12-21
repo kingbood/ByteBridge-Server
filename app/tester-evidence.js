@@ -26,8 +26,11 @@ export function stageReadings(r){
       stat("Ошибок FP32 ",v.computeErrors),stat("Ошибок целых чисел ",v.integerErrors)],failed);
     if(v.dxWarmupSec>0)add(v.dxFlowVersion===1?"Калибровка ByteBridge Flow":"Подготовка 3D",v.dxWarmupSec,["Время прогрева не входит в результат стресс-теста"]);
     add("Стресс-тест DirectX 11",v.renderSec,[gpuLoadPassed(r)?"Нагрузка режима подтверждена":"Недостаточно данных о длительной нагрузке",
-      stat("Средняя загрузка ",v.dxLoad," %"),stat("От "+[0,40,70,90][v.dxMode]+" % ",v.dxProfileSec," с"),
+      stat("Средняя загрузка ",v.dxLoad," %"),v.dualApi===1?stat("От 90 % ",v.dxHighSec," с"):stat("От "+[0,40,70,90][v.dxMode]+" % ",v.dxProfileSec," с"),
       stat("Сверено пар ",v.dxFrames),errors(v.dxErrors),f["Direct3D · первое расхождение"]],v.dxErrors>0||v.dxHresult);
+    if(v.dualApi===1)add("Стресс-тест OpenGL",v.glSec,[v.glVerified===1&&v.glHighSec>=480&&v.glLongestHighSec>=60?"Нагрузка подтверждена":"Недостаточно данных",
+      stat("Средняя загрузка ",v.glLoad," %"),stat("От 90 % ",v.glHighSec," с"),stat("Пик ",v.glPeakC," °C"),
+      stat("Сверено пар ",v.glFrames),errors(v.glErrors)],v.glErrors>0);
     memory("VRAM после прогрева",v.warmVramSec,v.vramWarmRounds);
     add("Итог по VRAM",null,[checked(gpuMemoryPassed(r),v.vramErrors>0),stat("Охват ",v.vramCoveragePct," %"),errors(v.vramErrors),f["VRAM · место расхождения"]],v.vramErrors>0);
     add("Скорость OpenCL",v.clBenchActiveSec,[stat("",v.checkedGflops," GFLOP/s")]);

@@ -198,6 +198,9 @@ export function assessCondition(r){
   if(k!=="mb"){
     // CPU temperature reported during a RAM test protects the host, not the DIMMs.
     const probes=k==="ram"?[["память",65,p.memoryC]]:[["основной датчик",v.stopC,p.temp]];
+    if(k==="gpu"&&v.dualApi===1)probes.push(["OpenGL · ядро",v.glStopC,v.glPeakC],
+      ["OpenGL · горячая точка",v.hotspotStopC,v.glHotspotC],["OpenGL · память",v.vramStopC,v.glMemoryC],
+      ["DirectX · ядро",v.dxStopC,v.dxPeakC],["OpenCL · ядро",v.computeStopC,v.computePeakC]);
     if(k==="gpu")probes.push(["горячая точка",v.hotspotStopC??92,p.hotspot],["видеопамять",v.vramStopC??88,p.memoryC]);
     const measured=probes.filter(([, ,t])=>t>=5);
     criterion("Температура проверяемой детали",measured.length>0);

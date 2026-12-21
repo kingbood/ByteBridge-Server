@@ -3,6 +3,10 @@ const peaks={
   watts:"Мощность, Вт",rpm:"Вентилятор, об/мин",rate:"Скорость, МиБ/с",
 };
 const result={
+  glSec:"Замер OpenGL, с",glLoad:"OpenGL · средняя загрузка, %",glLoadPeak:"OpenGL · пик загрузки, %",
+  glHighSec:"OpenGL · нагрузка от 90%, с",glLongestHighSec:"OpenGL · от 90% подряд, с",
+  glPeakC:"OpenGL · пик ядра, °C",glMeanC:"OpenGL · средняя температура, °C",glFps:"OpenGL · средний FPS",
+  glFrames:"OpenGL · сверено пар кадров",glErrors:"OpenGL · ошибки кадров",glObservedSec:"OpenGL · замеры, с",
   dxWarmupSec:"Подготовка 3D вне зачётного времени, с",dxWarmupDraws:"Отрисовки при подготовке 3D",dxParallelBatches:"Параллельные пакеты",
   dxProfileSec:"Время от порога режима, с",dxProfileLongestSec:"От порога режима подряд, с",
   dxQueueDepth:"Глубина очереди",dxOverlapPairs:"Пар с перекрытием рендеринга и сверки",

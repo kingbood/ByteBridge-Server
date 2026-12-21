@@ -2,7 +2,7 @@
 import {gzipSync} from "node:zlib";
 import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
 import {bbGuide} from "../app/buyer-guide.js";
-import {fpsMinutes,packRenderMinutes,renderMinutes,bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
+import {validGlRows,bbPlanTime,fpsMinutes,packRenderMinutes,renderMinutes,bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
 import {assessCondition} from "../app/condition.js";
 import {evidence,stageReadings} from "../app/tester-evidence.js";
 import {exampleCard} from "../app/passport-example.js";
@@ -204,7 +204,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.31");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.34");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -816,6 +816,22 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(accepted.values.gfxFps,40);
   const continuous={...accepted,values:{...accepted.values,dxContinuous:1,dxStressDraws:10000}};
   assert(validCycle(continuous));
+  const two={...accepted,values:{...accepted.values,dualApi:1,glSec:600,glFrames:946,glVerified:1,glErrors:0,
+    glObservedSec:599.77,glHighSec:599.77,glLongestHighSec:501.57,glLoad:99.99,glFps:3.15,glPeakC:88,glStopC:100,
+    dxHighSec:596,dxLongestHighSec:370,dxTargetSec:0,dxLoad:99.99,stopC:100,computeStopC:73,dxStopC:100,glExtensionSec:607}};
+  assert(validCycle(two));
+  assert(stageReadings(two).some(row=>!row.error&&row.name==="Стресс-тест OpenGL"));
+  assert.equal(bbPlanTime(two),(two.seconds/60+10)+" мин");
+  const transition=two.seconds*.8;
+  const row=(phase,sec,load)=>({phase,sec:transition+sec,temp:80,load});
+  const glSamples=[row("handoff",.3,7),row("gpuWarmup",1,81),...Array.from({length:601},(_,i)=>row("render",4+i,100))];
+  const dualReport={plan:{seconds:two.seconds},results:{...two.values,dxWarmupSec:0},glSamples};
+  assert(validGlRows(dualReport));
+  for(const rows of [glSamples.slice(1),glSamples.slice(0,-5),glSamples.map(s=>({...s,load:33})),glSamples.map(s=>({...s,temp:100})),glSamples.map(s=>({...s,gpuTelemetryGap:true}))])
+    assert(!validGlRows({...dualReport,glSamples:rows}));
+  for(const bad of [{glVerified:0},{glHighSec:479},{glErrors:1},{glObservedSec:0},{glPeakC:100},{glFrames:0},{dxHighSec:0},{dualApi:undefined}]){
+    assert(!validCycle({...two,values:{...two.values,...bad}}));
+  }
   assert(!validCycle({...continuous,values:{...continuous.values,sceneFrames:11200}}));
   const weak={...accepted,values:{...accepted.values,dxMode:1,dxLoad:50}};
   assert(validCycle(weak));

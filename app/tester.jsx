@@ -42,14 +42,14 @@ export function LaunchPanel({busy,waiting,recheck,start,download,notebook=false}
       <Download size={18}/>Скачать установщик
     </button>
     {waiting && <div role="status" className="bb-waiting">Ожидаем результат. Оставьте вкладку открытой. {globalThis.bbPages?.pilot&&!notebook?"Во время диагностики потребуется интернет.":"Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge."}</div>}
-    <small>Windows 10/11 x64 · 1.6.31 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 1.6.34 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
-const durations={gpu:"20 / 45 / 90 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
+const durations={gpu:"30 / 55 / 100 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
 // Match Laptop.Plans and its two-minute cooling intervals.
 function notebookMinutes(level,disks){
  const stages=["mb",...disks,"cpu","ram","gpu"];
- return stages.reduce((time,k)=>time+bbLevelDurations[k][level]/60,2*(stages.length-1));
+ return stages.reduce((time,k)=>time+bbLevelDurations[k][level]/60,2*(stages.length-1))+10;
 }
 function notebookRange(level){
  return notebookMinutes(level,["ssd"])+"–"+notebookMinutes(level,["ssd","hdd"])+" мин";
@@ -69,7 +69,7 @@ export function TesterCard({p,toast,example=null}){
       <a className="bb-preview bb-method" href={notebook?"#notebook-guide":passportGuide(p.cat)} target="_blank" rel="noopener noreferrer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Что проверяет тестер
       </a>
-      {!(notebook&&globalThis.bbPages?.pilot)&&<a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.31#"+p.cat} target="_blank" rel="noopener noreferrer">
+      {!(notebook&&globalThis.bbPages?.pilot)&&<a className="bb-preview" href={notebook?"#product/laptop0":"./ByteBridge-3D.html?v=1.6.34#"+p.cat} target="_blank" rel="noopener noreferrer">
         <MonitorPlay size={18}/>Посмотреть демо
       </a>}
       <a className="bb-preview bb-intro" href={notebook?"#about":"./ByteBridge-3D.html?v=1.6.4-frames#intro"} target="_blank" rel="noopener noreferrer">

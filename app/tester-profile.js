@@ -35,6 +35,7 @@ export function validGpuTimeline(samples,seconds,v,elapsed){
     memory||=s.memoryC!=null;
     if(hot&&(!Number.isFinite(s.hotspot)||s.hotspot<5||s.hotspot>=(v.hotspotStopC??92))||
        memory&&(!Number.isFinite(s.memoryC)||s.memoryC<5||s.memoryC>=(v.vramStopC??88)))return false;
+    if(v.dualApi===1&&s.temp>=(["render","gpuWarmup"].includes(s.phase)?v.dxStopC:v.computeStopC))return false;
     if(s.phase==="idle"){idles++;continue}
     const index=windows.findIndex(([name])=>name===s.phase);
     // The leading render sample can precede the rounded-up warm-up duration
@@ -76,7 +77,8 @@ export function bbValidDuration(r){
 export function bbPlanTime(r){
   if(!r||!Number.isFinite(r.seconds))return "Нет данных";
   if(!r.seconds)return "Без нагрузки";
-  const time=r.seconds%3600===0?r.seconds/3600+" ч":r.seconds/60+" мин";
+  const seconds=r.seconds+(r.values?.dualApi===1?600:0);
+  const time=seconds%3600===0?seconds/3600+" ч":seconds/60+" мин";
   return r.level===3&&["ssd","hdd"].includes(r.kind)?"До "+time:time;
 }
 export function bbJobLifetime(kind,buyer=true){
@@ -184,7 +186,7 @@ export function bbLoadSummary(r){
   const high=measured?clock(v.dxHighSec)+" из "+clock(plan):"Нет данных";
   const details=measured?"Датчик передавал данные "+clock(v.dxObservedSec)+". Загрузка от 90 % держалась "+high+
     " по плану DirectX. Самый длинный отрезок без перерыва — "+clock(v.dxLongestHighSec)+
-    ". В целевом диапазоне режима — "+clock(v.dxTargetSec)+".":"По средней загрузке нельзя определить, сколько времени карта работала при 90 % или выше.";
+    (v.dualApi===1?". В OpenGL от 90 % — "+clock(v.glHighSec)+" из 10:00.":". В целевом диапазоне режима — "+clock(v.dxTargetSec)+"."):"По средней загрузке нельзя определить, сколько времени карта работала при 90 % или выше.";
   const pulses=Number.isInteger(v.dxPulseCount)?(v.dxPulseCount?" Коротких попыток поднять нагрузку до 100% — "+v.dxPulseCount+". Достижение 100% не гарантировано.":" Условия для короткой пробы до 100% не выполнены.")+" Отсутствуют отдельные показания температуры.":"";
   let adaptive=null;
   if(v.dxMode===2&&Number.isInteger(v.dxPulseCount)){
@@ -256,12 +258,55 @@ function bbExtraMeasurements(r){
   }
   return true;
 }
+// Both engines must supply their own measurements. Old signed profiles
+// keep their original limits and do not inherit an OpenGL result.
+export function dualGpuPassed(v,seconds){
+  const n=seconds/2;
+  return v.dualApi===1&&v.gpuProof===1&&[2,3].includes(v.dxMode)&&v.dxErrors===0&&
+    v.dxObservedSec>=n*.9&&v.dxHighSec>=n*.8&&v.dxLongestHighSec>=60&&
+    v.computeStopC>5&&v.computeStopC<=80&&v.dxStopC>5&&v.dxStopC<=100&&
+    v.stopC===Math.max(v.computeStopC,v.dxStopC)&&v.glStopC>5&&v.glStopC<=v.dxStopC&&
+    v.glExtensionSec>=600&&v.glExtensionSec<=720&&v.glSec>=600&&v.glSec<=603&&
+    v.glVerified===1&&v.glErrors===0&&integer(v.glFrames,60)&&v.glFps>0&&
+    v.glObservedSec>=540&&v.glObservedSec<=600&&v.glHighSec>=480&&v.glHighSec<=v.glObservedSec&&
+    v.glLongestHighSec>=60&&v.glLongestHighSec<=v.glHighSec&&
+    v.glLoad>=0&&v.glLoad<=100&&v.glPeakC>=5&&v.glPeakC<v.glStopC&&
+    (v.glHotspotC==null||v.glHotspotC>=5&&v.glHotspotC<v.hotspotStopC)&&
+    (v.glMemoryC==null||v.glMemoryC>=5&&v.glMemoryC<v.vramStopC);
+}
+export function validGlRows(r){
+  const v=r.results,rows=r.glSamples;
+  if(!Array.isArray(rows)||rows[0]?.phase!=="handoff"||rows.length>1100||!dualGpuPassed(v,r.plan.seconds))return false;
+  const dxEnd=r.plan.seconds*.8+v.dxWarmupSec;
+  let prior=dxEnd,start=null,end=null,phase=-1,count=0,high=0,run=0,longest=0,last=null;
+  for(const s of rows){
+    const index=["handoff","gpuWarmup","render","afterGl"].indexOf(s?.phase)-1;
+    if(index<phase||index>phase+1||!Number.isFinite(s.sec)||s.sec<prior||s.sec>dxEnd+v.glExtensionSec+3||
+       !Number.isFinite(s.temp)||s.temp<5||s.temp>=v.glStopC||
+       s.hotspot>=v.hotspotStopC||s.memoryC>=v.vramStopC)return false;
+    phase=index;
+    if(index===1){
+      if(!Number.isFinite(s.load)||s.load<0||s.load>100||s.gpuCooling)return false;
+      start??=s.sec;end=s.sec;
+      const dt=s.sec-prior;
+      if(last&&dt>0&&dt<=2&&!last.gpuTelemetryGap&&!s.gpuTelemetryGap){
+        count+=dt;
+        if(last.load>=90&&s.load>=90){high+=dt;run+=dt;longest=Math.max(longest,run)}else run=0;
+      }else run=0;
+      last=s;
+    }
+    prior=s.sec;
+  }
+  return end-start>=599&&end-start<=603.1&&count>=540&&high>=480&&longest>=60;
+}
 export function validCycle(r){
   const k=r.kind,p=r.values,s=r.peaks,f=r.facts;
   if(![currentTester,"0.7.0"].includes(r.version)||!p||!s||!f||!bbValidDuration(r)||r.state!=="completed"||r.errors!==0||!r.model?.trim())return false;
   if(!bbExtraMeasurements(r)||(r.version===currentTester&&!extendedCycle(r)))return false;
   if(k==="mb")return !!f.BIOS && Number(f["Опрошено устройств PnP"])>0 && p.pnpGroupErrors===0;
-  const max={gpu:80,cpu:82,ram:70,ssd:60,hdd:48}[k];
+  const dual=k==="gpu"&&p.dualApi===1;
+  if((dual||Object.keys(p).some(key=>key==="dualApi"||/^gl[A-Z]/.test(key)))&&(!dual||!dualGpuPassed(p,r.seconds)))return false;
+  const max={gpu:dual?100:80,cpu:82,ram:70,ssd:60,hdd:48}[k];
   if(!(p.stopC>5&&p.stopC<=max&&s.temp>=5&&s.temp<p.stopC)||s.hotspot>=92||s.memoryC>=(k==="ram"?65:88))return false;
   if(k==="ssd"||k==="hdd"){
     if(f.SMART!=="Good"||["criticalWarning","mediaErrors","pending","reallocated","uncorrectable"].some(x=>p[x]!=null&&p[x]!==0)||p.percentageUsed>=100)return false;
@@ -279,7 +324,7 @@ export function validCycle(r){
   return p.ramErrors===0&&r.passes>=8&&p.bufferMiB>=64&&p.bufferMiB<=4096;
 }
 
-export function gpuTarget(v){return v.dxMode===2&&Number.isInteger(v.dxPulseCount)?"Авто · 70–85%, короткие пробы до 100%":v.dxMode===3&&v.dxAdaptive===1?"Авто · цель 90–100%":gpuLoadTargets[v.dxMode]}
+export function gpuTarget(v){return v.dualApi===1?"DirectX 11 + OpenGL · до 100%":v.dxMode===2&&Number.isInteger(v.dxPulseCount)?"Авто · 70–85%, короткие пробы до 100%":v.dxMode===3&&v.dxAdaptive===1?"Авто · цель 90–100%":gpuLoadTargets[v.dxMode]}
 export const gpuLoadTargets=["","Слабый · цель 40–60%","Стандартный · цель 70–85%","Интенсивный · цель 90–95%"];
 
 // Same active-time bins as Core/GpuLoadEvidence.cs. Seven 7-bit codes fit
@@ -348,7 +393,7 @@ export function measuredLoadTimes(samples,mode,values={},duration=Infinity){
     }
     const time=Math.round(sample.sec*1000),load=sample.load;
     latest=Math.max(latest,time);
-    if(time<latest||sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
+    if(time<latest||sample.gpuTelemetryGap||sample.gpuCooling||sample.phase!=="render"||!Number.isFinite(load)||load<0||load>100){
       prev=null;streak=run=0;continue;
     }
     // Test the raw gap first. Clipping cannot turn a sensor outage into evidence.
