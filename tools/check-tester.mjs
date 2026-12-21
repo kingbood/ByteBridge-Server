@@ -205,7 +205,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.40");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.41");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -821,6 +821,12 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
     glObservedSec:599.77,glHighSec:599.77,glLongestHighSec:501.57,glLoad:99.99,glFps:3.15,glPeakC:88,glStopC:100,
     dxHighSec:596,dxLongestHighSec:370,dxTargetSec:0,dxLoad:99.99,stopC:100,computeStopC:73,dxStopC:100,glExtensionSec:607}};
   assert(validCycle(two));
+  const monitored={...two,values:{...two.values,computeStopC:100,computePeakC:88,gpuTrackedStopC:100,gpuEmergencyC:105}};
+  assert(validCycle(monitored));
+  for(const delta of [{computePeakC:100},{computePeakC:undefined},{gpuEmergencyC:100},{gpuTrackedStopC:99},
+    {computeStopC:101,gpuTrackedStopC:101},{computeStopC:77,gpuTrackedStopC:77,computePeakC:77}]){
+    assert(!validCycle({...monitored,values:{...monitored.values,...delta}}));
+  }
   assert(stageReadings(two).some(row=>!row.error&&row.name==="Стресс-тест OpenGL"));
   assert.equal(bbPlanTime(two),(two.seconds/60+10)+" мин");
   const transition=two.seconds*.8;

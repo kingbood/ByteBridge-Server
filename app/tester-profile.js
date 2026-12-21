@@ -264,7 +264,10 @@ export function dualGpuPassed(v,seconds){
   const n=seconds/2;
   return v.dualApi===1&&v.gpuProof===1&&[2,3].includes(v.dxMode)&&v.dxErrors===0&&
     v.dxObservedSec>=n*.9&&v.dxHighSec>=n*.8&&v.dxLongestHighSec>=60&&
-    v.computeStopC>5&&v.computeStopC<=80&&v.dxStopC>5&&v.dxStopC<=100&&
+    v.computeStopC>5&&v.dxStopC>5&&v.dxStopC<=100&&
+    (v.gpuEmergencyC===105
+      ?v.computeStopC===v.gpuTrackedStopC&&v.computeStopC<=v.dxStopC&&v.computePeakC>=5&&v.computePeakC<v.computeStopC
+      :v.computeStopC<=80)&&
     v.stopC===Math.max(v.computeStopC,v.dxStopC)&&v.glStopC>5&&v.glStopC<=v.dxStopC&&
     v.glExtensionSec>=600&&v.glExtensionSec<=720&&v.glSec>=600&&v.glSec<=603&&
     v.glVerified===1&&v.glErrors===0&&integer(v.glFrames,60)&&v.glFps>0&&
