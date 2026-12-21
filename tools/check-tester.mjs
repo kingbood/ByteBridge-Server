@@ -3,6 +3,7 @@ import {packGpuTimeline,gpuTimeline} from "../app/gpu-timeline.js";
 import {gzipSync} from "node:zlib";
 import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
 import {bbGuide} from "../app/buyer-guide.js";
+import {gpuStream} from "../pilot/ledger.mjs";
 import {validGlRows,bbPlanTime,fpsMinutes,packRenderMinutes,renderMinutes,bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
 import {assessCondition} from "../app/condition.js";
 import {evidence,stageReadings} from "../app/tester-evidence.js";
@@ -205,7 +206,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.41");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.42");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -834,6 +835,22 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   const glSamples=[row("handoff",.3,7),row("gpuWarmup",1,81),...Array.from({length:601},(_,i)=>row("render",4+i,100))];
   const dualReport={plan:{seconds:two.seconds},results:{...two.values,dxWarmupSec:0},glSamples};
   assert(validGlRows(dualReport));
+  const rested={...monitored,values:{...monitored.values,gpuRestPlanSec:60,gpuRestSec:60}};
+  assert(validCycle(rested));
+  assert.equal(bbPlanTime(rested),(two.seconds/60+11)+" мин");
+  assert(stageReadings(rested).some(row=>row.name==="Отдых перед DirectX 11"));
+  const pauseRows=Array.from({length:60},(_,i)=>({phase:"gpuRest",sec:two.seconds*.3+i,temp:88,load:0}));
+  const fullReport={...dualReport,results:{...rested.values,dxWarmupSec:0},gpuRestSamples:pauseRows,
+    samples:[{phase:"stress",sec:359},{phase:"render",sec:361},{phase:"warmVram",sec:961}]};
+  assert(validGlRows(fullReport));
+  const replay=gpuStream(fullReport,607,60);
+  assert.deepEqual([replay[0].sec,replay[1].sec,replay[61].sec,replay[62].sec,replay.at(-1).sec],
+    [359,two.seconds*.3,421,transition+60.3,1628]);
+  for(const rows of [null,[],pauseRows.slice(0,40),pauseRows.filter((_,i)=>i<20||i>25),
+      ...[{temp:100},{phase:"render"},{load:null}].map(delta=>pauseRows.map((s,i)=>i===1?{...s,...delta}:s))]){
+    assert(!validGlRows({...fullReport,gpuRestSamples:rows}));
+  }
+  assert(!validCycle({...rested,values:{...rested.values,gpuRestSec:59}}));
   const trace={...dualReport,samples:[{phase:"gpuWarmup",sec:350,temp:63,load:0},
     ...Array.from({length:601},(_,i)=>({phase:"render",sec:360+i,temp:80.25,load:99.1})),
     {phase:"bench",sec:1190,temp:67}],glSamples:[{...glSamples[0],load:null,gpuTelemetryGap:true},

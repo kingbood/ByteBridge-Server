@@ -77,7 +77,7 @@ export function bbValidDuration(r){
 export function bbPlanTime(r){
   if(!r||!Number.isFinite(r.seconds))return "Нет данных";
   if(!r.seconds)return "Без нагрузки";
-  const seconds=r.seconds+(r.values?.dualApi===1?600:0);
+  const seconds=r.seconds+(r.values?.dualApi===1?600+(r.values.gpuRestPlanSec||0):0);
   const time=seconds%3600===0?seconds/3600+" ч":seconds/60+" мин";
   return r.level===3&&["ssd","hdd"].includes(r.kind)?"До "+time:time;
 }
@@ -262,6 +262,8 @@ function bbExtraMeasurements(r){
 // keep their original limits and do not inherit an OpenGL result.
 export function dualGpuPassed(v,seconds){
   const n=seconds/2;
+  if((v.gpuRestPlanSec!==undefined||v.gpuRestSec!==undefined)&&
+     (v.gpuRestPlanSec!==60||v.gpuRestSec!==60))return false;
   return v.dualApi===1&&v.gpuProof===1&&[2,3].includes(v.dxMode)&&v.dxErrors===0&&
     v.dxObservedSec>=n*.9&&v.dxHighSec>=n*.8&&v.dxLongestHighSec>=60&&
     v.computeStopC>5&&v.dxStopC>5&&v.dxStopC<=100&&
@@ -280,6 +282,19 @@ export function dualGpuPassed(v,seconds){
 export function validGlRows(r){
   const v=r.results,rows=r.glSamples;
   if(!Array.isArray(rows)||rows[0]?.phase!=="handoff"||rows.length>1100||!dualGpuPassed(v,r.plan.seconds))return false;
+  if(v.gpuRestSec===60){
+    const pause=r.gpuRestSamples,start=r.plan.seconds*.3;
+    if(!Array.isArray(pause)||pause.length<30||pause.length>85)return false;
+    let prev=start-.005;
+    for(const s of pause){
+      if(s?.phase!=="gpuRest"||!Number.isFinite(s.sec)||s.sec<=prev||s.sec-prev>2||
+         !Number.isFinite(s.temp)||s.temp<5||s.temp>=v.computeStopC||
+         !Number.isFinite(s.load)||s.load<0||s.load>100||
+         s.hotspot>=v.hotspotStopC||s.memoryC>=v.vramStopC)return false;
+      prev=s.sec;
+    }
+    if(prev<start+58||prev>start+62)return false;
+  }else if(r.gpuRestSamples!=null)return false;
   const dxEnd=r.plan.seconds*.8+v.dxWarmupSec;
   let prior=dxEnd,start=null,end=null,phase=-1,count=0,high=0,run=0,longest=0,last=null;
   for(const s of rows){

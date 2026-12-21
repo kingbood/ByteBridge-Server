@@ -15,7 +15,7 @@ export const reportBytes=12*1024*1024
 const disk=k=>k==='ssd'||k==='hdd'
 // Tickets and live checkpoints precede the signed final plan. Only GPU
 // checkpoints may need the extra minute. validate() binds the actual value.
-const longest=k=>Math.max(...bbLevelDurations[k])+(k==='gpu'?gpuWarmupLimit+720:0)
+const longest=k=>Math.max(...bbLevelDurations[k])+(k==='gpu'?gpuWarmupLimit+780:0)
 const sampleCap=seconds=>Math.min(19210,Math.ceil(seconds/.75)+8)
 export const hash=s=>createHash('sha256').update(s).digest('hex')
 const token=(n=32)=>randomBytes(n).toString('hex')
@@ -84,6 +84,18 @@ function reportPlan(r,j,seller){
   }
   return {...j,level,seconds:plan.seconds}
 }
+// Live checkpoints use elapsed wall time. The signed report keeps the
+// OpenCL/DX profile clock unchanged and records the two extensions separately.
+export function gpuStream(r,extra,pause){
+  const shift=(rows,t)=>rows.map(s=>({...s,sec:Math.round(s.sec*1000+t*1000)/1000}))
+  return [
+    ...r.samples.filter(s=>["idle","vram","stress"].includes(s.phase)),
+    ...(r.gpuRestSamples||[]),
+    ...shift(r.samples.filter(s=>["gpuWarmup","render"].includes(s.phase)),pause),
+    ...shift(r.glSamples||[],pause),
+    ...shift(r.samples.filter(s=>["warmVram","bench"].includes(s.phase)),extra+pause)
+  ]
+}
 function validate(r,j,now){
   const grace=(disk(j.kind)||j.kind==='mb')&&j.level?20:5
   const warmup=gpuWarmupSeconds(j.kind,r?.results)
@@ -118,7 +130,7 @@ function validate(r,j,now){
     }
     return
   }
-  if(k==="gpu"&&p.dualApi===1)check(validGlRows(r)&&end-start+1500>=(r.elapsed+p.glExtensionSec)*1000);
+  if(k==="gpu"&&p.dualApi===1)check(validGlRows(r)&&end-start+1500>=(r.elapsed+p.glExtensionSec+(p.gpuRestSec||0))*1000);
   const limit={gpu:p.dualApi===1?100:80,cpu:82,ram:70,ssd:60,hdd:48}[k]
   if(Object.hasOwn(p,'hotspotStopC')||Object.hasOwn(p,'vramStopC'))
     check(k==='gpu'&&Number.isInteger(p.hotspotStopC)&&p.hotspotStopC>=20&&p.hotspotStopC<=92&&
@@ -326,7 +338,7 @@ export function ledger(db,key,clock=Date.now){
     check(sellerPlan!==null,409,"В паспорте нет параметров проверки")
     // Unclaimed tickets still expire after 15 min. The native client chooses
     // a level after claiming, so allow a full run plus 15 min for setup.
-    const duration=seller?(sellerPlan?.seconds??j.seconds)+(j.kind==='gpu'?gpuWarmupLimit+720:0):longest(j.kind)
+    const duration=seller?(sellerPlan?.seconds??j.seconds)+(j.kind==='gpu'?gpuWarmupLimit+780:0):longest(j.kind)
     run('UPDATE jobs SET expires=? WHERE id=?',now+(duration+900)*1000,j.id)
     cal.claim(j.id,build)
     return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,sellerPlan,seconds:sellerPlan?.seconds??j.seconds,live:true,challenge:nonce}
@@ -418,12 +430,16 @@ export function ledger(db,key,clock=Date.now){
     const ticks=db.prepare('SELECT seq,stamp,digest,count FROM ticks WHERE job=? ORDER BY seq').all(j.id)
     // GL uses a separate evidence clock. Replay the exact live ordering
     // including the handoff, without giving its time to the DirectX stage.
-    const extra=j.kind==="gpu"&&r.results.dualApi===1?r.results.glExtensionSec:0
-    const elapsed=r.elapsed+extra
-    const stream=extra?[
-      ...r.samples.filter(s=>!["warmVram","bench"].includes(s.phase)),...(r.glSamples||[]),
-      ...r.samples.filter(s=>["warmVram","bench"].includes(s.phase)).map(s=>({...s,sec:Math.round(s.sec*1000+extra*1000)/1000}))
-    ]:r.samples
+    const dual=j.kind==="gpu"&&r.results.dualApi===1
+    const extra=dual?r.results.glExtensionSec||0:0
+    const pause=r.results.gpuRestSec??0
+    check(Number.isFinite(pause)&&pause>=0&&pause<=60&&(!pause||dual))
+    if(r.gpuRestSamples!=null){
+      check(dual)
+      checkSamples(r.gpuRestSamples,longest(j.kind))
+    }
+    const elapsed=r.elapsed+extra+pause
+    const stream=dual&&(extra||r.gpuRestSamples)?gpuStream(r,extra,pause):r.samples
     let offset=0,lastSec=0,lastAt=0
     for(const t of ticks){
       const chunk=stream.slice(offset,offset+t.count)

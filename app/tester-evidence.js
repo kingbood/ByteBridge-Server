@@ -24,6 +24,7 @@ export function stageReadings(r){
     const failed=v.computeErrors>0||v.integerErrors>0;
     add("Вычисления GPU",v.stressSec,[checked(v.computeErrors===0&&v.integerErrors===0&&r.passes>0&&v.integerRuns>0,failed),
       stat("Ошибок FP32 ",v.computeErrors),stat("Ошибок целых чисел ",v.integerErrors)],failed);
+    if(v.gpuRestSec>0)add("Отдых перед DirectX 11",v.gpuRestSec,["Без нагрузки. Время отдыха не входит в результат стресс-теста."]);
     if(v.dxWarmupSec>0)add(v.dxFlowVersion===1?"Калибровка ByteBridge Flow":"Подготовка 3D",v.dxWarmupSec,["Время прогрева не входит в результат стресс-теста"]);
     add("Стресс-тест DirectX 11",v.renderSec,[gpuLoadPassed(r)?"Нагрузка режима подтверждена":"Недостаточно данных о длительной нагрузке",
       stat("Средняя загрузка ",v.dxLoad," %"),v.dualApi===1?stat("От 90 % ",v.dxHighSec," с"):stat("От "+[0,40,70,90][v.dxMode]+" % ",v.dxProfileSec," с"),
