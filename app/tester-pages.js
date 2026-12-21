@@ -1,3 +1,4 @@
+import {packGpuTimeline,gpuTimeline} from "./gpu-timeline.js";
 import {validGlRows} from "./tester-profile.js";
 import {normalizeLaptop} from "./laptop.js";
 import {checkIdentity,readPacket} from "./notebook-identity.js";
@@ -92,11 +93,11 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.34",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.35",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
-    const match=/^#bb-result\/([a-f0-9]{32})\.([-_A-Za-z0-9]{40,16000})$/.exec(hash);
+    const match=/^#bb-result\/([a-f0-9]{32})\.([-_A-Za-z0-9]{40,52000})$/.exec(hash);
     ensure(match,"Некорректная ссылка возврата.");
     const [,id,token]=match;
     const job=pending(id);
@@ -172,6 +173,7 @@ function validate(r,job){
   ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
   ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);
   ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,r.kind==="gpu"?256:128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
+  if(r.gpuChart!=null&&!gpuTimeline(r))delete r.gpuChart;
   if(Object.hasOwn(r.values,"dxWarmupSec"))ensure(r.elapsed<=r.seconds+gpuWarmupSeconds(r.kind,r.values)+5);
   if(r.state==="completed"){
     ensure(r.errors===0&&r.model.trim());
@@ -228,7 +230,7 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
     }
     if(Date.now()>=finished+604800000)fail("Срок паспорта истёк. Нужна новая проверка.");const r={v:2,version:x.version,kind:p.kind,level:p.level??0,seconds:p.seconds,model:x.model,finished,state:x.state,
       elapsed:x.elapsed,errors:x.errors,passes:x.passes,reason:"",values,peaks,facts,absent:[],missingCount:x.missing.length,
-      imported:true,signed:false,buyer:false,unit:null,truncated:true};
+      ...(p.kind==="gpu"&&values.dualApi===1?{gpuChart:packGpuTimeline(x)}:{}),imported:true,signed:false,buyer:false,unit:null,truncated:true};
     return locked(()=>{
       refresh();
       const row=read(id);
@@ -332,7 +334,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
     const base="http://127.0.0.1:"+(40000+parseInt(id.slice(0,4),16)%8000)+"/bytebridge/";
     const request=(path,token)=>fetch(base+path,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers:{"X-ByteBridge-Job":token},signal:AbortSignal.timeout(45000)});
     const response=await request("result",proof);
-    const laptop=kind==="laptop",limit=laptop?190000:kind==="gpu"?16100:1900;
+    const laptop=kind==="laptop",limit=laptop?190000:kind==="gpu"?52100:1900;
     if(!response.ok||Number(response.headers.get("Content-Length"))>limit)throw Error("Тестер не ответил.");
     const fragment=await response.text(),prefix=laptop?"#laptop/":"#bb-result/"+id+".";
     if(fragment.length>limit||!fragment.startsWith(prefix))throw Error("Неверная сводка.");
@@ -352,7 +354,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
       normalized={historyId:testId,kind,notebook,model:name,signed:false,buyer:false,state:"completed",errors:0,
         level:notebook.stages[0].level,finished:notebook.finished,elapsed:(notebook.finished-notebook.started)/1000};
     }else{
-      if(!fragment.startsWith(prefix)||!/^[-_A-Za-z0-9]{40,16000}$/.test(fragment.slice(prefix.length)))throw Error("Неверная сводка.");
+      if(!fragment.startsWith(prefix)||!/^[-_A-Za-z0-9]{40,52000}$/.test(fragment.slice(prefix.length)))throw Error("Неверная сводка.");
       const raw=Uint8Array.from(atob(fragment.slice(prefix.length).replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
       const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:encode("bb-history1/"+id+"/"+kind)},key,raw.slice(12));
       const r=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await unpack(plain)));
@@ -361,7 +363,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
       if(r.buyer||!r.level||r.version!=="0.8.0")throw Error("Нужен отчёт отдельной проверки.");
       testId=kind+"-"+r.finished;
       normalized={historyId:testId,signed:false,buyer:false};
-      for(const k of ["v","version","kind","level","seconds","model","finished","state","elapsed","passes","errors","values","peaks","facts","reason","absent","missingCount","unit","truncated"])
+      for(const k of ["v","version","kind","level","seconds","model","finished","state","elapsed","passes","errors","values","peaks","facts","reason","absent","missingCount","unit","truncated","gpuChart"])
         if(Object.hasOwn(r,k))normalized[k]=r[k];
     }
     await locked(()=>{

@@ -1,4 +1,5 @@
-import {packRenderMinutes,renderMinutes} from "./tester-profile.js";
+import {gpuTimeline,packGpuTimeline} from "./gpu-timeline.js";
+import {validGlRows,validGpuTimeline,packRenderMinutes,renderMinutes} from "./tester-profile.js";
 
 // Display-only supplement. Never change the original evidence, expiry or grade.
 export function localChartEligible(r){
@@ -10,6 +11,15 @@ function identity(r){
   return JSON.stringify([r.finished,r.model,r.version,r.seconds,r.level||0,r.passes,r.errors,
     r.unit||null,v.dxMode,v.dxWidth,v.dxHeight,v.dxFrames,v.dxLoad,v.dxObservedSec,v.dxHighSec,r.peaks?.temp,
     ...(v.dxWarmupSec==null?[]:[v.dxWarmupSec])]);
+}
+export function savedGpuTimeline(r){
+  const original=gpuTimeline(r);
+  if(original||r.values?.dualApi!==1||!localChartEligible(r))return original;
+  try{
+    const saved=JSON.parse(localStorage.getItem(cacheKey(r)));
+    if(saved?.identity===identity(r))return gpuTimeline({...r,gpuChart:saved.gpuChart});
+  }catch{}
+  return null;
 }
 const cacheKey=r=>"bb:gpu-minutes:1:"+r.finished;
 export function localMinutes(r){
@@ -54,6 +64,14 @@ export function attachMinutes(r,file){
   if(!count||!Object.keys(values).length)throw Error("В файле нет замеров загрузки 3D.");
   if(Math.abs(sum/count-r.values.dxLoad)>.01||Math.abs(peak-r.peaks?.temp)>.01)
     throw Error("Замеры не совпадают с паспортом.");
-  try{localStorage.setItem(cacheKey(r),JSON.stringify({identity:identity(r),values}))}
+  let gpuChart;
+  if(r.values.dualApi===1){
+    const same=["glFrames","glLoad","glHighSec","glPeakC","glSec","glExtensionSec"].every(k=>
+      Number.isFinite(v[k])&&Math.abs(v[k]-r.values[k])<=.0051);
+    gpuChart=packGpuTimeline(file);
+    if(!same||!validGpuTimeline(file.samples,r.seconds,v,file.elapsed)||!validGlRows(file)||!gpuTimeline({...r,gpuChart}))
+      throw Error("Замеры двух движков не совпадают с паспортом.");
+  }
+  try{localStorage.setItem(cacheKey(r),JSON.stringify({identity:identity(r),values,gpuChart}))}
   catch{throw Error("Браузер не разрешил сохранить график.")}
 }

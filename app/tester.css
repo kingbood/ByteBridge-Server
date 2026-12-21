@@ -274,3 +274,34 @@ background:radial-gradient(ellipse at 92% -12%,#1bdcba21,transparent 58%),var(--
 .pp-fps-row>summary>span:first-child{margin-right:auto}
 .pp-fps-row>summary:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg);flex:none}
 .pp-fps-row[open]>summary:after{transform:rotate(225deg)}
+
+/* Only inside an opened passport reading. */
+.pp-timeline{margin:8px 0 14px;min-width:0;font:inherit;font-variant-numeric:tabular-nums;letter-spacing:normal;color:var(--ink);text-transform:none}
+.pp-timeline .heat{color:#ffb45e}
+.pp-timeline .load{color:#65caff}
+.pp-timeline figcaption,.pp-trace-values,.pp-trace-nav,.pp-trace-times{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.pp-timeline figcaption{font-size:12px;font-weight:700;flex-wrap:wrap}
+.pp-trace-values{font-size:11px;flex-wrap:wrap;margin:5px 0 12px}
+.pp-trace-values b{white-space:nowrap}
+.pp-trace-area{margin:0 4px 0 24px;color:var(--muted);font-size:10px}
+.pp-trace-phases{height:21px;position:relative;font-size:10px;font-weight:650}
+.pp-trace-phases span{position:absolute;text-align:center;white-space:nowrap}
+.pp-trace-plot{height:126px;position:relative;cursor:crosshair;touch-action:pan-y;user-select:none;outline-offset:4px}
+.pp-trace-plot:focus-visible,.pp-trace-nav button:focus-visible{outline:2px solid #65caff}
+.pp-trace-plot svg{width:100%;height:100%;position:absolute;inset:0;overflow:visible;pointer-events:none}
+.pp-trace-plot path{stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.pp-trace-grid{position:absolute;left:0;right:0;border-bottom:1px solid var(--line)}
+.pp-trace-grid i{white-space:nowrap;position:absolute;right:calc(100% + 5px);transform:translateY(-50%);font-style:normal}
+.pp-trace-start,.pp-trace-cursor{position:absolute;top:0;bottom:0;border-left:1px dashed #ffffff70}
+.pp-trace-cursor{border-left:1px solid #ffffffac;pointer-events:none}
+.pp-trace-cursor i{position:absolute;left:-1px;transform:translate(-50%,50%);background:currentColor;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px #082a48}
+.pp-trace-times{margin:9px 0;font-size:10px;justify-content:initial;position:relative;height:14px}
+.pp-trace-times span{position:absolute;transform:translateX(-50%)}
+.pp-trace-times span:nth-child(2){left:25%}
+.pp-trace-times span:nth-child(3){left:50%}
+.pp-trace-times span:nth-child(4){left:75%}
+.pp-trace-times span:first-child{left:0;transform:none}
+.pp-trace-times span:last-child{right:0;transform:none}
+.pp-trace-nav{font-size:11px;text-align:center;color:var(--muted)}
+.pp-timeline .pp-trace-nav button{width:34px;height:32px;flex:none;border-radius:9px;border:1px solid var(--line);font-size:21px;line-height:1;background:transparent;color:var(--ink);cursor:pointer;padding:0}
+.pp-trace-nav button:disabled{opacity:.42;cursor:default}

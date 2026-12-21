@@ -1,3 +1,4 @@
+import {packGpuTimeline} from "../app/gpu-timeline.js"
 import {bbApplyModel} from "../app/model-review.js";
 import {bbSellerPlan,bbSamePlan,bbCardData} from "../app/order-profile.js"
 import {calibration} from "./calibration.mjs"
@@ -220,7 +221,7 @@ function summary(r,j,id,now,live){
   const peaks={}
   for(const s of r.samples)for(const k of fields)if(!((s.phase==="render"||s.phase==="gpuWarmup")&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
   const incomplete=!live&&r.state==='completed'
-  return {id,signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,...(j.level?{level:j.level}:{}),elapsed:r.elapsed,
+  return {id,...(j.kind==="gpu"&&values.dualApi===1?{gpuChart:packGpuTimeline(r)}:{}),signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,...(j.level?{level:j.level}:{}),elapsed:r.elapsed,
     state:incomplete?'incomplete':r.state,reason:incomplete?'Не получены все контрольные замеры. Нужна ручная проверка.':r.reason,
     finished:now,passes:r.passes,errors:r.errors,values,peaks,absent:r.missing,missingCount:r.missing.length,
     facts:Object.fromEntries(Object.entries(r.facts).filter(([k])=>{

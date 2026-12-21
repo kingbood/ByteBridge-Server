@@ -1,4 +1,5 @@
 // Execute with node tools/check-tester.mjs. Only in-memory drafts and test keys.
+import {packGpuTimeline,gpuTimeline} from "../app/gpu-timeline.js";
 import {gzipSync} from "node:zlib";
 import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
 import {bbGuide} from "../app/buyer-guide.js";
@@ -204,7 +205,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.34");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.35");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -827,6 +828,23 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   const glSamples=[row("handoff",.3,7),row("gpuWarmup",1,81),...Array.from({length:601},(_,i)=>row("render",4+i,100))];
   const dualReport={plan:{seconds:two.seconds},results:{...two.values,dxWarmupSec:0},glSamples};
   assert(validGlRows(dualReport));
+  const trace={...dualReport,samples:[{phase:"gpuWarmup",sec:350,temp:63,load:0},
+    ...Array.from({length:601},(_,i)=>({phase:"render",sec:360+i,temp:80.25,load:99.1})),
+    {phase:"bench",sec:1190,temp:67}],glSamples:[{...glSamples[0],load:null,gpuTelemetryGap:true},
+      ...glSamples.slice(1),{phase:"afterGl",sec:1600}]};
+  const item={...two,values:{...two.values,dxWarmupSec:10},gpuChart:packGpuTimeline(trace)};
+  const timeline=gpuTimeline(item);
+  assert.deepEqual(timeline.starts,[0,10000,610300,611000,614000]);
+  assert.equal(timeline.samples[0].load,0);
+  assert.equal(timeline.samples[1].temp,80.3);
+  assert.equal(timeline.samples[602].load,null);
+  assert(timeline.samples[602].gap);
+  assert.equal(timeline.ms,1214000);
+  for(const gpuChart of ["1.!",item.gpuChart.slice(0,-100),null,"1."+"A".repeat(32004)])
+    assert.equal(gpuTimeline({...item,gpuChart}),null);
+  assert.equal(packGpuTimeline({...trace,glSamples:glSamples.slice(1)}),undefined);
+  assert.equal(gpuTimeline({...item,kind:"cpu"}),null);
+  assert.equal(gpuTimeline({...item,seconds:5400}),null);
   for(const rows of [glSamples.slice(1),glSamples.slice(0,-5),glSamples.map(s=>({...s,load:33})),glSamples.map(s=>({...s,temp:100})),glSamples.map(s=>({...s,gpuTelemetryGap:true}))])
     assert(!validGlRows({...dualReport,glSamples:rows}));
   for(const bad of [{glVerified:0},{glHighSec:479},{glErrors:1},{glObservedSec:0},{glPeakC:100},{glFrames:0},{dxHighSec:0},{dualApi:undefined}]){

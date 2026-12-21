@@ -1,3 +1,4 @@
+import {gpuTimeline} from "./gpu-timeline.js";
 import {assessCondition,gradeFor} from "./condition.js";
 import {validCycle,currentTester} from "./tester-profile.js";
 export const devices={mb:"Материнская плата",cpu:"Процессор",gpu:"Видеокарта",ssd:"SSD",hdd:"HDD",ram:"Оперативная память"};
@@ -61,6 +62,7 @@ export function normalizeLaptop(r,id,now=Date.now()){
   check(Number.isSafeInteger(passes)&&passes>=0&&Object.values(stage.peaks).every(n=>n>=0));
   if("resumeCount" in stage.values)check(Number.isSafeInteger(stage.values.resumeCount)&&stage.values.resumeCount>0);
   check(validCycle(stage));
+  if(s.gpuChart&&gpuTimeline({...stage,gpuChart:s.gpuChart}))stage.gpuChart=s.gpuChart;
   return stage;
  });
  let cooling;

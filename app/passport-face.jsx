@@ -63,7 +63,7 @@ function NotebookDetails({book,topic}){
  const table=k=><>
   {k==="gpu"&&gpu?.values&&<LoadChart r={gpu}/>}
   {k==="gpu"&&gpu?.values?.gpuProof===1&&<>
-    <TemperatureHistory r={gpu}/>
+    <TemperatureHistory r={gpu} withLoad/>
     <details><summary>Карта и источники</summary><CardSources r={gpu}/></details>
     <details><summary>Проверка видеопамяти</summary><MemoryResult r={gpu}/></details>
   </>}

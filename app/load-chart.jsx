@@ -1,6 +1,7 @@
 import {StressConditions,GraphicsBenchmark} from "./gpu-details";
 import React from "react";
-import {attachMinutes,localMinutes,localChartEligible} from "./passport-minutes.js";
+import {GpuTimeline} from "./gpu-timeline.jsx";
+import {attachMinutes,savedGpuTimeline,localMinutes,localChartEligible} from "./passport-minutes.js";
 import {fpsMinutes,bbLoadSummary,gpuWarmupSeconds} from "./tester-profile.js";
 
 
@@ -27,7 +28,32 @@ export function ClockHistory({r}){
     <p>Замеров частоты GPU по минутам нет.</p>;
 }
 
-export function TemperatureHistory({r}){
+function CombinedChart({r,fallback}){
+  const [revision,setRevision]=React.useState(0);
+  const [error,setError]=React.useState("");
+  const data=React.useMemo(()=>savedGpuTimeline(r),[r,revision]);
+  if(data)return <GpuTimeline data={data}/>;
+  async function restore(e){
+    const file=e.target.files?.[0];
+    e.target.value="";
+    if(!file)return;
+    try{
+      if(file.size>32*1024*1024)throw Error("Выберите JSON до 32 МБ.");
+      attachMinutes(r,JSON.parse(await file.text()));
+      setRevision(n=>n+1);
+    }catch(err){setError(err instanceof SyntaxError?"Выберите JSON тестера.":err.message)}
+  }
+  return <>
+    <p>В сводке нет общего графика двух движков.</p>
+    {localChartEligible(r)&&<label className="pp-restore">Добавить график из JSON этой проверки<input type="file" accept=".json,application/json" onChange={restore}/></label>}
+    {error&&<p role="alert">{error}</p>}
+    {fallback}
+  </>;
+}
+
+export function TemperatureHistory({r,withLoad=false}){
+  if(r.values.dualApi===1&&!withLoad)return <CombinedChart r={r} fallback={<TemperatureHistory r={r} withLoad/>}/>;
+  if(withLoad&&savedGpuTimeline(r))return null;
   const total=r.seconds+(gpuWarmupSeconds(r.kind,r.values)||0);
   const minutes=Array.from({length:Math.max(0,Math.min(91,Math.ceil(total/60)))},(_,i)=>{
     const n=r.values["tBin"+Math.floor(i/6)];
@@ -103,8 +129,9 @@ export function LoadChart({r}){
     ["Пик за весь тест",Number.isFinite(r.peaks?.load)&&pct(Math.max(r.peaks.load,v.glLoadPeak??0))],
     [v.gpuProof===1?"OpenCL · средняя":"Стресс-тест · средняя",Number.isFinite(v.stressLoad)&&pct(v.stressLoad)]].filter(([,n])=>n);
   return <>
-    <b>{v.dualApi?"Стресс-тест · DirectX 11":v.gpuProof===1?"Стресс-тест · 3D":"Загрузка в 3D"}</b>
-    {minutes.length?<MinuteChart minutes={minutes} r={r} source={source}/>:localChartEligible(r)?<>
+    <b>{v.dualApi?"DirectX 11 + OpenGL":v.gpuProof===1?"Стресс-тест · 3D":"Загрузка в 3D"}</b>
+    {v.dualApi===1?<CombinedChart r={r} fallback={minutes.length?<MinuteChart minutes={minutes} r={r} source={source}/>:null}/>:
+      minutes.length?<MinuteChart minutes={minutes} r={r} source={source}/>:localChartEligible(r)?<>
       <p>Поминутных замеров в браузере нет. Выберите исходный JSON один раз. После обновления страницы график загрузится автоматически.</p>
       <label className="pp-restore">Выбрать JSON тестера<input type="file" accept=".json,application/json" onChange={restore}/></label>
       {error&&<p role="alert">{error}</p>}
