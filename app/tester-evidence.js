@@ -1,6 +1,6 @@
 import {hasUnit} from "./identity.js";
 import {gpuLoadPassed,gpuBenchPassed,gpuMemoryPassed,validCycle,boardFields,currentTester,bbLoadSummary,gpuTarget} from "./tester-profile.js";
-import {duration,hresult} from "./tester-metrics.js";
+import {duration,hresult,peakTemperature} from "./tester-metrics.js";
 
 const fmt=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2})+unit:"Нет данных";
 const present=value=>typeof value==="string"&&!!value.trim()&&!/^(unknown|default string|n\/a|неизвестно)$/i.test(value);
@@ -102,7 +102,7 @@ export function evidence(r) {
     item(stress?"Полный цикл "+r.seconds/60+" мин":"Завершённый профиль",ok);
     sensor("temp",k==="ram"?"Температура CPU":"Основная температура");
     if(stress)item("Динамика за "+r.seconds/60+" мин",Array.from({length:Math.min(30,r.seconds/60)},(_,i)=>v["minute"+(i+1)]).every(Number.isFinite));
-    show(k==="ram"?"Пик CPU":"Пик температуры",fmt(p.temp," °C"));
+    show(k==="ram"?"Пик CPU":"Пик температуры",fmt(peakTemperature(r)," °C"));
     if(modern&&(k==="gpu"||k==="cpu")){
       measured("clockChangePct","Динамика частоты");
       item("Контроль теплового ограничения",v.throttleReads>0&&Number.isFinite(v.thermalFlags));

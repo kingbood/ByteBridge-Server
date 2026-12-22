@@ -1,7 +1,7 @@
 // Execute with node tools/check-tester.mjs. Only in-memory drafts and test keys.
 import {packGpuTimeline,gpuTimeline} from "../app/gpu-timeline.js";
 import {gzipSync} from "node:zlib";
-import {measurementRows,bbValueLabels} from "../app/tester-metrics.js";
+import {measurementRows,bbValueLabels,peakTemperature} from "../app/tester-metrics.js";
 import {bbGuide} from "../app/buyer-guide.js";
 import {gpuStream} from "../pilot/ledger.mjs";
 import {validGlRows,bbPlanTime,fpsMinutes,packRenderMinutes,renderMinutes,bbLoadSummary,bbLoadRows,validCycle} from "../app/tester-profile.js";
@@ -206,7 +206,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.46");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.47");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -943,6 +943,23 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   const withBuffer=(total,n,extra={})=>({...warmed,values:{...warmed.values,
     vramTotalMiB:total,vramCheckedMiB:n,vramBufferMiB:n,vramSegments:n/16,
     vramHostWords:24*(n/16)*256,vramCoveragePct:Math.floor(n*10000/total)/100,...extra}});
+  const measured=(n,total,budget,extra={})=>withBuffer(total,n,{
+    vramStepMiB:1,vramPlannedMiB:n,vramProbeMiB:n,videoBudgetMiB:budget,
+    vramRequestedMiB:Math.ceil(.8*budget),vramBudgetCoveragePct:Math.floor(n*10000/budget)/100,
+    vramSegments:Math.ceil(n/16),vramHostWords:24*Math.ceil(n/16)*256,...extra
+  });
+  assert(validCycle(measured(1354,2048,1691.4)));
+  const sample=measured(1354,2048,1691.4,{dxPeakC:90,glPeakC:88,computePeakC:88});
+  sample.peaks={...sample.peaks,temp:88};
+  assert.equal(peakTemperature(sample),90);
+  assert.equal(new Map(evidence(sample).main).get("Пик температуры"),"90 °C");
+  assert.equal(peakTemperature({...sample,kind:"cpu"}),88);
+  assert(validCycle(measured(19661,24576,24576)));
+  for(const delta of [{vramBudgetCoveragePct:99},{vramRequestedMiB:1800},{vramStepMiB:0},{vramSegments:84},{vramSegments:86},{vramProbeMiB:1344},
+     {vramWarmRounds:11},{vramInitialRounds:0},{vramErrors:1},{videoBudgetMiB:1500},
+     {vramCheckedMiB:1353},{vramHostWords:24*84*256},{gpuShared:1}]){
+    assert(!validCycle(measured(1354,2048,1691.4,delta)),JSON.stringify(delta));
+  }
   assert(validCycle(withBuffer(24576,12288)));
   assert(validCycle(withBuffer(32768,16384)));
   for(const sample of [withBuffer(2048,816),withBuffer(16384,8208),withBuffer(32768,16400),

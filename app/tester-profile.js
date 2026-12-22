@@ -137,7 +137,7 @@ function extendedCycle(r){
   if(hasGpuProof(p)&&(!gpuLoadPassed(r)||!gpuMemoryPassed(r)||!gpuBenchPassed(r)||
      p.sceneFrames!==2*p.dxFrames||p.dxActiveSec<=0||!Number.isFinite(p.sceneAvg)||p.sceneAvg<=0))return false;
   const perRound=p.vramSegments*256;
-  return p.vramPatterns===12&&p.vramInitialRounds>=12&&p.vramWarmRounds>=12&&p.vramSegments===p.vramBufferMiB/16&&
+  return p.vramPatterns===12&&p.vramInitialRounds>=12&&p.vramWarmRounds>=12&&validSegments(p)&&
     integer(p.vramHostWords,p.vramRounds*perRound)&&p.vramHostWords%256===0&&p.vramHostWords<(p.vramRounds+2)*perRound&&
     integer(p.dxFrames,60)&&gpuWidths.includes(p.dxWidth)&&p.dxHeight===p.dxWidth*9/16&&p.dxPixels===p.dxFrames*p.dxWidth*p.dxHeight&&
     (!r.level&&p.dxMode===undefined||[1,2,3].includes(p.dxMode)&&(r.level?bbValidDuration(r):[1200,1800].includes(r.seconds))&&p.renderSec>=r.seconds/2)&&
@@ -375,7 +375,7 @@ export function validCycle(r){
   if(!(r.elapsed>=elapsedPlan&&r.elapsed<=elapsedPlan+grace&&integer(r.passes,1)&&p.activeSec>0&&p.activeSec<=r.elapsed+.05&&integer(p.tempSamples,Math.ceil(elapsedPlan/2))))return false;
   if(k==="gpu")return p.gpuPreflightErrors===0&&p.vramErrors===0&&p.computeErrors===0&&p.integerErrors===0&&
     integer(p.integerRuns,1)&&integer(p.vramInitialRounds,8)&&integer(p.vramWarmRounds,8)&&integer(p.vramRounds,p.vramInitialRounds+p.vramWarmRounds)&&
-    p.vramBufferMiB>=32&&p.vramBufferMiB<=(r.version===currentTester?gpuBufferLimit(p):2048)&&p.vramBufferMiB%16===0&&p.checkedGflops>0&&(p.thermalFlags==null||p.thermalFlags===0);
+    p.vramBufferMiB>=32&&p.vramBufferMiB<=(r.version===currentTester?gpuBufferLimit(p):2048)&&(r.version===currentTester?validSegments(p):p.vramBufferMiB%16===0)&&p.checkedGflops>0&&(p.thermalFlags==null||p.thermalFlags===0);
   if(k==="cpu")return p.sha256MiBs>0&&p.shaErrors===0&&p.cpuFloatErrors===0&&integer(p.cpuFloatChecks,1);
   return p.ramErrors===0&&r.passes>=8&&p.bufferMiB>=64&&p.bufferMiB<=4096;
 }
@@ -486,9 +486,26 @@ export function measuredLoadTimes(samples,mode,values={},duration=Infinity,apiCl
 export const gpuFields=["Источник загрузки GPU","Источник модели","Источник PCI ID","Источник VBIOS","Источник объёма видеопамяти","Источник типа памяти","Источник PCIe","Память GPU","Глобальная память OpenCL, МиБ","OpenCL · драйвер","Датчик температуры","Контроль троттлинга","Direct3D","PCI Vendor","Память по справочнику NVIDIA (не замер)"];
 const hasGpuProof=v=>["gpuProof","gfxVersion","gfxPairs","gfxFps","dxProfileSec","vramCheckedMiB","dxFlowVersion"].some(k=>Object.hasOwn(v,k));
 
-// The extended allocation is only for a known, dedicated card over 16 GiB.
+// v6 is indicated by an explicit step and a measured allocation. Preserve all
+// historical limits in its absence. A probe alone is never a successful test.
+function measuredAllocation(v){
+  return v.vramStepMiB===1&&v.gpuProof===1&&v.gpuShared===0&&integer(v.vramTotalMiB,32)&&
+    (v.vramBudgetCoveragePct===undefined||v.vramBudgetCoveragePct===Math.floor(v.vramCheckedMiB*10000/v.videoBudgetMiB)/100)&&
+    (v.vramRequestedMiB===undefined||(integer(v.vramRequestedMiB,32)&&
+      v.vramRequestedMiB>=Math.ceil((v.videoBudgetMiB-.051)*.8)&&v.vramRequestedMiB<=Math.ceil((v.videoBudgetMiB+.051)*.8)))&&
+    integer(v.vramBufferMiB,32)&&v.vramBufferMiB<=Math.ceil(v.vramTotalMiB*.8)&&
+    v.vramProbeMiB===v.vramBufferMiB&&integer(v.vramPlannedMiB,v.vramBufferMiB)&&v.vramPlannedMiB<=32768&&
+    Number.isFinite(v.videoBudgetMiB)&&v.videoBudgetMiB>=512&&
+    v.vramPlannedMiB<=Math.min(Math.ceil((v.videoBudgetMiB+.051)*.8),Math.floor(v.videoBudgetMiB+.051-256));
+}
+function validSegments(v){
+  return Object.hasOwn(v,"vramStepMiB") ?
+    measuredAllocation(v)&&v.vramSegments===Math.ceil(v.vramBufferMiB/16):
+    v.vramBufferMiB%16===0&&v.vramSegments===v.vramBufferMiB/16;
+}
 // Neither a calibration pass nor the allocation probe proves VRAM coverage.
 function gpuBufferLimit(v){
+  if(measuredAllocation(v))return 32768;
   return v.gpuProof===1&&v.gpuShared===0&&integer(v.vramTotalMiB,16385)?16384:8192;
 }
 
@@ -504,8 +521,8 @@ export function gpuLoadPassed({values:v,seconds}){
 }
 export function gpuMemoryPassed({values:v,facts}){
   const {vramTotalMiB:total,vramCheckedMiB:checked,vramCoveragePct:pct}=v;
-  if(v.gpuProof!==1||!integer(checked,32)||checked!==v.vramBufferMiB||checked>gpuBufferLimit(v)||checked%16||
-     v.vramSegments*16!==checked||!integer(v.vramRounds,v.vramInitialRounds+v.vramWarmRounds)||
+  if(v.gpuProof!==1||!integer(checked,32)||checked!==v.vramBufferMiB||checked>gpuBufferLimit(v)||!validSegments(v)||
+     !integer(v.vramRounds,v.vramInitialRounds+v.vramWarmRounds)||
      v.vramErrors!==0||!integer(v.vramInitialRounds,12)||!integer(v.vramWarmRounds,12))return false;
   if(v.gpuShared===1)return checked>=128&&checked<=256&&total==null&&pct==null;
   return v.gpuShared===0&&integer(total,checked)&&checked*2>=total&&

@@ -59,7 +59,8 @@ function ensure(condition,reason) {
   if(!condition)throw Error(reason || "Сводка проверки повреждена или не совпадает с заданием.");
 }
 export function testerPages({one,run,persist,refresh,locked}){
-  receiveTesterResult();
+  const receive=(id,job)=>receiveTesterResult(id,job,hash=>bbOpenResult(hash,accept));
+  receive();
   const read=id=>one("SELECT id,seller,created,state,data FROM lots WHERE id=? AND seller='local-preview' AND state='draft'",[id]);
   function order(id){
     const row=one("SELECT o.id,o.created,o.lot,p.saleRef FROM orders o LEFT JOIN order_passports p ON p.orderId=o.id WHERE o.id=? AND o.buyer='local-preview' AND o.state='received'",[id]);
@@ -90,11 +91,11 @@ export function testerPages({one,run,persist,refresh,locked}){
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
     clearAnswer();
     window.dispatchEvent(new Event("bb-job"));
-    receiveTesterResult(id,job);
+    receive(id,job);
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.46",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.47",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -158,7 +159,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       return row.id;
     });
   }
-  return {testerAnswered,archive:bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}),openResult:hash=>bbOpenResult(hash,accept),resume:()=>receiveTesterResult(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
+  return {testerAnswered,archive:bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}),openResult:hash=>bbOpenResult(hash,accept),resume:()=>receive(),importLocal:bbImportReport({read,run,locked,refresh,validate,persist,keyOf}),start,accept,supported,waiting:id=>{try{return !!pending(id.replaceAll("-",""))}catch{return false}}};
 }
 function admissibleCycle(r){
   const result=assessCondition({...r,signed:false,condition:null});

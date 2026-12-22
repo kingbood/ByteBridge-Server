@@ -182,7 +182,7 @@ const result = await build({
   plugins: [{
     name: "standalone-file",
     setup(builder) {
-      builder.onLoad({filter: /\/(shop|details|content|promotions|account)\.jsx$/}, async ({path}) => {
+      builder.onLoad({filter: /[\\/](shop|details|content|promotions|account)\.jsx$/}, async ({path}) => {
         let source = await readFile(path, "utf8");
         source = source.replace(/src="(\/[^"]+)"/g, 'src={window.byteBridgeAsset("$1")}');
         if (basename(path) === "account.jsx") source = source.replace(/<a href="\/signout-with-chatgpt[^"]*"[^>]*>[\s\S]*?<\/a>/, "");

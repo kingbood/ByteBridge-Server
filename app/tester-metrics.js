@@ -15,7 +15,7 @@ const result={
   clBenchActiveSec:"Вычисления OpenCL в бенчмарке, с",gfxVersion:"Версия графического бенчмарка",gfxIterations:"Бенчмарк · итерации шейдера",
   gfxSec:"Бенчмарк · время, с",gfxPairs:"Бенчмарк · сверено пар",gfxErrors:"Бенчмарк · ошибки",
   vramTotalMiB:"Выделенная видеопамять карты, МиБ",vramCheckedMiB:"Проверенный буфер, МиБ",
-  vramCoveragePct:"Доля видеопамяти, %",gpuPcieIdleGen:"PCIe · поколение до теста",
+  vramCoveragePct:"Доля всей видеопамяти, %",vramBudgetCoveragePct:"Доля от доступной видеопамяти, %",vramPlannedMiB:"План с учётом ограничений, МиБ",vramRequestedMiB:"Запрошено видеопамяти, МиБ",gpuPcieIdleGen:"PCIe · поколение до теста",
   gpuPcieIdleWidth:"PCIe · линии до теста",gpuPcieRenderGen:"PCIe · пиковое поколение в 3D",gpuPcieRenderWidth:"PCIe · пик активных линий в 3D",
   resumeCount:"Продолжений после перерыва",
   readUniqueMiB:"Уникально прочитано, МиБ",readSec:"Время чтения, с",
@@ -43,7 +43,7 @@ const result={
   vramSec:"Первая проверка VRAM, с",stressSec:"Вычислительная нагрузка, с",renderSec:"Графический этап, с",
   warmVramSec:"Повторная проверка VRAM, с",benchSec:"Измерение скорости, с",rampSec:"Плавный старт, с",
   fillSec:"Запись в ОЗУ, с",verifySec:"Сверка ОЗУ, с",
-  vramPatterns:"Шаблоны VRAM",vramSegments:"Сегменты VRAM по 16 МиБ",vramHostWords:"Слова VRAM, сверенные на CPU",
+  vramPatterns:"Шаблоны VRAM",vramStepMiB:"Шаг выделения VRAM, МиБ",vramSegments:"Блоки VRAM до 16 МиБ",vramHostWords:"Слова VRAM, сверенные на CPU",
   dxMode:"Режим DirectX (1–3)",dxCooling:"Снижение нагрузки активно",dxObservedSec:"DirectX · время с замерами загрузки, с",dxHighSec:"DirectX · загрузка от 90 %, с",
   dx70Sec:"DirectX · от 70 %, с",dx70LongestSec:"DirectX · от 70 % без перерыва, максимум, с",
   dxTargetSec:"DirectX · в целевом диапазоне режима, с",dxLongestHighSec:"DirectX · от 90 % без перерыва, максимум, с",
@@ -92,6 +92,14 @@ const result={
   sampleMiB:"Выборка, МиБ",sampleReadMiBs:"Чтение выборки, МиБ/с",
 };
 export const hresult=n=>"0x"+(n>>>0).toString(16).padStart(8,"0").toUpperCase();
+// Use the full-rate renderer summaries as well as the lower-rate sample stream.
+// Signed evidence is kept unchanged. This value is for presentation only.
+export function peakTemperature(r){
+  const v=r?.values||{},t=r?.peaks?.temp;
+  if(r?.kind!=="gpu")return t;
+  const readings=[t,v.computePeakC,v.dxPeakC,v.glPeakC,v.gpuPeakC].filter(Number.isFinite);
+  return readings.length?Math.max(...readings):undefined;
+}
 export function measurementRows(r,include=()=>true){
   const number=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:2});
   const rows=[];
@@ -105,7 +113,7 @@ export function measurementRows(r,include=()=>true){
   }
   for(const [k,v] of Object.entries(r.peaks)){
     const label=k==="rate"&&r.kind==="gpu"?"OpenCL, GFLOP/s":k==="temp"&&r.kind==="ram"?"Температура CPU, °C":peaks[k];
-    if(label&&include(k))rows.push([label+" · макс.",number(v)]);
+    if(label&&include(k))rows.push([label+" · макс.",number(k==="temp"?peakTemperature(r):v)]);
   }
   for(const [k,v] of Object.entries(r.values)){
     let label=result[k];

@@ -242,9 +242,10 @@ export function application(store,origin,installer=process.env.BB_SETUP){
           const issued=authority.issue(actor.id,data);ops.issued(actor.id,issued.job);return issued
         }
         if(!post&&path.startsWith('/jobs/')){
-          const j=read('SELECT received,expires FROM jobs WHERE id=? AND actor=?',path.slice(6),actor.id)
+          const j=read('SELECT received,expires,lot,ord FROM jobs WHERE id=? AND actor=?',path.slice(6),actor.id)
           check(j,404)
-          return {done:!!j.received,expired:j.expires<=clock()}
+          const listing=j.received&&!j.ord&&read("SELECT json_extract(data,'$.testerDraft') AS stub FROM lots WHERE id=? AND seller=? AND state='ready' AND json_extract(data,'$.hardwareCheck.id')=? AND json_extract(data,'$.hardwareCheck.state')='completed'",j.lot,actor.id,j.received)
+          return {done:!!j.received,expired:j.expires<=clock(),...(listing?{sellerListing:true,sellerDraft:!!listing.stub}:{})}
         }
         check(path==='/api',404)
         const request=new Request(origin+'/api',post?{method:'POST',headers:{'content-type':'application/json',origin,

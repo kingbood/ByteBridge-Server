@@ -6,7 +6,7 @@ export function testerAnswered(id){
   return !!connected&&connected===id.replaceAll("-","")
 }
 export function clearAnswer(){connected=undefined}
-export function receiveTesterResult(id,job){
+export function receiveTesterResult(id,job,onResult){
   if(typeof window==='undefined'||window.location?.origin!=='https://kingbood.github.io'||window.top!==window)return
   const slot='bb.return.tab.v1', prefix='bytebridge.job.v1.'
   try{
@@ -78,6 +78,19 @@ export function receiveTesterResult(id,job){
       if(!valid())return
       if(job.buyer&&res.headers.get("X-ByteBridge-Card")==="2"){
         try{sessionStorage.setItem("bb.card.v2",hash.slice(-24))}catch{}
+      }
+      // Persist a seller result in its originating tab before navigating. Long
+      // reports should not depend on a second load of a large URL fragment.
+      if(!job.buyer&&onResult){
+        try{
+          const lot=await onResult(hash)
+          if(lot!==job.id)return
+          stop();sessionStorage.removeItem(slot)
+          history.replaceState(null,"",location.pathname+location.search+"#product/"+lot)
+          try{window.focus()}catch{}
+          location.reload()
+          return
+        }catch{ /* The callback route displays a validation or storage error. */ }
       }
       stop();sessionStorage.removeItem(slot)
       location.replace(hash)

@@ -22,10 +22,11 @@ function AssemblyIntro({start,label}){
  </div>
 }
 const guides=[
+ {href:"#tester-guide",tag:"Самостоятельная диагностика",title:"Как проверить свой ПК",summary:"Выберите тест, задайте время и разберитесь, что означают проценты памяти и ошибки.",icon:"M3 5h18v13H3z M6 12h3l2-4 3 8 2-4h2 M9 21h6"},
  {href:"#pc-guide",tag:"Практикум",title:"Как собрать свой ПК",summary:"От пустого корпуса до первого запуска. Покажем, куда вставить каждую деталь и как подключить кабели.",icon:"M3 4h18v13H3z M8 21h8 M12 17v4 M9 8l-2 2 2 2 M15 8l2 2-2 2"},
  {href:"#notebook-guide",tag:"Диагностика",title:"Как проверяется ноутбук",summary:"Разберитесь, как осмотреть ноутбук, запустить проверку и прочитать результаты.",icon:"M4 5h16v12H4z M2 20h20"},
- {passport:true,href:"./method.html?v=guide13",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Как оценить комплектующие и ноутбук по паспорту, понять износ батареи и узнать, что ещё стоит проверить.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
- {href:"./ByteBridge-3D.html?v=1.6.4-frames#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
+ {passport:true,href:"./method.html?v=guide14",tag:"Гид покупателя",title:"Как читать паспорт",summary:"Как оценить комплектующие и ноутбук по паспорту, понять износ батареи и узнать, что ещё стоит проверить.",icon:"M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"},
+ {href:"./ByteBridge-3D.html?v=v6-guide#intro",tag:"Знакомство с тестером",title:"Как это работает",summary:"Посмотрите, как ByteBridge проверяет комплектующие и показывает результаты диагностики.",icon:"M2 5h20v13H2z M8 21h8 M12 18v3 M10 8.5l5 3-5 3z"}
 ];
 export function Journal({go}){
  return <section className="jr"><div className="jr-mast"><h1>Журнал ByteBridge</h1><span>Сборка и диагностика</span></div>
@@ -40,7 +41,7 @@ export function Journal({go}){
  <h2 className="jr-heading">Ещё в журнале</h2>
  <div className="jr-cards">{guides.map(({href,tag,title,summary,icon,passport})=>
  <a key={href} href={href} onClick={e=>{if(href.startsWith("#")&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();go(href.slice(1))}}} target={href.startsWith("#")?"_self":"_blank"} rel="noopener noreferrer">
- {href==="#pc-guide"?<AssemblyCover/>:href==="#notebook-guide"?<NotebookArt nativeInk/>:<GuideArt nativeInk passport={passport}/>}
+ {href==="#tester-guide"?<GuideArt nativeInk modelId={1}/>:href==="#pc-guide"?<AssemblyCover/>:href==="#notebook-guide"?<NotebookArt nativeInk/>:<GuideArt nativeInk passport={passport}/>}
  <span className="jr-label"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={icon}/></svg>{tag}</span>
  <strong>{title} <span aria-hidden="true"><svg width="0.8em" height="0.8em" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16 16 4M5 4h11v11"/></svg></span></strong><span>{summary}</span>
  </a>)}</div></section>

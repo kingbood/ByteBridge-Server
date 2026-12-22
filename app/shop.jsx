@@ -1,6 +1,7 @@
 import {Configurator} from "./configurator";
 import {compatibleCandidate,loadDraft,storeDraft,selection,evaluateBuild} from "./build-selection.js";
 import {WhyGuide} from "./why-guide";
+import {TesterGuide} from "./tester-guide";
 import {NotebookGuide} from "./notebook-guide";
 import {bbIsExample,bbExamples} from "./buyer-examples.js";
 "use client";
@@ -320,7 +321,8 @@ export default function Shop({ initialId = "" }) {
       lock.current = false;
     }
   }
-  const needsDirectory=screen==="catalog"||screen==="sell"||directory;
+  const onlyVerified=screen==="tester-buy";
+  const needsDirectory=onlyVerified||screen==="catalog"||screen==="sell"||directory;
   useEffect(()=>{
     if(!needsDirectory||Object.keys(data).length)return;
     const controller=new AbortController();
@@ -438,7 +440,7 @@ export default function Shop({ initialId = "" }) {
   };
   const selectCat = (k) => {
     reset(k);
-    if (screen !== "catalog") go("catalog");
+    if (screen !== "catalog"&&!onlyVerified) go("catalog");
   };
   const sell = !posting ? null : () => {
     W({ cat: cat && (!globalThis.bbPages||usesTester(cat)||cat==="laptop") ? cat : "gpu" });
@@ -498,6 +500,7 @@ export default function Shop({ initialId = "" }) {
     ),
   ];
   const matches = (p) =>
+    (!onlyVerified || (db.pilot && p.hardwareCheck?.signed && p.hardwareCheck.state==="completed" && !p.invalidSignature)) &&
     (!cat || cat === p.cat) &&
     has(p.name + " " + (p.spec || "") + " " + cats[p.cat], search) &&
     (!brands.length ||
@@ -536,6 +539,17 @@ export default function Shop({ initialId = "" }) {
   const feed = bbFresh(live,db.me.city||city,cityKey,homeSort);
   const singleTest=screen.startsWith("tests/");
   const accountScreen=screen==="profile"||screen==="tests";
+  const quickCategory=/^tester-sale\/(gpu|cpu|ram|ssd|hdd|mb)$/.exec(screen)?.[1];
+  const pairing=/^tester-profile\/([a-f0-9]{32})$/.exec(screen)?.[1];
+  const paired=!!pairing&&db.prefs?.linkedTesters?.includes(pairing);
+  const targetDraft=/^tester-draft\/([a-f0-9-]{36})$/.exec(screen)?.[1];
+  const prepared=targetDraft&&db.lots.find(p=>p.id===targetDraft&&p.seller===db.me.id&&p.state==="ready"&&p.hardwareCheck?.signed&&p.hardwareCheck.state==="completed"&&!p.invalidSignature);
+  useEffect(()=>{
+    if(!prepared)return;
+    const {id,cat,name,price,descr,phone,condition,photo,photos}=prepared;
+    W({id,cat,name,price,descr,phone,condition,photo,photos,city:prepared.city||city||""});
+    go("sell");
+  },[prepared?.id]);
   const createFromTest=r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")};
   const detail = current && screen === "lot";
   const headerRef = useRef(null);
@@ -754,7 +768,7 @@ export default function Shop({ initialId = "" }) {
               </button>
             )}
           </form>
-          <button className="mobile-filter" aria-label="Открыть фильтры" onClick={() => { if (screen !== "catalog") catalog(); V(true); }}><SlidersHorizontal size={21} /></button>
+          <button className="mobile-filter" aria-label="Открыть фильтры" onClick={() => { if (screen !== "catalog"&&!onlyVerified) catalog(); V(true); }}><SlidersHorizontal size={21} /></button>
           </div>
           <button className="city-trigger" aria-label={`Выбрать город: ${city || "Все города"}`} onClick={() => open("city")}>
             <MapPin size={19} /><span>{city || "Все города"}</span><ChevronDown size={14} />
@@ -859,6 +873,7 @@ export default function Shop({ initialId = "" }) {
             {screen === "passport" && <PublicPassport local={db.lots.find(p=>p.id===focus&&p.laptopReport&&!p.invalidSignature&&["published","reserved","sold"].includes(p.state))} BuyerAdvice={BuyerAdvice} key={focus} id={focus} Passport={Passport} toast={toast} open={open} />}
             {screen === "pc-guide" && <Assembly go={go} fromBuild={returnSlot==="pc-guide"} />}
             {screen === "why-bytebridge" && <WhyGuide go={go} />}
+            {screen === "tester-guide" && <TesterGuide go={go} />}
             {screen === "notebook-guide" && <NotebookGuide go={go} />}
             {screen === "hub" && <ContentHub go={go} />}
             {screen === "gpu-guide" && <GpuGuide gpu={summary.rows.gpu?.[0]} go={go} />}
@@ -909,15 +924,17 @@ export default function Shop({ initialId = "" }) {
                   <button onClick={() => catalog()}>В каталог</button>
                 </Empty>
               ))}
-            {screen === "catalog" && (
+            {(screen === "catalog" || onlyVerified) && (
               <>
                 <div className="row">
-                  <h1>{cats[cat] || "Каталог"}</h1>
+                  <h1>{onlyVerified?"С подтверждённым паспортом":cats[cat] || "Каталог"}</h1>
+                  {onlyVerified&&<button className="secondary" onClick={()=>catalog()}>Весь каталог</button>}
                   <button className="secondary onlymob" onClick={() => V(true)}>
                     <SlidersHorizontal size={17} />
                     Фильтры
                   </button>
                 </div>
+                {onlyVerified&&!db.pilot&&<p>В демоверсии нет объявлений с подтверждением сервера. Примеры можно посмотреть в общем каталоге.</p>}
                 <div className="layout">
                   {filters}
                   <div className="results">
@@ -1064,6 +1081,26 @@ export default function Shop({ initialId = "" }) {
             )}
             {singleTest&&<MyTest key={screen} route={screen.slice(6)} db={db} products={all} go={go} open={open} dark={dark} toast={toast} create={createFromTest}/>}
             {accountScreen && <Account key={screen} testsView={screen==="tests"} Photo={Photo} dark={dark} createFromTest={createFromTest} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
+            {pairing&&<section className="panel stack">
+              <h1>ByteBridge Tester</h1>
+              <p>{db.me.name} · установка {pairing.slice(-8)}</p>
+              <p>{paired?"Тестер привязан к профилю.":"Связать этот тестер с профилем?"} Локальные результаты остаются на компьютере. Для продажи откройте проверку в том же профиле.</p>
+              {db.pilot?<button disabled={busy} className="primary" onClick={async()=>{if(await api({type:"linkTester",installation:pairing,link:!paired}))toast(paired?"Привязка удалена":"Тестер привязан")}}>{paired?"Отвязать тестер":"Привязать тестер"}</button>:<p>Привязка работает на сайте с авторизацией.</p>}
+              <button onClick={()=>go("profile")}>Открыть профиль</button></section>}
+            {targetDraft&&!prepared&&<section className="panel stack"><h1>Черновик продажи</h1>
+              <p>Проверяем паспорт. Если объявление не открылось, проверьте, что вошли в профиль продавца.</p><button onClick={()=>go("seller")}>Мои объявления</button></section>}
+            {quickCategory&&<section className="panel stack">
+              <h1>Продать проверенное комплектующее</h1>
+              <p>{cats[quickCategory]} · {db.pilot?"Проверка для продажи":"Демонстрационный сайт"}</p>
+              <p>{db.pilot?"Создадим закрытый черновик и откроем полную проверку в тестере. После подтверждения сервером модель и паспорт появятся в черновике. Добавьте фото, укажите цену, проверьте город и опубликуйте сами.":"Этот сайт хранит данные в браузере. Здесь можно попробовать создание объявления. Для подтверждённого паспорта нужна серверная версия ByteBridge."}</p>
+              {posting?<button className="primary" disabled={busy} onClick={async()=>{
+                if(!db.pilot){W({cat:quickCategory});go("sell");return}
+                const saved=await api({type:"create",fromTester:true,cat:quickCategory});
+                const lot=saved?.lots.find(p=>p.id===saved.next);
+                if(lot){open("lot",lot.id);await launchTester(lot,toast)}
+              }}>{db.pilot?"Создать черновик и открыть тестер":"Открыть форму объявления"}</button>:<p>{desktopOnly}</p>}
+              <button onClick={()=>go("seller")}>Мои объявления</button>
+            </section>}
             {screen === "sell" && !posting && !draft.id && (
               <section className="stack panel">
                 <h1>Публикация с компьютера</h1>
@@ -1095,6 +1132,7 @@ export default function Shop({ initialId = "" }) {
                       }
                     }}
                   >
+                    {draft.id&&db.lots.some(p=>p.id===draft.id&&p.hardwareCheck?.signed&&p.state==="ready"&&!p.invalidSignature)&&<p role="status">Паспорт прикреплён. Модель и характеристики взяты из проверки. Сохраните изменения, затем подтвердите публикацию.</p>}
                     {bbChooseTest(React.createElement,draft,W)}
                     <label>
                       Категория
@@ -1169,7 +1207,7 @@ export default function Shop({ initialId = "" }) {
                       <button value="test-laptop" className="primary" disabled={busy}>Проверить ноутбук</button>
                       <small>Сохраним черновик и откроем Hardware Tester. Запустите его на продаваемом ноутбуке с Windows 10 или 11 x64 и подключите зарядку. Отметьте, что проверили вручную. Тестер по очереди проверит плату, диски, процессор, память и графику.</small>
                       <small>Разрешите доступ к локальной сети и отправку отчёта. Оставьте вкладку открытой. Когда появится паспорт, проверьте его и нажмите «Опубликовать объявление».</small>
-                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.46">Скачать установщик</a>
+                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.47">Скачать установщик</a>
                       <small>После установки нажмите «Проверить ноутбук» в этой форме. Скачивание само по себе не сохраняет черновик.</small>
                       <button value="save" className="link" disabled={busy}>Сохранить черновик</button>
                     </>:draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>

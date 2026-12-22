@@ -39,7 +39,12 @@ export function MemoryResult({r}){
       ["Проверка VRAM",v.vramErrors>0?"Ошибки":gpuMemoryPassed(r)?"Охват подтверждён":"Не подтверждена"],
       ["Объём",shared?"Общая с ОЗУ":fmt(v.vramTotalMiB," МиБ")],
       ["Выделено",fmt(v.vramBufferMiB," МиБ")],["Проверено",fmt(v.vramCheckedMiB," МиБ")],
-      ["Доля от объёма",shared?"Не применяется":fmt(v.vramCoveragePct," %")],
+      ["Доля от всей VRAM",shared?"Не применяется":fmt(v.vramCoveragePct," %")],
+      ...(!shared&&v.vramStepMiB===1&&v.videoBudgetMiB>0?[
+        ["Доступно при старте",fmt(v.videoBudgetMiB," МиБ")],
+        ["Доля от доступного объёма",fmt(Math.floor(10000*v.vramCheckedMiB/v.videoBudgetMiB)/100," %")],
+        ...(v.vramRequestedMiB>0?[["Цель 80%",fmt(v.vramRequestedMiB," МиБ")]]:[])
+      ]:[]),
       ["Проходы до / после",fmt(v.vramInitialRounds)+" / "+fmt(v.vramWarmRounds)],
       ["Ошибки памяти",fmt(v.vramErrors)],
       ...(v.vramLimit?[["Что ограничивает объём",[null,"Свободная ОЗУ","Запас памяти Windows","Доступная видеопамять","Общая память или нет сведений","Предел тестера","Предел OpenCL"][v.vramLimit]]]:[])

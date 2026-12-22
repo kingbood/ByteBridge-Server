@@ -131,6 +131,17 @@ export async function handleRequest(req, env, user) {
           id, key, now);
         break;
       }
+      case "linkTester": {
+        if(!env.BB_PILOT||!/^([a-f0-9]{32})$/.test(a.installation)||typeof a.link!=="boolean")return fail("Проверьте ссылку из приложения.");
+        const settings=JSON.parse(me.prefs);
+        const ids=new Set(settings.linkedTesters||[]);
+        if(a.link)ids.add(a.installation);else ids.delete(a.installation);
+        if(ids.size>10)return fail("Уже привязано 10 установок. Отвяжите ненужную.");
+        settings.linkedTesters=[...ids];
+        await run("UPDATE members SET prefs=? WHERE id=?",JSON.stringify(settings),id);
+        me.prefs=JSON.stringify(settings);
+        break;
+      }
       case "prefs": {
         const p = a.prefs || {};
         const build = validBuild(p.build);
@@ -154,7 +165,7 @@ export async function handleRequest(req, env, user) {
           : [];
         await run(
           "UPDATE members SET prefs=?,name=? WHERE id=?",
-          JSON.stringify({ fav, build, dark: !!p.dark, ...(savedBuilds.length ? { savedBuilds } : {}), ...(JSON.parse(me.prefs).registeredAt ? { registeredAt: JSON.parse(me.prefs).registeredAt } : {}) }),
+          JSON.stringify({ fav, build, ...(JSON.parse(me.prefs).linkedTesters?{linkedTesters:JSON.parse(me.prefs).linkedTesters}:{}), dark: !!p.dark, ...(savedBuilds.length ? { savedBuilds } : {}), ...(JSON.parse(me.prefs).registeredAt ? { registeredAt: JSON.parse(me.prefs).registeredAt } : {}) }),
           str(p.name, 60) || me.name,
           id,
         );
@@ -205,6 +216,14 @@ export async function handleRequest(req, env, user) {
         next=key;break;
       }
       case "create": {
+        // A server-side placeholder belongs to its seller. It cannot be
+        // published until a signed job and the ordinary editor both finish.
+        if(a.fromTester===true){
+          if(!env.BB_PILOT||!Object.hasOwn(cats,a.cat)||!env.BB_PILOT.supports(a.cat))return fail("Для этой категории откройте обычное объявление.");
+          const stub={cat:a.cat,name:"Проверка · "+cats[a.cat],city:"",price:0,descr:"",condition:"Б/у",testerDraft:true};
+          await run("INSERT INTO lots VALUES(?,?,?,?,?,?)",uuid,id,JSON.stringify(stub),"draft",now,null);
+          next=uuid;break;
+        }
         if(a.cat==="laptop"&&!env.BB_PAGES&&!env.BB_PILOT)return fail("Проверка ноутбуков доступна в локальной версии сайта.");
         if(!savePhotos(a,photo)) return fail("Неверные фотографии");
         const fields = listingFields(a);
@@ -296,6 +315,12 @@ export async function handleRequest(req, env, user) {
           (["hide", "restore"].includes(a.type) && !admin)
         )
           return fail("Недоступное действие");
+        if(to==="published"&&JSON.parse(lot.data).testerDraft){
+          const d=JSON.parse(lot.data);
+          if(!env.BB_PILOT||!d.hardwareCheck?.signed||d.hardwareCheck.state!=="completed"||!listingFields(d))
+            return fail("Нужны завершённая проверка, цена и город.");
+          if(!(await one("SELECT photo FROM lots WHERE id=?",key))?.photo)return fail("Добавьте хотя бы одну фотографию.");
+        }
         if(a.type==="publish"&&env.BB_PAGES&&Date.now()>=Number(JSON.parse(lot.data).hardwareCheck?.finished)+604800000)return fail("Срок паспорта истёк. Пройдите проверку заново.");if(to==="published"&&JSON.parse(lot.data).modelReview)return fail("Сначала подтвердите модель, которую определил тестер.");
         if(to==="published"&&JSON.parse(lot.data).cat==="laptop"){
           const listing=JSON.parse(lot.data);

@@ -1,6 +1,6 @@
 import {assessCondition} from "./condition.js"
 import {bbLoadSummary,bbLevelName,bbPlanTime,bbValidDuration,profiles,gpuWidths} from "./tester-profile.js"
-import {bbPeakLabels,bbValueLabels,measurementRows,duration} from "./tester-metrics.js"
+import {peakTemperature,bbPeakLabels,bbValueLabels,measurementRows,duration} from "./tester-metrics.js"
 export function bbSellerPlan(r){
   if(!r||!Object.hasOwn(profiles,r.kind)||r.state!=="completed"||r.errors!==0)return null
   const {kind,seconds,level,values:v}=r
@@ -103,7 +103,7 @@ export function bbCardData(a,b,v){
  row("DirectX 11",num(a?.values?.renderSec/60," мин"),num(b.values?.renderSec/60," мин"),delta(a?.values?.renderSec,b.values?.renderSec," с"))
  row("Ошибки VRAM",num(a?.values?.vramErrors),num(b.values?.vramErrors))
  const metric=(label,x,y,u,du=u,pct=false)=>row(label,num(x,u),num(y,u),delta(x,y,du,pct))
- metric("Пик GPU",a?.peaks?.temp,b.peaks?.temp," °C")
+ metric("Пик GPU",peakTemperature(a),peakTemperature(b)," °C")
  metric("Загрузка 3D",a?.values?.dxLoad,b.values?.dxLoad," %"," п.п.")
  metric("Буфер VRAM",a?.values?.vramBufferMiB,b.values?.vramBufferMiB," МиБ")
  metric("OpenCL · GFLOP/s",a?.values?.checkedGflops,b.values?.checkedGflops,""," %",true)

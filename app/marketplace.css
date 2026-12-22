@@ -933,3 +933,5 @@ nav .nav-actions sup { top: 0; right: 0; }
 .why-guide .nb-figure .jr-art{touch-action:pan-y pinch-zoom}
 .why-guide .nb-figure canvas{mask-image:radial-gradient(ellipse 66% 63% at center,#000 67%,transparent 100%)}
 .why-guide .jr-bar select:last-child{width:auto;max-width:56%}
+
+@media(min-width:1100px){.jr-cards:has(a[href="#tester-guide"]){grid-template-columns:repeat(5,minmax(0,1fr));gap:2%}.jr-cards .jr-label{white-space:normal;overflow-wrap:anywhere}}

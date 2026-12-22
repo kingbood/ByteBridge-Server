@@ -344,6 +344,13 @@ export function ledger(db,key,clock=Date.now){
     cal.claim(j.id,build)
     return {job:j.id,listing:j.ord||j.lot,purpose:j.ord?'recheck':'sale',kind:j.kind,sellerPlan,seconds:sellerPlan?.seconds??j.seconds,live:true,challenge:nonce}
   }
+  // Match the listing's passportId and use the assessment already calculated by the server.
+  function passportFace(j,s){
+    if(j.ord||s.state!=='completed')return {}
+    const code=j.kind.toUpperCase()+'-'+new Date(s.finished).getUTCFullYear()+'-'+j.lot.replaceAll('-','').slice(0,12).toUpperCase()
+    const {grade,score,stars}=s.condition||{}
+    return {face:{code,finished:s.finished,grade,score,stars}}
+  }
   function receive({payload,signature},tick){
     check(bound(payload,tick?65536:reportBytes)&&bound(signature,96))
     const bytes=Buffer.from(payload,'base64')
@@ -356,7 +363,8 @@ export function ledger(db,key,clock=Date.now){
     if(!tick&&j.received){
       const old=get('SELECT requestHash FROM attestations WHERE id=?',j.received)
       check(old?.requestHash===hash(bytes)&&read(j.received),409)
-      return {id:j.received,duplicate:true}
+      const previous=read(j.received).a.summary
+      return {id:j.received,duplicate:true,state:previous.state,...passportFace(j,previous)}
     }
     current(j)
     const recovery=get('SELECT * FROM recovery_keys WHERE job=?',j.id)
@@ -482,7 +490,13 @@ export function ledger(db,key,clock=Date.now){
         run('INSERT INTO issued_units VALUES(?,?,?)',index,j.lot,id)
       }
       d.hardwareCheck=s
-      if(s.state==='completed')bbApplyModel(d,s.model,id)
+      if(s.state==='completed'){
+        if(d.testerDraft&&!d.price){
+          d.name=s.model
+          if(!d.descr)d.descr='Проверено в ByteBridge. Модель — '+s.model+'. Характеристики и результаты доступны в паспорте.'
+        }
+        bbApplyModel(d,s.model,id)
+      }
       run('UPDATE lots SET data=?,state=? WHERE id=?',JSON.stringify(d),s.state==='completed'?'ready':'draft',j.lot)
     }else{
       run('UPDATE order_passports SET buyerReport=? WHERE orderId=?',JSON.stringify({...verdict,id,summary:s}),j.ord)
@@ -493,7 +507,7 @@ export function ledger(db,key,clock=Date.now){
     }
     run('INSERT INTO checks VALUES(?,?,?,?,?)',id,j.actor,j.ord||j.lot,now,verdict?.comparison||s.state)
     audit(j.actor,'tester-report',id)
-    const answer={id,state:s.state,comparison:verdict?.comparison}
+    const answer={id,state:s.state,comparison:verdict?.comparison,...passportFace(j,s)}
     if(j.ord){
       answer.card=bbCardData(before.a.summary,s,verdict)
       // The Windows bridge limits its acknowledgement to 64 KiB.

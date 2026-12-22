@@ -219,6 +219,11 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     }
     if(stale){await post(packet(r),409);return}
     const result=await post(packet(r))
+    if(p==='sale'&&result.state==='completed'){
+      const handoff=await req('/jobs/'+a.job,null,user)
+      assert.equal(handoff.sellerListing,true)
+      assert.equal(handoff.sellerDraft,unit===hash('new device'))
+    }
     assert.equal((await post(packet(r))).duplicate,true)
     await post(packet({...r,passes:9999}),409)
     return result
@@ -319,6 +324,29 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   setReport.run(saved,ord2)
   await action(buyer,'check',ord2,{reportId:good.id,confirm:true})
   assert.equal((await api(seller)).orders.find(o=>o.id===ord2).state,'done')
+  const installation='a'.repeat(32)
+  await action(seller,'linkTester','',{installation,link:true})
+  assert.deepEqual((await api(seller)).prefs.linkedTesters,[installation])
+  assert(!(await api(buyer)).prefs.linkedTesters?.length)
+  await action(seller,'linkTester','',{installation,link:false})
+  assert.deepEqual((await api(seller)).prefs.linkedTesters,[])
+  const draft=(await action(seller,'create','',{fromTester:true,cat:'gpu'})).next
+  assert(!(await api(buyer)).lots.some(l=>l.id===draft))
+  await action(seller,'publish',draft,{},400)
+  const confirmation=await report(seller,draft,hash('new device'),48)
+  const edited=(await api(seller)).lots.find(l=>l.id===draft)
+  assert.equal(edited.state,'ready')
+  assert.equal(edited.name,model)
+  assert.equal(edited.hardwareCheck.id,confirmation.id)
+  assert.equal(confirmation.face.code,'GPU-'+new Date(edited.hardwareCheck.finished).getUTCFullYear()+'-'+draft.replaceAll('-','').slice(0,12).toUpperCase())
+  assert.equal(confirmation.face.score,edited.hardwareCheck.condition.score)
+  assert.equal(edited.price,0)
+  await action(seller,'publish',draft,{},400)
+  await action(seller,'edit',draft,{city:'Москва',price:9999})
+  await action(seller,'publish',draft,{},400)
+  await action(seller,'edit',draft,{photo:image})
+  assert(!(await api(buyer)).lots.some(l=>l.id===draft))
+  await action(seller,'publish',draft)
   const save=join(dir,'saved')
   await saveCopy(store,save)
   const restored=open(save)

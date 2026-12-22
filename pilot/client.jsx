@@ -33,6 +33,14 @@ function track(id,job){
       pending.delete(id);sessionStorage.removeItem("bb.poll."+id)
       window.dispatchEvent(new Event("bb-job"))
       window.dispatchEvent(new Event("bb-refresh"))
+      if(r.done&&r.sellerListing===true&&/^[a-f0-9-]{36}$/.test(id)){
+        // Preserve the initiating browser session. A prefilled seller listing
+        // opens its passport. Only a new tester stub needs the editor.
+        const dest=r.sellerDraft?"tester-draft/":"product/"
+        history.replaceState(null,"","/#"+dest+id)
+        try{window.focus()}catch{}
+        location.reload()
+      }
     }else setTimeout(poll,4500)
   }
   setTimeout(poll,3000)
@@ -53,7 +61,7 @@ window.bbPages={
     }
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
     track(lot.id,data.job)
-    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.6.46","ByteBridge-"+data.ticket+".exe",onDownload)
+    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.6.47","ByteBridge-"+data.ticket+".exe",onDownload)
   }
 }
 function Recovery({value}){
