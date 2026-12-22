@@ -1,5 +1,5 @@
 import React from "react";
-import { conditions } from "./api/market";
+import { conditions, isNewListing } from "./api/market";
 import { money } from "./parts";
 
 export function DiagnosticFilters({ value, change }) {
@@ -18,9 +18,30 @@ export function DiagnosticFilters({ value, change }) {
     </div>
   </details>;
 }
+export function ListingCondition({draft, change, existing}) {
+  const fresh=isNewListing(draft);
+  const switching=existing&&isNewListing(existing)!==fresh;
+  return <>
+    <label>Состояние товара
+      <select value={draft.condition||conditions[0]} onChange={e=>{
+        const condition=e.target.value;
+        const next={...draft,condition};
+        if(fresh!==isNewListing(next)){
+          delete next.testId;
+          if(existing?.testerDraft&&!existing.hardwareCheck)next.name="";
+        }
+        change(next);
+      }}>{conditions.map(item=><option key={item}>{item}</option>)}</select>
+    </label>
+    <small role="status">{fresh?"Упаковку можно оставить закрытой. Покупатель увидит, что состояние указал продавец и проверки не было.":
+      "Для товара с пробегом, в том числе «Как новое», перед публикацией нужна проверка."}</small>
+    {switching&&<small role="status">{existing.state==="published"?"При сохранении объявление снимется с публикации. ":""}
+      {fresh?"Прежняя проверка будет отвязана от объявления.":"Сохраните изменения и пройдите проверку перед публикацией."}
+    </small>}
+  </>;
+}
 export function ListingContact({ draft, change }) {
   return <>
-    <label>Внешнее состояние<select value={draft.condition || conditions[0]} onChange={e => change({...draft, condition: e.target.value})}>{conditions.map(item => <option key={item}>{item}</option>)}</select></label>
     {globalThis.bbPages?.pilot?<small>Для связи используйте сообщения на сайте. Не указывайте телефон и адрес. На фотографиях закройте серийные номера, коды и личные данные.</small>:<label>Номер для звонков · по желанию<input type="tel" value={draft.phone || ""} maxLength={30} onChange={e => change({...draft, phone: e.target.value})} placeholder="+7…" />
       <small>Указанный здесь номер будет виден посетителям объявления.</small></label>}
   </>;

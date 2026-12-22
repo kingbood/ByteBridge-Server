@@ -1,5 +1,14 @@
 const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
-export const conditions = ["Б/у", "Как новое", "Есть следы использования", "Требует ремонта"];
+export const conditions = ["Б/у", "Новое", "Как новое", "Есть следы использования", "Требует ремонта"];
+// The exemption belongs only to the seller's explicit choice. Old listings
+// without a condition and "Как новое" still require the usual checks.
+export const isNewListing = listing => listing?.condition === "Новое";
+export const newListingNotice = "Новое со слов продавца · Не проверено";
+export function untestedListing(listing) {
+  return isNewListing(listing) && !!listingFields(listing) && !!text(listing.name, 180) &&
+    !["hardwareCheck","laptopReport","reportId","notebookPin","notebookSeal","modelReview","testerDraft","testId"]
+      .some(key => listing[key]!=null);
+}
 export function listingFields(a, old = {}) {
   const d = { ...old, ...a };
   const city = text(d.city, 60), phone = text(d.phone, 30).replace(/[ ()-]/g, "");

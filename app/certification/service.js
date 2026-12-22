@@ -14,7 +14,8 @@ export async function issue(env, actor, purpose, ref) {
   const condition = recheck ?
     `SELECT l.id FROM lots l JOIN orders o ON l.id=o.lot
        WHERE o.id=? AND o.buyer=? AND o.state='received' AND l.state='reserved'
-       AND EXISTS (SELECT 1 FROM gpu_reports WHERE lot=l.id AND orderId IS NULL)` :
+       AND json_extract(l.data,'$.condition') IS NOT 'Новое'
+       AND EXISTS (SELECT 1 FROM gpu_reports WHERE lot=l.id AND orderId IS NULL AND id=json_extract(l.data,'$.reportId'))` :
     `SELECT id FROM lots WHERE id=? AND seller=? AND state='draft' AND json_extract(data,'$.cat')='gpu'`;
   const [,r] = await env.DB.batch([
     stmt(`UPDATE test_sessions SET expires=0 WHERE actor=? AND used IS NULL AND
@@ -63,7 +64,7 @@ export async function hardware(req, env) {
   const {lot,orderId,actor} = session;
   let comparison = null;
   if (orderId) {
-    const original = await stmt("SELECT * FROM gpu_reports WHERE lot=? AND orderId IS NULL",lot).first();
+    const original = await stmt("SELECT * FROM gpu_reports WHERE lot=? AND orderId IS NULL AND id=(SELECT json_extract(data,'$.reportId') FROM lots WHERE id=?)",lot,lot).first();
     if (!await readSigned(env,original)) return fail(409,"Подпись исходного отчёта не подтверждена");
     comparison = compareDevice(JSON.parse(original.evidence),r);
   }

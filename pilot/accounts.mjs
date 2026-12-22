@@ -84,7 +84,7 @@ export function accounts(db,key,clock){
     check(!read("SELECT 1 FROM orders WHERE state NOT IN ('closed','done') AND id IN ("+orders+")",id,id),409,'Сначала завершите заказы и споры или обратитесь к организатору беты.')
     const jobs='SELECT id FROM jobs WHERE actor=? OR lot IN ('+lots+')'
     check(!read('SELECT 1 FROM jobs WHERE received IS NULL AND expires>? AND claimed IS NOT NULL AND id IN ('+jobs+')',clock(),id,id),409,'Дождитесь завершения проверки или окончания срока задания.')
-    for(const table of ['ticks','recovery_ticks','recovery_breaks','recovery_keys','diagnostic_jobs','cal_jobs'])
+    for(const table of ['ticks','recovery_ticks','recovery_breaks','recovery_keys','device_bindings','diagnostic_jobs','cal_jobs'])
       run('DELETE FROM '+table+' WHERE job IN ('+jobs+')',id,id)
     run('DELETE FROM issued_units WHERE report IN (SELECT id FROM attestations WHERE actor=? OR lot IN ('+lots+'))',id,id)
     for(const table of ['attestations','jobs','test_sessions'])

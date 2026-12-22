@@ -4,6 +4,7 @@ import {useAccount} from "./account";
 import {Gallery} from "./gallery";
 import { exampleCard } from "./passport-example.js";
 import { usesTester, TesterCard, LaunchButtons } from "./tester";
+import {isNewListing,newListingNotice} from "./api/market.js";
 import { PassportLink, TestConnection, ReportFacts } from "./hardware";
 import { MessageForm } from "./trade";
 import React, { useState } from "react";
@@ -93,8 +94,13 @@ function bbBuyerPanel(h,p,score,load){
     other.length>0&&h("details",null,h("summary",null,"Что ещё проверить ("+other.length+")"),...other.map((item,key)=>h("section",{key,style:{paddingBottom:10}},explain(item)))));
 }
 
-export function BuyerAdvice({p}){return bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
+export function BuyerAdvice({p}){return isNewListing(p)?null:bbBuyerPanel(React.createElement,p,bbAdviceScore,bbAdviceLoad)}
 export function Passport({ p, toast }) {
+  if(isNewListing(p))return <section className="panel stack bb-new-item">
+    <h2>Новый товар без проверки</h2>
+    <p>Состояние указал продавец. ByteBridge не проверял устройство, его исправность и целостность упаковки.</p>
+    <p>Уточните у продавца комплектацию, гарантию и наличие чека.</p>
+  </section>;
   if(p.hardwareCheck)return <TesterCard p={p} toast={toast}/>;
   if(p.seller==="demo"&&p.id==="gpu0")return <TesterCard p={p} example={exampleCard()} toast={toast}/>;
   return <PassportFace p={p} toast={toast}/>;
@@ -141,7 +147,8 @@ export function Detail({
 
   const [contact, setContact] = useState(null);
   const mine = me.id === p.seller;
-  const tester=usesTester(p.cat) && mine && p.state==="draft";
+  const fresh=isNewListing(p);
+  const tester=!fresh&&usesTester(p.cat) && mine && p.state==="draft";
   const demo = p.seller === "demo";
   const h=React.createElement, published=p.state==="published";
   const statKey="bb.lot.stats."+p.id;
@@ -210,7 +217,7 @@ export function Detail({
     <>
       <div className="row flex itemhead">
         <h1>{p.name}</h1>
-        {(p.hardwareCheck||p.state!=="draft")&&<button className="link bb-pass-jump" onClick={e=>{
+        {!fresh&&(p.hardwareCheck||p.state!=="draft")&&<button className="link bb-pass-jump" onClick={e=>{
           const target=e.currentTarget.closest(".itemhead").nextElementSibling.querySelector(".rightcol")
           target.focus({preventScroll:true})
           target.scrollIntoView({block:"start"})
@@ -225,15 +232,17 @@ export function Detail({
               {actions}
             </div>
             <div className="bb-availability">{bbIsExample(p)?"Демо · Не продаётся":status} · {p.city}</div>
-            {db.localDemo&&mine&&p.cat==="laptop"&&<>
+            {fresh&&<p className="bb-new-note">{newListingNotice}</p>}
+            {fresh&&db.localDemo&&mine&&published&&<button className="secondary" disabled={busy} onClick={()=>update("buy",p.id,{previewOrder:true})}>Создать демозаказ без проверки</button>}
+            {!fresh&&db.localDemo&&mine&&p.cat==="laptop"&&<>
               <small>В демоверсии другие пользователи не увидят это объявление. {published?"Попробуйте путь покупателя здесь, без оплаты и доставки.":"После публикации здесь можно будет создать пробный заказ."}</small>
               {p.state==="published"&&p.laptopReport?.info?.fingerprint&&!p.invalidSignature&&<button className="secondary" disabled={busy} onClick={()=>update("buy",p.id,{previewOrder:true})}>Создать демозаказ для сверки</button>}
             </>}
-            {posting && !mine && p.cat==="laptop" && !["draft","ready"].includes(p.state) && <NotebookCard p={p} toast={toast} busy={busy} update={update}/>}
-            {posting && mine && (["draft","ready"].includes(p.state)||(published&&p.laptopReport?.schema==="bb-laptop-basic-1")) && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
-            {posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
+            {!fresh && posting && !mine && p.cat==="laptop" && !["draft","ready"].includes(p.state) && <NotebookCard p={p} toast={toast} busy={busy} update={update}/>}
+            {!fresh && posting && mine && (["draft","ready"].includes(p.state)||(published&&p.laptopReport?.schema==="bb-laptop-basic-1")) && p.cat==="laptop" && <NotebookCard p={p} update={update} toast={toast} busy={busy} editable/>}
+            {!fresh && posting && mine && p.state==="ready" && <ModelReview p={p} busy={busy} update={update}/>}
             {savedTests}{picker}
-            {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">Проверить и опубликовать товар можно с компьютера с Windows.</p>}
+            {!posting && mine && ["draft","ready"].includes(p.state) && <p className="notice">{fresh?"Опубликовать объявление можно с компьютера.":"Проверить и опубликовать товар можно с компьютера с Windows."}</p>}
             {posting && tester && <LaunchButtons p={p} busy={busy} toast={toast}/>}
             {posting && !tester && !globalThis.bbPages && !db.pilot && p.state === "draft" && mine && !(db.hardwareEnabled && p.cat === "gpu") && (
               <button
@@ -258,7 +267,7 @@ export function Detail({
                 <button className="primary" onClick={checkout}>{db.pilot?"Оформить тестовый заказ":"Купить с доставкой"}</button>
                 <button className="secondary" onClick={addToCart}><ShoppingCart size={17}/>{inCart?"В корзине":"В корзину"}</button>
               </div>
-              {db.pilot?<small>Оплата и доставка отключены. Для сверки понадобится доступ к этому устройству.</small>:<Installments key={p.id} price={p.price}/>}
+              {db.pilot?<small>Оплата и доставка отключены.{!fresh&&" Для сверки понадобится доступ к этому устройству."}</small>:<Installments key={p.id} price={p.price}/>}
             </>}
         <OrderSeller p={p} me={me} go={go}/>
             {canBuy && <div className="product-contact">
@@ -275,6 +284,7 @@ export function Detail({
         <div className="bb-pass-column">
         <div className="rightcol" tabIndex={-1}>
           {p.invalidSignature ? <div role="alert" className="notice warn">Подпись отчёта не подтверждена. Сделка недоступна.</div> :
+           fresh?<Passport p={p}/>:
            p.cat==="laptop"&&p.state==="draft" ? (posting&&mine?<TesterCard p={p} toast={toast}/>:null) :
            !posting && mine && p.state === "draft" && !p.hardwareCheck ? null : tester || p.hardwareCheck ? <TesterCard p={p} toast={toast}/> : p.state === "draft" ? (
             <section className="panel stack">
@@ -289,7 +299,7 @@ export function Detail({
               {p.report && <ReportFacts report={p.report} />}
             </>
           )}
-          {!p.invalidSignature&&(p.state!=="draft"||p.hardwareCheck)&&
+          {!fresh&&!p.invalidSignature&&(p.state!=="draft"||p.hardwareCheck)&&
             <a className="bb-preview bb-read-guide" href={passportGuide(p.cat)} target="_blank" rel="noopener noreferrer">Как читать паспорт ↗</a>}
         </div>
           {<BuyerAdvice p={p}/>}
@@ -366,9 +376,9 @@ export function About({open:l,catalog:D,sell:s}){
  const el=(tag,props,...children)=>React.createElement(tag,props,...children)
  const link=(text,onClick,href)=>el(href?'a':'button',{className:'bb-action',onClick,href,target:href?'_blank':undefined,rel:href?'noopener noreferrer':undefined},text,text.endsWith('↓')?'':' ↗')
  const pages=[
- ['О ByteBridge','ByteBridge помогает покупать и продавать б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
- ['Как купить','Выбери модель в каталоге, открой объявление и сравни характеристики с паспортом.',globalThis.bbPages?.pilot?'Для проверки в бете оформи тестовый заказ и запусти сверку на том же устройстве. Не переводи деньги и не отправляй товар.':'После получения открой заказ и запусти повторную проверку. При несовпадении откроется спор, который рассмотрит администратор.',link('Перейти в каталог',()=>D())],
- ['Как продать','Добавь модель, фото, описание и цену. Запусти диагностику, проверь паспорт и подтверди публикацию.','Результаты измерений продавец не редактирует. Проверка и размещение товара доступны на компьютере с Windows.',s?link('Создать объявление',s):null],
+ ['О ByteBridge','ByteBridge помогает покупать и продавать новые и б/у комплектующие для компьютеров.','Цифровой паспорт показывает, что проверяли, когда проходил тест и какие параметры остались неизвестны.',link('Как купить ↓',()=>document.getElementById('bb2').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'}))],
+ ['Как купить','Для б/у товара посмотри паспорт. Состояние «Новое» указывает продавец. ByteBridge такие товары не проверяет.',globalThis.bbPages?.pilot?'В бете можно оформить тестовый заказ. Сверка доступна для б/у товара. Не переводи деньги и не отправляй товар.':'При получении проверь комплектность и модель. Если товар б/у, запусти повторную проверку из заказа.',link('Перейти в каталог',()=>D())],
+ ['Как продать','Выбери состояние, добавь модель, фото, описание и цену. Новый товар можно разместить без вскрытия упаковки.','Для б/у товара, в том числе «Как новое», запусти диагностику на компьютере с Windows. Проверь данные и подтверди публикацию.',s?link('Создать объявление',s):null],
  ['Как читать паспорт','Классы A, B, C, D и F соответствуют пяти, четырём, трём, двум и одной звезде.','Нажми на звёзды в паспорте, чтобы увидеть расчёт. Если тест прервался, оценка не выставляется.',link('Открыть интерактивную инструкцию',null,'./method.html?v=guide13'),link('Найти по ID',()=>l('lookup'))]
  ]
  return el('div',{},el('bb-story',{},

@@ -17,7 +17,7 @@ import {bbLoadSummary} from '../app/tester-profile.js'
 import {hash,measuredLoadTimes} from './ledger.mjs'
 import {verifyPassport} from './verify.mjs'
 const vendor='NVIDIA',model='GeForce RTX 2060'
-const facts={'PCI ID':'VEN_10DE&DEV_1F08&SUBSYS_12345678','VRAM, МиБ':'6144',VBIOS:'1.01'}
+const facts={'PCI ID':'VEN_10DE&DEV_1F08&SUBSYS_12345678','VRAM, МиБ':'6144',VBIOS:'1.01','Источник отпечатка':'UUID GPU'}
 function gpuProof(samples,seconds,v){
   Object.assign(v,{
     gpuProof:1,sceneFrames:v.dxFrames*2,sceneAvg:v.dxFrames*4/seconds,
@@ -194,10 +194,21 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
       facts,results:{stopC:80,idleC:temp,meanC:samples.slice(1).reduce((a,s)=>a+s.temp,0)/seconds,marginC:80-temp-6,activeSec:325,gpuPreflightErrors:0,vramPatterns:12,vramSegments:4,vramHostWords:24576,vramRetentionRounds:2,vramHostCoverageKiB:96,gpuMemoryBusyPeakPct:85,vramAddressRounds:4,vramWalkingRounds:4,gpuPciePeakGen:3,gpuPciePeakWidth:16,gpuMemoryBusBits:192,gpuVramPeakUsedMiB:3572.41,dxFrames:600,dxPixels:600*width*width*9/16,dxWidth:width,dxHeight:width*9/16,dxFps:20,dxActiveSec:30,dxErrors:0,dxMode:2,dxLoad:76,vramSec:seconds*.1,stressSec:seconds*.2,renderSec:seconds*.5,warmVramSec:seconds*.1,benchSec:seconds*.1,vramRounds:24,vramInitialRounds:12,vramWarmRounds:12,integerRuns:8,vramErrors:0,computeErrors:0,integerErrors:0,tempSamples:seconds,
         ...Object.fromEntries(Array.from({length:seconds/60},(_,i)=>['minute'+(i+1),temp+6])),vramBufferMiB:64,checkedGflops:200}}
     gpuProof(samples,seconds,r.results)
+    if(fail)Object.assign(r.results,{
+      vramInitialCheckedMiB:4096,vramWarmCheckedMiB:4096,vramInitialErrors:0,vramWarmErrors:0,
+      dx12Available:1,dx12Batches:3,dx12Checks:196608,dx12Errors:0,dx12Sec:1.75,
+      rtBatches:1,rtChecks:65536,rtHits:32896,rtMisses:32640,rtErrors:0,rtSec:1.25,
+      vkAvailable:1,vkApiMajor:1,vkApiMinor:2,vkBatches:2,vkChecks:262144,vkErrors:0,vkSec:2.5
+    })
     const packet=report=>envelope({report,seq,last:nonce,challenge:a.challenge})
     if(fail){
       await post({...packet(r),signature:Buffer.alloc(64).toString('base64')},403)
       await post(packet({...r,errors:1}),400)
+      // The top-level error count is still zero, so these must be caught
+      // from the actual readback counters before creating a sale passport.
+      for(const field of [{dx12Errors:1},{rtErrors:1},{vkErrors:1},{vramInitialErrors:1},{vramWarmErrors:1},
+        {vramWarmCheckedMiB:0},{vramInitialCheckedMiB:2048},{rtHits:0},{vkChecks:0},{dx12Batches:4}])
+        await post(packet({...r,results:{...r.results,...field}}),400)
       for(const field of [{gpuProof:undefined,gfxVersion:undefined,gfxFps:undefined,gfxPairs:undefined,vramCheckedMiB:undefined,dxProfileSec:undefined},
       {gpuProof:0},{gfxErrors:1},{gfxVersion:2},{gfxFps:39},{gfxSec:29},{gfxIterations:32},{gfxPairs:0},
       {dxProfileSec:0},{dxProfileLongestSec:59.99},{dxObservedSec:539},{dxProfileLongestSec:350},{vramCheckedMiB:64},
@@ -269,6 +280,11 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.equal(JSON.parse(packet.payload).ticks,81)
   assert.equal(JSON.parse(packet.payload).summary.values.gpuProof,1)
   assert.equal(JSON.parse(packet.payload).summary.values.gfxFps,40)
+  const measured=JSON.parse(packet.payload).summary.values
+  for(const [key,value] of Object.entries({dx12Checks:196608,dx12Errors:0,dx12Sec:1.75,dx12Batches:3,
+      rtChecks:65536,rtErrors:0,rtHits:32896,rtMisses:32640,vkChecks:262144,vkErrors:0,vkApiMinor:2,
+      vramInitialCheckedMiB:4096,vramWarmCheckedMiB:4096,vramInitialErrors:0,vramWarmErrors:0}))
+    assert.equal(measured[key],value,key)
   assert.equal(JSON.parse(packet.payload).summary.values.dxProfileSec,599)
   assert.equal(JSON.parse(packet.payload).summary.values.dxMode,2)
   assert.equal(JSON.parse(packet.payload).summary.values.dxLoad,76)
@@ -340,6 +356,8 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.equal(edited.hardwareCheck.id,confirmation.id)
   assert.equal(confirmation.face.code,'GPU-'+new Date(edited.hardwareCheck.finished).getUTCFullYear()+'-'+draft.replaceAll('-','').slice(0,12).toUpperCase())
   assert.equal(confirmation.face.score,edited.hardwareCheck.condition.score)
+  assert.equal(confirmation.face.vbios,'unknown')
+  assert.equal(confirmation.face.sessionBound,edited.hardwareCheck.sessionBound===true)
   assert.equal(edited.price,0)
   await action(seller,'publish',draft,{},400)
   await action(seller,'edit',draft,{city:'Москва',price:9999})
@@ -448,6 +466,12 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
     if(kind==='cpu'){
       for(const value of [-1,4,1.5,'1',null])reject({plan:{...plan,level:value}})
       reject({plan:{...plan,seconds:seconds+1}})
+      for(const local of [{localTask:'cpu'},{cpuWork:'cores'},{cacheLevel:1},{cacheKiB:16},{steady:true},{ramMiB:64}])
+        reject({plan:{...plan,...local}})
+      if(results.cpuEngine===2){
+        for(const invalid of [{cpuLogicalTested:9},{cpuCoreErrors:1},{cpuCoreComplete:3},{cpuMixedChecks:0},{cpuLowBatches:0}])
+          reject({results:{...results,...invalid}})
+      }
       if(order)reject({plan:{...plan,level:0}},409)
       else reject({results:{...results,rampSec:99}})
     }
@@ -479,7 +503,18 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
       reject({results:{...results,dx70Sec:1234,dx70LongestSec:1234}})
     }
     if(kind==='mb')reject({results:{...results,boardPnpScans:1}})
-    if(kind==='ram')reject({results:{...results,minute30:55}})
+    if(kind==='ram'){
+      reject({results:{...results,minute30:55}})
+      if(results.ramProof){
+        reject({plan:{...plan,localTask:'ram',ramPercent:80}})
+        reject({plan:{...plan,ramAutoTime:true}})
+        reject({plan:{...plan,ramThreads:2}})
+        reject({results:{...results,ramHoldSec:9}})
+        reject({results:{...results,ramCompletedPatterns:10}})
+        reject({results:{...results,ramCoveragePct:50}})
+        if(interrupted)reject({results:{...results,ramSeriesBase:6}})
+      }
+    }
     if(interrupted){
       reject({results:{...results,resumeCount:0}},409)
       assert.equal(db.prepare('SELECT paused FROM recovery_keys WHERE job=?').get(job).paused,pause)
@@ -507,15 +542,23 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
       assert.equal(evidence.status,'Не подтверждена')
     }
     if(order){
-      assert.equal(answer.comparison,'MATCH')
+      assert.equal(answer.comparison,kind==='cpu'?'UNVERIFIABLE':'MATCH')
+      if(kind==='cpu')assert.equal(record.summary.identified,false)
       assert(answer.card.rows.some(([title])=>title==='Уровень'))
       assert(Buffer.byteLength(JSON.stringify(answer))<=65536)
     }
     return {ref,id:answer.id}
   }
+  // A new CPU report and an older buyer client must remain interoperable,
+  // including when the signed seller test continues from a checkpoint.
+  const cpuProof={cpuEngine:2,workers:8,cpuPeakWorkers:8,cpuLowBatches:4,cpuHighBatches:12,
+    cpuCoreAvailable:1,cpuCoreComplete:1,cpuCoreErrors:0,cpuLogicalTotal:8,cpuLogicalTested:8,
+    cpuPhysicalTotal:4,cpuPhysicalTested:4,cpuLogicalSkipped:0,cpuCoreBatches:8,cpuCoreSec:.15,
+    cpuMixedMiB:64,cpuMixedChecks:65536,cpuCacheL1Checks:128,cpuCacheL2Checks:256,cpuCacheL3Checks:0,
+    cpuVectorErrors:0,cpuFpuChecks:2048,cpuSse2Checks:2048,cpuAvxChecks:0,cpuAvx2Checks:0,cpuAvx512Checks:0}
   const cpu=order=>run('cpu',1,900,1,t=>!t?'idle':t<30?'ramp':t<720?'stress':'bench',
     {'Ядра':'4','Потоки':'8'},{stopC:82,sha256MiBs:100,shaErrors:0,cpuFloatErrors:0,cpuFloatChecks:16384,
-      cpuIntegerChecks:16384,cpuIntegerErrors:0,rampSec:30,stressSec:690,benchSec:180},1024,900,order)
+      cpuIntegerChecks:16384,cpuIntegerErrors:0,rampSec:30,stressSec:690,benchSec:180,...(order?{}:cpuProof)},1024,900,order)
   const {ref,id}=cpu()
   const order=randomBytes(18).toString('hex')
   db.prepare("UPDATE lots SET state='reserved' WHERE id=?").run(ref)
@@ -526,6 +569,14 @@ for(const interrupted of [false,true])test('Level plans bind signed duration, ch
     {pnpGroupErrors:0,boardPnpErrors:0,boardObservationSec:1800,boardPnpScans:41,boardPnpDevices:82,boardPnpAdded:0,boardPnpRemoved:0})
   run('ram',3,14400,.75,t=>!t?'idle':t%60<30?'fill':'verify',{'ОЗУ, МиБ':'8192'},
     {stopC:70,ramPatterns:12,ramErrors:0,bufferMiB:64,ramVerifiedMiB:65536,fillSec:7200,verifySec:7200})
+  run('ram',1,1800,1,t=>!t?'idle':t%60<30?'fill':'verify',{'ОЗУ, МиБ':'16384'},
+    {stopC:70,ramPatterns:12,ramErrors:0,bufferMiB:8192,ramVerifiedMiB:16*8192,fillSec:900,verifySec:900,
+      ramSeriesBase:interrupted?4:0,
+      ramEngine:2,ramWorkers:4,ramThreadLimit:8,ramStage:6,ramHoldSec:10,ramHoldTargetSec:10,
+      ramControllerDone:1,ramControllerMiB:8192,ramRetentionDone:1,ramRetentionMiB:8192,
+      ramProof:1,ramCompletedPatterns:12,ramTargetMiB:8192,ramCheckedMiB:8192,ramLimit:0,ramCoveragePct:80,
+      ramInversions:16,ramRestoredMiB:8*8192,availableRamMiB:10240,availableCommitMiB:12288,
+      ramMinMiB:1550,commitMinMiB:3700},16)
   run('gpu',3,5400,1,t=>!t?'idle':t<540?'vram':t<1620?'stress':t<1680?'gpuWarmup':t<4380?'render':t<4920?'warmVram':'bench',
     facts,{stopC:80,gpuPreflightErrors:0,vramPatterns:12,dxWarmupSec:60,dxWarmupDraws:200,dxWarmupReady:0,
       dxFlowVersion:1,dxCalReady:0,dxCalLoad:32,dxCalIterations:96,dxCalBatch:1,dxCalLatencyMs:35,

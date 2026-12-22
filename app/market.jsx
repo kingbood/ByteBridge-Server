@@ -2,6 +2,7 @@ import {cityKey,searchCities} from "./city-search.js";
 import React, { useState, useSyncExternalStore } from "react";
 import { Check, MapPin, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { money } from "./parts";
+import { isNewListing, newListingNotice } from "./api/market.js";
 
 const localChanges = "bytebridge:storage";
 const memoryPreferences = new Map();
@@ -115,6 +116,7 @@ export function Cart({ ids, products, member, remove, open, catalog, Photo }) {
                 {product && <button className="cart-photo" onClick={() => open("lot", id)} aria-label={product.name}><Photo p={product} /></button>}
                 <div className="stack">
                   <strong>{product?.name || "Объявление недоступно"}</strong>
+                  {isNewListing(product) && <small className="bb-new-note">{newListingNotice}</small>}
                   {available(product) ? <span>{money(product.price)} · {product.city}</span> : <span>Недоступно для заказа</span>}
                   {available(product) && <button className="link" onClick={() => open("checkout", id)}>{globalThis.bbPages?.pilot?"Создать тестовый заказ":"Оформить заказ"}</button>}
                 </div>

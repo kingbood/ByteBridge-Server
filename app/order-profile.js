@@ -1,4 +1,7 @@
 import {assessCondition} from "./condition.js"
+import {firmwareStatus} from "./firmware.js"
+import {diskSmart,diskLife,diskRead,diskNumber} from "./disk-evidence.js"
+import {boardPorts,boardNotice} from "./board-evidence.js"
 import {bbLoadSummary,bbLevelName,bbPlanTime,bbValidDuration,profiles,gpuWidths} from "./tester-profile.js"
 import {peakTemperature,bbPeakLabels,bbValueLabels,measurementRows,duration} from "./tester-metrics.js"
 export function bbSellerPlan(r){
@@ -50,7 +53,13 @@ export function bbCardData(a,b,v){
  const different=v.differences?.includes("Идентификатор экземпляра")
  const same=bbSamePlan(a,b)
  const status=different?"Другой отпечаток":v.comparison==="MISMATCH"?"Есть расхождения":!known?"Экземпляр не подтверждён":!same||v.comparison!=="MATCH"?"Частичное совпадение":"Экземпляр совпадает"
- const health=b.errors>0?"Обнаружены ошибки":b.state!=="completed"?"Проверка не завершена":!same?"Полная сверка не засчитана":"Тест завершён без ошибок"
+ const disk=["ssd","hdd"].includes(b.kind)
+ const portsA=boardPorts(a),portsB=boardPorts(b)
+ const faults=portsA?.failed.length||portsB?.failed.length
+ const health=b.errors>0||disk&&(b.values?.disk4kErrors>0||b.values?.readErrors>0)?"Обнаружены ошибки":
+   disk&&diskSmart(b).warning?"Есть предупреждение о состоянии диска":b.state!=="completed"?"Проверка не завершена":
+   faults?"Есть ручные отметки о неисправностях":!same?"Полная сверка не засчитана":
+   boardNotice(a)||boardNotice(b)?"Есть замечания по периферии или драйверам":"Тест завершён без ошибок"
  row("Отпечаток",known||different?"Сохранён":null,known||different?"Получен":null,known?"Совпадает":"Разный")
  row("Модель",a?.model,b.model)
  const kind=b.kind
@@ -73,18 +82,54 @@ export function bbCardData(a,b,v){
    }else if(kind==="ram"){
      row("ОЗУ, МиБ",a?.facts?.["ОЗУ, МиБ"],b.facts?.["ОЗУ, МиБ"])
      reading("Буфер","bufferMiB"," МиБ")
+     if(a?.values?.ramProof===1||b.values.ramProof===1){
+       reading("Проверено без повторов","ramCheckedMiB"," МиБ")
+       reading("От свободной ОЗУ","ramCoveragePct"," %",true)
+     }
      row("Проходы",num(a?.passes),num(b.passes),delta(a?.passes,b.passes))
      reading("Ошибки ОЗУ","ramErrors","",true)
    }else if(kind==="mb"){
      row("BIOS",a?.facts?.BIOS,b.facts?.BIOS)
      reading("Опросы PnP","boardPnpScans")
      reading("Устройства","boardPnpDevices")
-     reading("Ошибки PnP","pnpGroupErrors","",true)
+     reading("Ошибки в группах PnP","pnpGroupErrors","",true)
+     reading("Замечания PnP · общий пик","boardPnpErrors","",true)
+     if(boardNotice(a)||boardNotice(b))reading("Вне групп платы · пик","mbPnpAdvisories","",true)
+     if(portsA||portsB){
+       const count=ports=>ports?.rows.length?num(ports.failed.length):null
+       row("Не работают · вручную",count(portsA),count(portsB))
+       const left=new Map(portsA?.rows.map(p=>[p.key,p])),right=new Map(portsB?.rows.map(p=>[p.key,p]))
+       const keys=[...new Set([...(portsA?.failed||[]),...(portsB?.failed||[])].map(p=>p.key))]
+       // Core/Pages.cs accepts at most 32 primary rows. Keep every failure
+       // in the short card even when the optional detail groups are omitted.
+       if(keys.length>16){
+         for(let i=0;i<keys.length;i+=8){
+           const labels=side=>keys.slice(i,i+8).map(k=>side.get(k)).filter(p=>p?.code===5).map(p=>p.label).join(", ")||null
+           row("Не работают · список "+(i/8+1),labels(left),labels(right),"Сверьте вручную")
+         }
+       }else for(const key of keys){
+         const x=left.get(key),y=right.get(key)
+         row((x||y).label,x?.text,y?.text,x?.code===y?.code?"Обе отметки":"Нужна сверка")
+       }
+     }
    }else{
-     row("SMART",a?.facts?.SMART,b.facts?.SMART)
-     reading("Охват","readCoveragePct"," %")
+     const smartA=diskSmart(a),smartB=diskSmart(b),readA=diskRead(a),readB=diskRead(b)
+     const status=smart=>smart.status==="Нет данных"?null:smart.status
+     row("SMART",status(smartA),status(smartB))
+     const bound=r=>r?.values?.smartBinding===2?"Сверен":r?.values?.smartBinding===1?"Не сверен":null
+     row("Сверка номера с Windows",bound(a),bound(b),a?.values?.smartBinding===2&&b.values?.smartBinding===2?"Обе проверки":"Не подтверждена")
+     if(kind==="ssd"){
+       const lifeA=diskLife(a),lifeB=diskLife(b)
+       const lifeText=life=>life?(life.remaining?"Осталось ":"Использовано ")+life.percent+" %":null
+       row("Ресурс SSD",lifeText(lifeA),lifeText(lifeB),lifeA?.label!==lifeB?.label?"Разные показатели":undefined)
+     }
+     row("Охват",readA.coverage,readB.coverage)
+     const unique=read=>read.unique>0?diskNumber(read.unique)+" МиБ":null
+     row("Без повторов",unique(readA),unique(readB))
      const rate=r=>r?.values?.extendedReadMiBs??r?.values?.sampleReadMiBs
      row("Чтение",num(rate(a)," МиБ/с"),num(rate(b)," МиБ/с"),delta(rate(a),rate(b)," МиБ/с"))
+     if(readA.fourK||readB.fourK)reading("4 КиБ","disk4kIOPS"," оп/с")
+     reading("Задержка p99","readP99Ms"," мс")
      reading("Ошибки чтения","readErrors","",true)
    }
    if(kind!=="mb")row(kind==="ram"?"Пик CPU":"Пик температуры",num(a?.peaks?.temp," °C"),num(b.peaks?.temp," °C"),delta(a?.peaks?.temp,b.peaks?.temp," °C"))
@@ -151,6 +196,9 @@ export function bbCardData(a,b,v){
  add(total,"Пакеты FP32",a?.passes,b.passes)
  add(total,"Ошибки проверки",a?.errors,b.errors,true)
  const facts=detail("Характеристики и драйверы")
+ const fwA=firmwareStatus(a),fwB=firmwareStatus(b)
+ facts.push(["VBIOS · эталон",fwA.status,fwA.matched&&fwB.matched?
+   (fwA.image===fwB.image?"Совпадает образ":"Разные образы"):"Сверка не подтверждена",fwB.status])
  const keys=(u,w)=>[...new Set([...Object.keys(u||{}),...Object.keys(w||{})])].sort((a,b)=>a.localeCompare(b,"ru",{numeric:true}))
  for(const key of keys(a?.facts,b.facts)){
    if(/серийн|serial|uuid|unitHash/i.test(key))continue
@@ -162,6 +210,7 @@ export function bbCardData(a,b,v){
  }
  const graphics=detail("Графика и FPS"),memory=detail("Видеопамять"),calc=detail("Вычисления и стабильность"),temps=detail("Температура по минутам")
  for(const k of keys(x,y)){
+   if(k==="vbiosReferenceMatch")continue
    const minute=/^minute(\d+)$/.exec(k)
    const group=minute?temps:/^(dx|scene|gpuPcie|gpuComputeUnits)/.test(k)?graphics:/^(vram|gpuMemoryBusyPeakPct|gpuVramPeakUsedMiB|gpuMemoryBusBits)/.test(k)?memory:k==="gpuCorePeakMv"?sensors:calc
    const label=minute?"Минута "+minute[1]+" · пик, °C":k==="earlyRate"?"Первая минута нагрузки, GFLOP/s":k==="lateRate"?"Последняя минута нагрузки, GFLOP/s":bbValueLabels[k]||k
@@ -184,7 +233,8 @@ export function bbPassportView(h,data){
  const short={"Видеопамять · МиБ":"VRAM, МиБ","Средний FPS · сцена DirectX 11":"Средний FPS"}
  const pair=([label,left,mid,right],i)=>{
    const errors=/ошиб/i.test(label)&&[left,right].some(n=>/^[1-9]/.test(n))
-   const tone=errors||mid==="Разный"?"bad":mid==="Совпадает"||/^0(?: |$)/.test(mid)?"ok":""
+   const manual=data.kind==="mb"&&[left,right].some(value=>/^Не работает по повторной/.test(value))
+   const tone=errors||manual||mid==="Разный"?"bad":mid==="Совпадает"||/^0(?: |$)/.test(mid)?"ok":""
    return h("div",{className:"bc-pair",key:i},
      el("label",short[label]||label),el("left",left),el("mid "+tone,mid),el("right",right))
  }
@@ -193,6 +243,7 @@ export function bbPassportView(h,data){
  return el("card",
    el("mast",el("logo",h("span",null,"HARDWARE"),h("span",null,"Passport")),
      el("status "+tone,data.status,el("health",data.health))),
+   data.kind==="mb"&&el("note","Номера разъёмов указали участники. Сверьте их по расположению на плате. Ручные отметки о неисправности показываются отдельно от совпадения экземпляра."),
    head(),...data.rows.filter(r=>primary.includes(r[0])).map(pair),
    h("details",{className:"bc-full"},
      h("summary",null,"Полное сравнение"),

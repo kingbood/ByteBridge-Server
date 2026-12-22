@@ -60,6 +60,58 @@ export const profiles={gpu:900,cpu:900,ram:900,ssd:60,hdd:120,mb:0};
 export const memoryFields=/^(?:Модуль \d+|(?:Настроено|Паспортная скорость) \d+, MT\/s|SPD \d+ · [^, ]{1,24}, нс)$/u;
 export const boardFields=["Устройства PCI / PCIe","Контроллеры SATA","USB","Сеть","Аудио"];
 const integer=(n,min=0)=>Number.isSafeInteger(n)&&n>=min;
+
+// Keep this module self-contained. Signed sessions, Pages, JSON import
+// and notebook stages use exactly the same schema and recompute every total.
+export const boardFamilies=["UsbA","UsbC","Hdmi","Dp","Vga","Dvi","Lan","Audio","Mic","Card","Ps2","Wifi","Bt","Sata","M2","Pcie","Dimm","Fan","Front","Power"];
+export const boardPortKey=new RegExp("^mbPort("+boardFamilies.join("|")+")([1-9]|[12][0-9]|3[0-2])$");
+const portTotals=["mbPortCount","mbPortAbsent","mbPortUnavailable","mbPortDetected","mbPortPassed","mbPortFailed","mbPortUncertain"];
+const inventoryKeys=["mbFormat","mbDetectedFormat","mbFirmware","mbSecureBoot","mbTpmVersion","mbSmbiosMajor","mbSmbiosMinor",
+  "mbSlotRecords","mbSlotsAvailable","mbSlotsInUse","mbConnectorRecords","mbExternalConnectors",
+  "mbMemorySlots","mbOnboardDevices","mbOnboardEnabled","mbPciDevices","mbUsbControllers"];
+const pnpKeys=["mbPnpBlocking","mbPnpAdvisories","mbPnpCode24","mbPnpCode28"];
+// Matches Core/BoardObservation.cs. The instrument classifies devices,
+// while the server checks the independent maxima, not a sum across polls.
+export function boardAdvisoriesOnly(r){
+  const v=r?.values;
+  return r?.kind==="mb"&&v?.mbPortVersion===1&&v.pnpGroupErrors===0&&v.mbPnpBlocking===0&&
+    integer(v.boardPnpErrors,1)&&v.mbPnpAdvisories===v.boardPnpErrors&&
+    integer(v.mbPnpCode24)&&integer(v.mbPnpCode28)&&
+    v.mbPnpCode24<=v.mbPnpAdvisories&&v.mbPnpCode28<=v.mbPnpAdvisories&&
+    v.mbPnpAdvisories<=v.mbPnpCode24+v.mbPnpCode28;
+}
+export function validBoardEvidence(r){
+  const v=r?.values;
+  if(!v||typeof v!=="object"||Array.isArray(v))return false;
+  const has=k=>Object.hasOwn(v,k);
+  const ports=Object.keys(v).filter(k=>/^mbPort/i.test(k));
+  const inventory=inventoryKeys.filter(has);
+  if(Object.keys(v).some(k=>/^mbPnp/i.test(k)&&!pnpKeys.includes(k)))return false;
+  if(pnpKeys.some(has)){
+    const {boardPnpErrors:peak,mbPnpBlocking:block,mbPnpAdvisories:info,mbPnpCode24:a,mbPnpCode28:b}=v;
+    if(r.kind!=="mb"||!integer(peak)||pnpKeys.some(k=>!integer(v[k]))||
+      a>info||b>info||info>a+b||info>peak||block>peak||peak>info+block)return false;
+  }
+  if(r.kind==="mb"&&r.state==="completed"&&has("boardPnpErrors")&&v.boardPnpErrors!==0&&!boardAdvisoriesOnly(r))return false;
+  if(!ports.length&&!inventory.length)return true; // reports predating this extension
+  if(r.kind!=="mb"||inventory.some(k=>!integer(v[k])))return false;
+  if(has("mbFormat")&&v.mbFormat>2||has("mbDetectedFormat")&&![1,2].includes(v.mbDetectedFormat)||
+     has("mbFirmware")&&![1,2].includes(v.mbFirmware)||
+     has("mbSecureBoot")&&v.mbSecureBoot>1||has("mbTpmVersion")&&![12,20].includes(v.mbTpmVersion)||
+     v.mbSmbiosMajor>255||v.mbSmbiosMinor>255||v.mbExternalConnectors>v.mbConnectorRecords||
+     v.mbOnboardEnabled>v.mbOnboardDevices||(v.mbSlotsInUse??0)+(v.mbSlotsAvailable??0)>v.mbSlotRecords)return false;
+  if(!ports.length)return true;
+  if(v.mbPortVersion!==1||!has("mbFormat")||!integer(v.mbPortCount)||v.mbPortCount>64||
+     ports.length!==v.mbPortCount+portTotals.length+1)return false;
+  const totals=portTotals.map(()=>0);
+  for(const key of ports){
+    if(key==="mbPortVersion"||portTotals.includes(key))continue;
+    if(!boardPortKey.test(key)||!integer(v[key],1)||v[key]>6)return false;
+    totals[0]++;
+    totals[v[key]]++;
+  }
+  return portTotals.every((key,index)=>has(key)&&v[key]===totals[index]);
+}
 export const currentTester="0.8.0";
 // Level is separate from DirectX intensity and from the BB-1 condition score.
 // A missing level or numeric 0 refers only to the older fixed-duration profiles.
@@ -89,8 +141,56 @@ function bbBoardCycle(r){
   const v=r.values;
   return v.boardObservationSec===r.seconds&&r.elapsed>=r.seconds&&r.elapsed<=r.seconds+20&&
     integer(v.boardPnpScans,[0,6,41,121][r.level])&&integer(v.boardPnpDevices,1)&&
-    v.boardPnpDevices===Number(r.facts["Опрошено устройств PnP"])&&v.boardPnpErrors===0&&
+    v.boardPnpDevices===Number(r.facts["Опрошено устройств PnP"])&&(v.boardPnpErrors===0||boardAdvisoriesOnly(r))&&
     integer(v.boardPnpAdded)&&integer(v.boardPnpRemoved)&&(v.boardPnpEvents==null||v.boardPnpEvents===0);
+}
+// The random window and the map form a single extension. Ignore neither a
+// partially received extension nor a failure hidden by removing its version.
+export function validStorageEvidence(r){
+  const v=r.values,keys=Object.keys(v),has=k=>Object.hasOwn(v,k);
+  const modern=has("diskReadVersion")||keys.some(k=>k.startsWith("disk4k"));
+  if(!["ssd","hdd"].includes(r.kind))return !modern;
+  if(["windowsPredictFailure","mediaErrorsDelta","pendingDelta","reallocatedDelta","uncorrectableDelta","sataCrcRawDelta",
+      "ataSpinRetriesDelta","ataReallocationEventsDelta","nvmeCriticalMinutesDelta","nvmeWarningMinutesDelta","fileErrors"]
+      .some(k=>has(k)&&v[k]!==0))return false;
+  if(has("ataLifeRemainingPct")&&(r.kind!=="ssd"||v.smartSource!==1||/NVMe/i.test(r.facts?.["Интерфейс"]||"")||
+    !integer(v.ataLifeRemainingPct,1)||v.ataLifeRemainingPct>100||
+    has("percentageUsed")&&v.percentageUsed+v.ataLifeRemainingPct!==100))return false;
+  if(has("ataKingstonE7")&&(v.ataKingstonE7!==1||!has("ataLifeRemainingPct")||r.kind!=="ssd"||!/SA400/i.test(r.model||"")))return false;
+  if(!modern)return !(r.level&&has("smartBinding")&&!v.resumeCount);
+  const nvme=v.smartSource===2||v.smartSource===3;
+  if([1,2].includes(Number(r.facts?.["HealthStatus Windows"]))||
+     /nvme/i.test(r.facts?.["Интерфейс"]||"")&&!nvme||
+     nvme&&(r.kind!=="ssd"||v.criticalWarning!==0||v.mediaErrors!==0||
+       !integer(v.percentageUsed)||v.percentageUsed>=100||!integer(v.spareThreshold)||v.spareThreshold>100||
+       !integer(v.availableSpare,1)||v.availableSpare>100||
+       v.availableSpare<=v.spareThreshold&&v.spareThreshold!==100)||
+     r.kind==="ssd"&&!nvme&&!["windowsPredictFailure","mediaErrors","ataLifeRemainingPct","percentageUsed","ataNormalizedMinMargin"].some(has))return false;
+  if(v.diskReadVersion!==2||!r.level||r.state!=="completed"||![1,2].includes(v.smartBinding)||
+     ![1,2,3].includes(v.smartSource)||v.diskQueueDepth!==1||![512,1024,2048,4096].includes(v.diskSectorBytes)||
+     !integer(v.smartSamples,2)||v.readErrors!==0||v.disk4kErrors!==0||has("disk4kActive")||
+     has("fileCheckedMiB")||has("fileErrors")||has("writeMiBs")||has("writtenMiB")||has("fileReadMiBs"))return false;
+  if(![v.diskStartC,v.diskEndC,v.diskPeakC].every(c=>Number.isFinite(c)&&c>=5&&c<v.stopC)||
+     v.diskPeakC<Math.max(v.diskStartC,v.diskEndC)||v.diskPeakC!==r.peaks?.temp)return false;
+  if(!integer(v.disk4kOps,1)||v.disk4kOps>(r.kind==="ssd"?4096:1024)||
+     !(v.disk4kSec>0&&v.disk4kSec<=Math.min(v.readSec+.01,Math.min(r.seconds*.1,30)+3))||
+     !(v.disk4kIOPS>0&&v.disk4kMiBs>=0&&v.disk4kMaxMs>=0)||
+     Math.abs(v.disk4kIOPS/256-v.disk4kMiBs)>.006||v.disk4kOps/v.disk4kIOPS>v.disk4kSec+.1)return false;
+  if(v.disk4kOps>=100&&!(v.disk4kP50Ms>=0&&v.disk4kP50Ms<=v.disk4kP95Ms&&
+      v.disk4kP95Ms<=v.disk4kP99Ms&&v.disk4kP99Ms<=v.disk4kMaxMs))return false;
+  if(!integer(v.readAreas,1)||v.readAreas>16||!integer(v.readOver50Ms)||!integer(v.readOver1000Ms)||
+     !(v.readOps>=v.readOver50Ms&&v.readOver50Ms>=v.slowReads&&v.slowReads>=v.readOver1000Ms)||
+     !(v.readIoSec>0&&v.readIoSec+v.disk4kSec<=v.readSec+.01)||
+     v.readOps>=1000&&!(v.readP999Ms>=v.readP99Ms&&v.readP999Ms<=v.readMaxMs))return false;
+  let count=0,ops=0,peak=0;
+  for(let i=0;i<16;i++){
+    const n="area"+i+"Ops",ms="area"+i+"MaxMs";
+    if(!has(n)&&!has(ms))continue;
+    if(!integer(v[n],1)||!Number.isFinite(v[ms])||v[ms]<0)return false;
+    ops+=v[n];peak=Math.max(peak,v[ms]);count++;
+  }
+  return count===v.readAreas&&ops===v.readOps&&peak===v.readMaxMs&&
+    !keys.some(k=>/^area\d/.test(k)&&!/^area(?:[0-9]|1[0-5])(?:Ops|MaxMs)$/.test(k));
 }
 function bbDiskCycle(r){
   const v=r.values, size=Number(r.facts["Ёмкость, байт"]),mib=1048576;
@@ -99,6 +199,15 @@ function bbDiskCycle(r){
     !Number.isFinite(r.elapsed)||r.elapsed>r.seconds+20||v.writtenMiB!=null||v.fileReadMiBs!=null||
     !integer(v.slowReads)||v.slowReads>v.readOps||!(v.readMaxMs>=0)||!(v.readUniqueMiB>0))return false;
   if(v.readOps>=100&&![v.readP50Ms,v.readP95Ms,v.readP99Ms].every(Number.isFinite))return false;
+  if(v.diskReadVersion===2){
+    // Both rates use the same bytes. Account for rounding of seconds in Pages.
+    const mibRead=r.level===3?v.extendedMiB:v.sampleMiB;
+    const rate=r.level===3?v.extendedReadMiBs:v.sampleReadMiBs;
+    const near=(amount,hz,sec,precision)=>hz>0&&Number.isFinite(hz)&&
+      Math.abs(amount-hz*sec)<=hz*precision+.0051*sec+.000001;
+    if(size%v.diskSectorBytes||!near(mibRead,rate,v.readIoSec,.00000051)||
+       !near(v.readOps,v.readIOPS,v.readIoSec,.00000051)||!near(mibRead,v.readWallMiBs,v.readSec,.00551))return false;
+  }
   if(r.level===3)return v.sampleMiB==null&&v.sampleReadMiBs==null&&v.extendedComplete===1&&v.readCoveragePct===100&&
     v.extendedReadMiBs>0&&v.readOps===Math.ceil(size/mib)&&Math.abs(v.extendedMiB-size/mib)<=.000001&&
     Math.abs(v.readUniqueMiB-size/mib)<=.000001;
@@ -212,7 +321,79 @@ export function bbLoadRows(r){
     ...(load.adaptive?.passed?[]:[["GPU ≥ 90 % · мин:с",load.high,"sustained"],["Длительная нагрузка",load.status,"sustained"]])]:[];
 }
 export const bbLoadRule="Для подтверждения длительной нагрузки от 90 % нужны замеры за 90 % этапа DirectX и загрузка от 90 % не менее минуты подряд и 80 % этапа суммарно. Обе доли считаем от планового времени. Пропуски дольше двух секунд не учитываем. В слабом и стандартном режимах цель ниже. Отметка не влияет на балл.";
+// Desktop CPU settings cannot travel with a seller or buyer job, even when
+// its duration happens to match a standard level.
+export function fullCpuPlan(plan){
+  return plan.cpuProfile==null&&plan.cpuWork==null&&
+    [plan.cpuThreads,plan.cacheKiB,plan.cacheLevel].every(n=>n===undefined||n===0)&&
+    (plan.steady===undefined||plan.steady===false)&&
+    (plan.kind!=="cpu"||plan.localTask==null&&plan.localGpu==null&&
+      [plan.ramMiB,plan.ramPercent,plan.ramPattern,plan.ramThreads].every(n=>n===undefined||n===0)&&
+      (plan.ramAutoTime===undefined||plan.ramAutoTime===false));
+}
+function cpuEnginePassed(r){
+  const p=r.values;
+  const count=(n,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  if(r.kind!=="cpu"||r.version!==currentTester||!r.level||p.cpuEngine!==2||
+     !count(p.workers,1,32)||!count(p.cpuPeakWorkers,1,p.workers)||
+     !count(p.cpuLowBatches,1)||!count(p.cpuHighBatches,1)||
+     // Each lane receives an integral number of 16,384-word chunks. The
+     // aggregate can be fractional in MiB, e.g. 3 × 170 chunks = 31.875 MiB.
+     !Number.isFinite(p.cpuMixedMiB)||!count(p.cpuMixedMiB*16)||!count(p.cpuMixedChecks,p.cpuMixedMiB>0?1:0)||
+     ![p.cpuCacheL1Checks,p.cpuCacheL2Checks,p.cpuCacheL3Checks].every(n=>count(n)))return false;
+  const {cpuLogicalTotal:logical,cpuLogicalTested:tested,cpuPhysicalTotal:physical,cpuPhysicalTested:cores}=p;
+  if(!count(logical,0,65536)||!count(tested,0,logical)||!count(physical,logical?1:0,logical)||
+     !count(cores,0,Math.min(physical,tested))||p.cpuCoreErrors!==0||
+     !count(p.cpuCoreAvailable,0,1)||!count(p.cpuCoreComplete,0,1)||
+     (p.cpuCoreAvailable===0?tested!==0:logical===0))return false;
+  if(Object.hasOwn(p,"cpuLogicalSkipped")&&!count(p.cpuLogicalSkipped,0,logical-tested)||
+     Object.hasOwn(p,"cpuCoreBatches")&&!count(p.cpuCoreBatches,tested)||
+     Object.hasOwn(p,"cpuCoreSec")&&(!Number.isFinite(p.cpuCoreSec)||p.cpuCoreSec<0||p.cpuCoreSec>r.elapsed+.1))return false;
+  // Only an explicitly complete round can claim that all SMT siblings ran.
+  // A restricted process or a missing CPU set API still permits the other tests.
+  return !p.cpuCoreComplete||p.cpuCoreAvailable===1&&logical===tested&&physical===cores;
+}
+// New GPU fields travel by name. Older reports have neither the optional
+// API checks nor a per-stage VRAM count. Preserve their original rules.
+function additionalGpuChecks({kind,values:v,seconds}){
+  const has=key=>Object.hasOwn(v,key);
+  for(const [prefix,outputs] of [["dx12",65536],["rt",65536],["vk",131072]]){
+    const support=prefix+"Available";
+    if(has(support)&&(kind!=="gpu"||![0,1].includes(v[support])))return false;
+    const activity=["Checks","Errors","Batches","Sec","FirstMismatch"].some(k=>has(prefix+k))||
+      prefix==="rt"&&(has("rtHits")||has("rtMisses"))||
+      prefix==="vk"&&(has("vkApiMajor")||has("vkApiMinor"));
+    if(!activity)continue;
+    const checks=v[prefix+"Checks"],batches=v[prefix+"Batches"],time=v[prefix+"Sec"];
+    if(kind!=="gpu"||v.gpuProof!==1||v[support]===0||
+       !integer(checks,1)||v[prefix+"Errors"]!==0||has(prefix+"FirstMismatch"))return false;
+    // Each batch reads every output. The Pages handoff rounds times to .01 s.
+    if(has(prefix+"Batches")&&(!integer(batches,1)||checks!==batches*outputs))return false;
+    if(has(prefix+"Sec")&&(!Number.isFinite(time)||time<0||time>seconds))return false;
+  }
+  if((has("vkApiMajor")||has("vkApiMinor"))&&
+     (!integer(v.vkApiMajor,1)||v.vkApiMajor>127||!integer(v.vkApiMinor)||v.vkApiMinor>1023))return false;
+  if(has("rtChecks")&&v.dx12Available===0)return false;
+  if((has("rtHits")||has("rtMisses"))&&(!integer(v.rtHits,1)||!integer(v.rtMisses,1)||
+     v.rtHits+v.rtMisses!==v.rtChecks))return false;
+  if(["vramInitialCheckedMiB","vramWarmCheckedMiB","vramInitialErrors","vramWarmErrors"].some(has)&&
+     (kind!=="gpu"||!validVramStages(v)))return false;
+  return true;
+}
+
+function validVramStages(v){
+  if(["vramInitialErrors","vramWarmErrors"].some(key=>Object.hasOwn(v,key)&&v[key]!==0))return false;
+  if(!Object.hasOwn(v,"vramInitialCheckedMiB")&&!Object.hasOwn(v,"vramWarmCheckedMiB"))return true;
+  // Both phases use the same allocation. Never sum their MiB or credit a partial pass.
+  return v.gpuProof===1&&integer(v.vramCheckedMiB,32)&&v.vramInitialCheckedMiB===v.vramCheckedMiB&&
+    v.vramWarmCheckedMiB===v.vramCheckedMiB&&v.vramCheckedMiB===v.vramBufferMiB&&
+    integer(v.vramInitialRounds,12)&&integer(v.vramWarmRounds,12);
+}
+
 function bbExtraMeasurements(r){
+  if(!validBoardEvidence(r))return false;
+  if(!validStorageEvidence(r))return false;
+  if(!additionalGpuChecks(r))return false;
   if(!bbValidLoadTimes(r))return false;
   const k=r.kind,p=r.values;
   const has=(...keys)=>keys.some(key=>Object.hasOwn(p,key));
@@ -223,8 +404,15 @@ function bbExtraMeasurements(r){
        r.peaks?.hotspot>=p.hotspotStopC||r.peaks?.memoryC>=p.vramStopC))return false;
   if(has("cpuFp64Checks","cpuFp64Errors")&&
       (k!=="cpu"||!uint(p.cpuFp64Checks,576,r.passes*144)||p.cpuFp64Checks%576!==0||p.cpuFp64Errors!==0))return false;
+  // Packed Pages receipts do not carry the original desktop plan. A result
+  // unique to a focused CPU test must not be accepted as a full receipt.
+  if(k==="cpu"&&has("cpuWork","cpuProfile","cpuThreads","steady","cacheLevel","cacheKiB",
+      "cpuFocusedErrors","cpuCacheLevel","cpuCacheDetectedKiB","cpuCacheLimited","cacheKiBPerWorker",
+      "cpuBufferSweeps","cpuBufferCheckedMiB","ramRequestedMiB"))return false;
+  if(has("cpuEngine")&&!cpuEnginePassed(r))return false;
   // The optional batch exposes a zero count for each skipped instruction set.
   const cpuCounts=["cpuAvxChecks","cpuAvx2Checks","cpuAvx512Checks","cpuFpuChecks"];
+  if(has("cpuSse2Checks"))cpuCounts.push("cpuSse2Checks");
   if(has(...cpuCounts,"cpuVectorErrors")){
     if(k!=="cpu"||!uint(p.workers,1,32)||p.cpuVectorErrors!==0||
         cpuCounts.some(key=>!uint(p[key])||p[key]%(256*p.workers)!==0)||
@@ -355,6 +543,80 @@ function validApiLoad(r,gl){
     ["ObservedSec","HighSec","LongestHighSec","99Sec"].every(k=>times["dx"+k]===v[prefix+k])&&
     (gl||Object.entries(times).every(([k,t])=>v[k]===t));
 }
+// Custom sizes and patterns are for the desktop. Sale and buyer jobs always
+// use the fixed plan, even when their duration happens to match a local test.
+export function fullRamPlan(plan){
+  return plan.kind!=="ram"||(
+    plan.localTask==null&&plan.localGpu==null&&
+    [plan.ramMiB,plan.ramPercent,plan.ramPattern,plan.ramThreads].every(n=>n===undefined||n===0)&&
+    (plan.ramAutoTime===undefined||plan.ramAutoTime===false)
+  );
+}
+
+function ramExtendedChecks(r){
+  const v=r.values;
+  const present=["ramEngine","ramWorkers","ramThreadLimit","ramStage","ramControllerDone",
+    "ramControllerMiB","ramRetentionDone","ramRetentionMiB","ramHoldSec","ramHoldTargetSec"]
+    .some(k=>Object.hasOwn(v,k));
+  if(!present)return true;
+  const hold=[10,10,30,60][r.level??0];
+  return v.ramEngine===2&&v.ramProof===1&&v.ramStage===6&&
+    integer(v.ramWorkers,1)&&integer(v.ramThreadLimit,v.ramWorkers)&&v.ramThreadLimit<=8&&
+    v.ramControllerDone===1&&v.ramControllerMiB===v.bufferMiB&&
+    v.ramRetentionDone===1&&v.ramRetentionMiB===v.bufferMiB&&
+    v.ramHoldTargetSec===hold&&v.ramHoldSec===hold;
+}
+
+function ramReserveChecked(v) {
+  const keys=['ramReserveMiB','ramReservePeakMiB','ramPressure','ramLegacyMiB']
+  if(!keys.some(k=>Object.hasOwn(v,k)))return true
+  const reserve=v.ramReserveMiB, peak=v.ramReservePeakMiB
+  const old=Math.min(v.ramTargetMiB,Math.floor((Math.min(v.availableRamMiB,v.availableCommitMiB)-384)/16)*16)
+  return v.ramEngine===2&&integer(reserve,320)&&reserve<=384&&reserve%16===0&&
+    integer(peak,reserve)&&peak<=384&&peak%16===0&&v.ramLegacyMiB===old&&
+    (v.ramPressure===0||v.ramPressure===1&&peak===384&&v.ramLimit===6)
+}
+
+function ramBufferPassed(r){
+  const v=r.values, size=v.bufferMiB;
+  if(!integer(size,64)||v.ramErrors!==0||r.passes<8||!ramExtendedChecks(r)||
+     Object.hasOwn(v,"ramPatternStart")||Object.hasOwn(v,"ramRequestedMiB"))return false;
+  if(v.ramEccMode!==undefined&&![3,4,5,6,7].includes(v.ramEccMode))return false;
+  // An unavailable event log carries neither counter. A recorded memory
+  // incident cannot be hidden behind a zero aggregate or score.
+  if((Object.hasOwn(v,"ramWheaCorrected")||Object.hasOwn(v,"ramWheaUncorrected"))&&
+     (v.ramWheaCorrected!==0||v.ramWheaUncorrected!==0||v.wheaEvents!==0))return false;
+  // Old receipts have no measured coverage. A partial set of new fields
+  // must never be treated as an old receipt, even for a small buffer.
+  const measured=["ramProof","ramTargetMiB","ramCheckedMiB","ramCompletedPatterns","ramCoveragePct","ramLimit",
+    "ramPlannedMiB","ramRequestedPercent","ramFilledMiB","ramFirstReadMiB","ramSeriesBase"]
+    .some(k=>Object.hasOwn(v,k));
+  if(!measured)return size<=4096;
+  const free=v.availableRamMiB,commit=v.availableCommitMiB,reserve=v.ramReserveMiB??384;
+  if(!ramReserveChecked(v))return false;
+  // The replacement buffer must itself finish all twelve patterns. Earlier
+  // completed passes remain in the lifetime work totals only.
+  const base=v.ramSeriesBase===undefined?0:v.ramSeriesBase;
+  if(!integer(base)||base%2||r.passes-base<12||
+     (v.resumeCount>0?!integer(v.ramSeriesBase,2):base!==0))return false;
+  if(r.version!==currentTester||v.ramProof!==1||!integer(free,512)||!integer(commit,512)||
+     !integer(v.ramMinMiB,256)||!integer(v.commitMinMiB,256)||
+     v.ramTargetMiB!==Math.min(131072,Math.floor(free/20)*16)||
+     size%16!==0||size>v.ramTargetMiB||size+reserve>free||size+384>commit||
+     v.ramCheckedMiB!==size||v.ramCompletedPatterns!==12||
+     v.ramInversions!==r.passes||!Number.isSafeInteger(v.ramVerifiedMiB)||
+     (size===v.ramTargetMiB?v.ramLimit!==0:![1,2,4].includes(v.ramLimit)&&!(v.ramLimit===6&&v.ramPressure===1)))return false;
+  if(v.ramRequestedPercent!==undefined&&v.ramRequestedPercent!==80)return false;
+  if(v.ramPlannedMiB!==undefined&&(!integer(v.ramPlannedMiB,size)||v.ramPlannedMiB%16||
+     v.ramPlannedMiB>Math.min(v.ramTargetMiB,free-reserve,commit-384)))return false;
+  if(["ramFilledMiB","ramFirstReadMiB"].some(key=>v[key]!==undefined&&v[key]!==size))return false;
+  const installed=Number(r.facts["ОЗУ, МиБ"]);
+  if(Object.hasOwn(r.facts,"ОЗУ, МиБ")&&(!integer(installed,size)||free>installed))return false;
+  // Compare to hundredths without choosing a tie-breaking rule for .NET.
+  const pct=v.ramCoveragePct;
+  return Number.isFinite(pct)&&Math.round(pct*100)/100===pct&&Math.abs(pct-size*100/free)<=.005000001;
+}
+
 export function validCycle(r){
   const k=r.kind,p=r.values,s=r.peaks,f=r.facts;
   if(![currentTester,"0.7.0"].includes(r.version)||!p||!s||!f||!bbValidDuration(r)||r.state!=="completed"||r.errors!==0||!r.model?.trim())return false;
@@ -377,7 +639,7 @@ export function validCycle(r){
     integer(p.integerRuns,1)&&integer(p.vramInitialRounds,8)&&integer(p.vramWarmRounds,8)&&integer(p.vramRounds,p.vramInitialRounds+p.vramWarmRounds)&&
     p.vramBufferMiB>=32&&p.vramBufferMiB<=(r.version===currentTester?gpuBufferLimit(p):2048)&&(r.version===currentTester?validSegments(p):p.vramBufferMiB%16===0)&&p.checkedGflops>0&&(p.thermalFlags==null||p.thermalFlags===0);
   if(k==="cpu")return p.sha256MiBs>0&&p.shaErrors===0&&p.cpuFloatErrors===0&&integer(p.cpuFloatChecks,1);
-  return p.ramErrors===0&&r.passes>=8&&p.bufferMiB>=64&&p.bufferMiB<=4096;
+  return k==="ram"&&ramBufferPassed(r);
 }
 
 export function gpuTarget(v){return v.dualApi===1?"DirectX 11 + OpenGL · до 100%":v.dxMode===2&&Number.isInteger(v.dxPulseCount)?"Авто · 70–85%, короткие пробы до 100%":v.dxMode===3&&v.dxAdaptive===1?"Авто · цель 90–100%":gpuLoadTargets[v.dxMode]}
@@ -521,7 +783,7 @@ export function gpuLoadPassed({values:v,seconds}){
 }
 export function gpuMemoryPassed({values:v,facts}){
   const {vramTotalMiB:total,vramCheckedMiB:checked,vramCoveragePct:pct}=v;
-  if(v.gpuProof!==1||!integer(checked,32)||checked!==v.vramBufferMiB||checked>gpuBufferLimit(v)||!validSegments(v)||
+  if(v.gpuProof!==1||!validVramStages(v)||!integer(checked,32)||checked!==v.vramBufferMiB||checked>gpuBufferLimit(v)||!validSegments(v)||
      !integer(v.vramRounds,v.vramInitialRounds+v.vramWarmRounds)||
      v.vramErrors!==0||!integer(v.vramInitialRounds,12)||!integer(v.vramWarmRounds,12))return false;
   if(v.gpuShared===1)return checked>=128&&checked<=256&&total==null&&pct==null;

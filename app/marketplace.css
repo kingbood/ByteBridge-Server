@@ -934,4 +934,94 @@ nav .nav-actions sup { top: 0; right: 0; }
 .why-guide .nb-figure canvas{mask-image:radial-gradient(ellipse 66% 63% at center,#000 67%,transparent 100%)}
 .why-guide .jr-bar select:last-child{width:auto;max-width:56%}
 
+/* Direct access to the tester from the animated section bar. */
+.brandstrip .stripnav{min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.brandstrip .stripnav button{flex:none}
+.brandstrip .stripnav button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.stripnav .tt-nav-short{display:none}
+@media(max-width:1060px){
+  .stripnav .tt-nav-full{display:none}
+  .stripnav .tt-nav-short{display:inline}
+  .brandstrip .stripnav{gap:clamp(12px,2.1vw,22px)}
+}
+@media(max-width:920px){
+  .brandstrip .stripnav svg{display:none}
+}
+@media(max-width:600px){
+  .brandstrip .stripnav{gap:clamp(8px,2.5vw,14px)}
+  .brandstrip .stripnav button{font-size:clamp(11px,3vw,13px)}
+}
+
+/* The tester shares the journal's live particle models and the passport wordmark fonts. */
+.tt-page .tt-hero{display:grid;grid-template-columns:46fr 54fr;align-items:center;gap:3%;padding:clamp(14px,2.8vw,46px) 0 clamp(32px,4.2vw,64px)}
+.tt-page :is(.tt-lead,.tt-preview){min-width:0}
+.tt-page h1{width:fit-content;font:400 clamp(50px,7vw,100px)/1.07 Anton,Impact,sans-serif;letter-spacing:-.02em;text-transform:uppercase;margin:24px 0 20px}
+.tt-page h1 span{display:block;color:var(--jr-blue);font:500 .68em/.88 "Pixelify Sans",monospace;text-transform:none;text-align:right;letter-spacing:-.055em}
+.tt-page .tt-lead p{font-size:clamp(16px,1.35vw,20px);line-height:1.55;max-width:40ch}
+.tt-download{min-height:110px}
+.tt-download small{display:block;font-size:13px;color:var(--muted);margin:10px 0 0}
+.tt-download [role=status]{display:block;padding-top:32px;color:var(--muted)}
+.tt-page .tt-download .jr-primary{margin-top:24px;min-height:52px;gap:12px}
+.tt-preview{background:radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--jr-blue) 8%,transparent),transparent 66%);text-align:center}
+.tt-preview .jr-art{display:block;width:100%;aspect-ratio:24/13}
+.tt-picker{display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.65vw,25px)}
+.tt-picker button{min-height:42px;padding:0 3px;border-bottom:3px solid transparent;color:var(--muted);font-size:clamp(13px,1.15vw,16px);font-weight:750}
+.tt-picker button:is(:hover,[aria-pressed=true]){color:var(--jr-blue)}
+.tt-picker button[aria-pressed=true]{border-bottom-color:currentColor}
+.tt-page #tt-example{margin:18px auto 0;max-width:48ch;min-height:7em;font-size:clamp(14px,1.15vw,16px)}
+#tt-example strong{font-size:1.12em}
+#tt-example strong span{color:var(--jr-blue);margin-inline:4px}
+#tt-example p{margin-top:5px;color:var(--muted);text-wrap:pretty}
+.tt-start{border-top:1px solid var(--line);padding-block:clamp(24px,3vw,40px)}
+.tt-page .tt-heading{display:flex;align-items:center;justify-content:space-between;gap:8px 24px;flex-wrap:wrap}
+.tt-heading h2{font-size:clamp(26px,2.4vw,36px);line-height:1.2;font-weight:800;letter-spacing:-.04em}
+.tt-heading button,.tt-sale a{font-size:15px;min-height:40px;color:var(--jr-blue);font-weight:750}
+.tt-heading button:hover,.tt-sale a:hover{text-decoration:underline;text-underline-offset:4px}
+.tt-page ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4%;padding:0;margin:28px 0 0;counter-reset:tt-step;list-style:none}
+.tt-page li{counter-increment:tt-step;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-content:start}
+.tt-page li::before{content:counter(tt-step,decimal-leading-zero);grid-row:1/3;color:var(--jr-blue);font:600 clamp(26px,2.5vw,36px)/1 Oswald,sans-serif}
+.tt-page h3{font-size:clamp(17px,1.42vw,21px);line-height:1.3;letter-spacing:-.025em}
+.tt-page li p,.tt-page .tt-sale p{font-size:15px;line-height:1.6;color:var(--muted)}
+.tt-sale{border-top:1px solid var(--line);padding:18px 0}
+.tt-sale summary{cursor:pointer;font-size:16px;font-weight:750;padding-block:8px}
+.tt-sale summary:focus-visible{outline:2px solid var(--jr-blue);outline-offset:3px}
+.card .bb-new-note,.product-detail .bb-new-note{display:block;color:var(--ink);font-weight:700;line-height:1.45;white-space:normal;overflow:visible}
+.card .bb-new-note{font-size:13px;margin:6px 0}
+.product-detail .bb-new-note{margin:8px 0;font-size:15px}
+.product-detail .bb-new-item{padding:clamp(16px,2vw,26px);border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+.bb-new-item h2{font-size:22px;letter-spacing:-.03em}
+.bb-new-item p{margin:0;color:var(--muted);line-height:1.6}
+.tt-page .tt-sale p{max-width:76ch;margin-top:8px}
+.tt-guest-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid var(--line)}
+.tt-guest-top .word{font-weight:800;letter-spacing:-.04em}
+.tt-guest-top .tt-toggle{margin-left:auto;width:42px;height:42px}
+.tt-guest-top a:last-child{font-size:14px;font-weight:700}
+.tt-guest main{padding-block:28px}
+.bb-login .tt-open{display:flex;justify-content:flex-start;gap:8px;margin-top:22px;border-top:1px solid var(--line);padding:20px 0 4px;font-size:15px;font-weight:700}
+@media(max-width:960px){
+  .tt-page li{display:block}
+  .tt-page li::before{display:block;margin-bottom:12px}
+  .tt-page h3{margin-bottom:6px}
+}
+@media(max-width:740px){
+  .tt-page .tt-hero{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 0 24px}
+  .tt-page h1{font-size:clamp(48px,13vw,78px);margin:20px 0 16px}
+  .tt-page .tt-lead p{max-width:55ch}
+  .tt-page .tt-preview{width:min(100%,520px);justify-self:center}
+  .tt-page #tt-example{min-height:8.1em}
+  .tt-page ol{grid-template-columns:1fr;gap:24px;margin-top:20px}
+  .tt-page li{display:grid}
+  .tt-page h3{margin:0}
+  .tt-sale summary{font-size:15px}
+  .tt-guest-top{padding:10px 0;gap:10px}
+  .tt-guest-top .word{font-size:18px}
+}
+@media(max-width:380px){
+  .tt-picker{gap:6px}
+  .tt-picker button{font-size:12px}
+  .tt-page .jr-label{font-size:11px;gap:8px}
+  .tt-page .jr-label:before{width:18px}
+  .tt-guest-top .logo{display:none}
+}
+
 @media(min-width:1100px){.jr-cards:has(a[href="#tester-guide"]){grid-template-columns:repeat(5,minmax(0,1fr));gap:2%}.jr-cards .jr-label{white-space:normal;overflow-wrap:anywhere}}

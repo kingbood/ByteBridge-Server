@@ -1,4 +1,5 @@
 import {packGpuTimeline} from "../app/gpu-timeline.js"
+import {isNewListing} from "../app/api/market.js"
 import {bbApplyModel} from "../app/model-review.js";
 import {bbSellerPlan,bbSamePlan,bbCardData} from "../app/order-profile.js"
 import {calibration} from "./calibration.mjs"
@@ -6,8 +7,11 @@ import {unpackPhotos,packPhotos} from "../app/photos.js"
 import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,sign,verify} from 'node:crypto'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {compare,identity,hasUnit} from '../app/identity.js'
+import {cleanFirmwareFacts,firmwareFields,validFirmware} from '../app/firmware.js'
+import {sessionBinding} from './device-binding.mjs'
 import {assessCondition} from '../app/condition.js'
-import {validGlRows,gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,gpuWarmupLimit,validGpuTimeline,profiles,bbLevelDurations,gpuWidths,validCycle,memoryFields,boardFields} from '../app/tester-profile.js'
+import {validBoardEvidence} from '../app/tester-profile.js'
+import {validGlRows,gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,gpuWarmupLimit,validGpuTimeline,profiles,bbLevelDurations,gpuWidths,validCycle,fullCpuPlan,fullRamPlan,memoryFields,boardFields} from '../app/tester-profile.js'
 export {profiles}
 // A four-hour memory test reports up to 19,202 sensor records. Keep
 // checkpoints small even though the final signed envelope can be larger.
@@ -67,7 +71,7 @@ export {measuredLoadTimes}
 // also appear in older signed reports. Do not silently upgrade those.
 function reportPlan(r,j,seller){
   const plan=r?.plan
-  check(object(plan)&&plan.kind===j.kind&&[false,undefined].includes(plan.dxProbe))
+  check(object(plan)&&plan.kind===j.kind&&[false,undefined].includes(plan.dxProbe)&&fullCpuPlan(plan)&&fullRamPlan(plan))
   const level=plan.level===undefined?0:plan.level
   check(Number.isInteger(level)&&level>=0&&level<=3&&(r.level===undefined||r.level===level))
   if(level)check(plan.write===false&&plan.seconds===bbLevelDurations[j.kind][level-1])
@@ -100,13 +104,13 @@ function validate(r,j,now){
   const grace=(disk(j.kind)||j.kind==='mb')&&j.level?20:5
   const warmup=gpuWarmupSeconds(j.kind,r?.results)
   const total=j.seconds+warmup
-  check([false,undefined].includes(r?.plan?.scenario)&&[false,undefined].includes(r?.plan?.localSensors)&&
-    r?.plan?.cpuProfile==null&&[0,undefined].includes(r?.plan?.cpuThreads))
+  check([false,undefined].includes(r?.plan?.scenario)&&[false,undefined].includes(r?.plan?.localSensors))
   check(r?.version==='0.8.0'&&[false,undefined].includes(r.plan?.extended)&&[false,undefined].includes(r.plan?.combined)&&r.plan?.kind===j.kind&&r.plan.seconds===j.seconds&&typeof r.plan.write==='boolean'&&(!r.plan.write||j.kind==='ssd'))
   check(['completed','incomplete','fault'].includes(r.state)&&bound(r.model,512)&&bound(r.vendor,128)&&bound(r.reason,2048))
   check([r.passes,r.errors].every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=total+grace)
   check(object(r.facts)&&Object.keys(r.facts).length<=1024&&Object.entries(r.facts).every(([k,v])=>k.length<=128&&bound(v,512)))
   check(object(r.results)&&Object.keys(r.results).length<=1024&&Object.entries(r.results).every(([k,v])=>k.length<=128&&Number.isFinite(v)))
+  check(validBoardEvidence({kind:j.kind,state:r.state,values:r.results}),400,'Не совпадают данные опроса платы или отметки о разъёмах')
   check(Array.isArray(r.missing)&&r.missing.length<256&&r.missing.every(s=>bound(s,512)))
   check(r.unitHash==null||validKey(r.unitHash))
   const start=Date.parse(r.started),end=Date.parse(r.finished)
@@ -115,6 +119,7 @@ function validate(r,j,now){
   checkSamples(r.samples,total,grace)
   if(r.state!=='completed')return
   const p=r.results,k=j.kind
+  check(validFirmware({kind:k,values:p,facts:r.facts}),400,'Неполные или противоречивые данные VBIOS')
   check(!r.errors&&r.model.trim()&&validKey(r.configuration)&&validKey(r.snapshot))
   const peaks={}
   for(const sample of r.samples)for(const field of fields)if(Number.isFinite(sample[field]))peaks[field]=Math.max(peaks[field]??0,sample[field])
@@ -234,16 +239,18 @@ function summary(r,j,id,now,live){
   const peaks={}
   for(const s of r.samples)for(const k of fields)if(!((s.phase==="render"||s.phase==="gpuWarmup")&&k==="rate")&&Number.isFinite(s[k]))peaks[k]=Math.max(peaks[k]??0,s[k])
   const incomplete=!live&&r.state==='completed'
-  return {id,...(j.kind==="gpu"&&values.dualApi===1?{gpuChart:packGpuTimeline(r)}:{}),signed:true,identified:hasUnit({unit:r.unitHash}),version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,...(j.level?{level:j.level}:{}),elapsed:r.elapsed,
+  const facts=j.kind==='gpu'?cleanFirmwareFacts(r.facts):r.facts
+  const identified=hasUnit({kind:j.kind,version:r.version,facts,unit:r.unitHash})
+  return {id,...(j.kind==="gpu"&&values.dualApi===1?{gpuChart:packGpuTimeline(r)}:{}),signed:true,identified,version:r.version,kind:j.kind,model:r.model,seconds:j.seconds,...(j.level?{level:j.level}:{}),elapsed:r.elapsed,
     state:incomplete?'incomplete':r.state,reason:incomplete?'Не получены все контрольные замеры. Нужна ручная проверка.':r.reason,
     finished:now,passes:r.passes,errors:r.errors,values,peaks,absent:r.missing,missingCount:r.missing.length,
-    facts:Object.fromEntries(Object.entries(r.facts).filter(([k])=>{
+    facts:Object.fromEntries(Object.entries(facts).filter(([k])=>{
       if(k==="Серийный номер платы")return r.facts[k]==="Прочитан и скрыт"
       if(j.kind==='mb'&&j.level&&boardFields.includes(k))return false
-      return displayFields.includes(k)||memoryFields.test(k)
+      return displayFields.includes(k)||memoryFields.test(k)||j.kind==='gpu'&&firmwareFields.includes(k)
     }))}
 }
-export function ledger(db,key,clock=Date.now){
+export function ledger(db,key,clock=Date.now,lookupFirmware=()=>null){
   const photoUrl=(lot,value)=>packPhotos(unpackPhotos(value).map(src=>'/photos/'+lot+'?v='+hash(src).slice(0,20)))
   db.function('bb_photo_url',{deterministic:true},photoUrl)
   const pub=createPublicKey(key),get=(q,...p)=>db.prepare(q).get(...p),run=(q,...p)=>db.prepare(q).run(...p)
@@ -257,6 +264,7 @@ export function ledger(db,key,clock=Date.now){
    CREATE INDEX IF NOT EXISTS unit_lot ON issued_units(token,lot);
    CREATE TABLE IF NOT EXISTS recovery_ticks(job TEXT,seq INTEGER,sec REAL,PRIMARY KEY(job,seq));
    CREATE TABLE IF NOT EXISTS recovery_keys(job TEXT PRIMARY KEY,binding TEXT,paused REAL DEFAULT 0);
+   CREATE TABLE IF NOT EXISTS device_bindings(job TEXT PRIMARY KEY,digest TEXT,proof TEXT);
    CREATE TABLE IF NOT EXISTS recovery_breaks(job TEXT,request TEXT,stamp INTEGER,atSec REAL,offset INTEGER,seq INTEGER,discarded TEXT,proof TEXT,PRIMARY KEY(job,request));
    CREATE TABLE IF NOT EXISTS ticks(job TEXT,seq INTEGER,stamp INTEGER,digest TEXT,count INTEGER,PRIMARY KEY(job,seq));
    CREATE TABLE IF NOT EXISTS attestations(id TEXT PRIMARY KEY,job TEXT UNIQUE,lot TEXT,ord TEXT,actor TEXT,stamp INTEGER,
@@ -276,7 +284,8 @@ export function ledger(db,key,clock=Date.now){
   }
   const cal=calibration(db,{clock,read,audit,pepper,check})
   function validListing(lot,d){
-    const s=d.hardwareCheck,record=s&&read(s.id)
+    if(isNewListing(d))return false
+    const s=d.hardwareCheck,record=s&&typeof s.id==='string'&&read(s.id)
     return !!record&&record.a.lot===lot&&!record.a.order&&equal(s,record.a.summary)&&d.cat===s.kind&&
       (s.state!=='completed'||d.name===s.model)
   }
@@ -294,7 +303,12 @@ export function ledger(db,key,clock=Date.now){
   }
   function validConfirmation(order,pin,latest){
     const active=get('SELECT 1 FROM jobs WHERE ord=? AND received IS NULL AND expires>?',order.id,clock())
-    return !active&&validOrder(order,pin,latest)&&bbSamePlan(read(pin.saleRef).a.summary,latest.summary)
+    if(active||!validOrder(order,pin,latest))return false
+    // Keep old signatures readable, but apply the current comparison rules
+    // when a past MATCH is about to authorize a transaction.
+    const seller=read(pin.saleRef),buyer=read(latest.id)
+    return !!seller&&!!buyer&&bbSamePlan(seller.a.summary,latest.summary)&&
+      compare({...seller.a.summary,unit:seller.unit},{...buyer.a.summary,unit:buyer.unit}).comparison==='MATCH'
   }
   function target(actor,ref,purpose){
     check(purpose==='sale'||purpose==='recheck')
@@ -304,7 +318,7 @@ export function ledger(db,key,clock=Date.now){
       get("SELECT * FROM lots WHERE id=? AND seller=? AND state='draft'",ref,actor)
     check(row&&!get('SELECT blocked FROM members WHERE id=?',actor)?.blocked,403)
     const d=JSON.parse(row.data)
-    check(Object.hasOwn(profiles,d.cat))
+    check(!isNewListing(d)&&Object.hasOwn(profiles,d.cat))
     if(buyer)check(row.saleRef===d.hardwareCheck?.id&&validSale(row.id),409,'Исходный паспорт не подтверждён')
     return {lot:row.id,ord:buyer?ref:null,sale:row.saleRef??null,kind:d.cat}
   }
@@ -327,13 +341,15 @@ export function ledger(db,key,clock=Date.now){
     audit(actor,'tester-'+purpose,ref)
     return {ticket,job,kind,expires:now+900000}
   }
-  function claim({ticket,publicKey,build}){
+  function claim({ticket,publicKey,build,deviceProof}){
+    check(deviceProof===undefined||deviceProof===1)
     check(typeof ticket==='string'&&/^[a-f0-9]{48}$/.test(ticket))
     parseKey(publicKey)
     const now=clock(),nonce=token()
     const j=get("UPDATE jobs SET claimed=?,challenge=?,nonce=?,pub=?,ticket=NULL WHERE ticket=? AND expires>? AND claimed IS NULL RETURNING *",
        now,nonce,nonce,publicKey,hash(ticket),now)
     current(j)
+    if(deviceProof===1)run('INSERT INTO device_bindings(job) VALUES(?)',j.id)
     const seller=j.ord?read(j.sale).a.summary:null
     const sellerPlan=seller&&(j.kind==='gpu'||seller.level)?bbSellerPlan(seller):undefined
     check(sellerPlan!==null,409,"В паспорте нет параметров проверки")
@@ -349,7 +365,11 @@ export function ledger(db,key,clock=Date.now){
     if(j.ord||s.state!=='completed')return {}
     const code=j.kind.toUpperCase()+'-'+new Date(s.finished).getUTCFullYear()+'-'+j.lot.replaceAll('-','').slice(0,12).toUpperCase()
     const {grade,score,stars}=s.condition||{}
-    return {face:{code,finished:s.finished,grade,score,stars}}
+    // The local catalogue and the service can have different revisions.
+    // Only the independently looked up reference may label a signed card.
+    const ref=s.firmwareReference?.status
+    const firmware=j.kind==="gpu"?{vbios:["match","different"].includes(ref)?ref:"unknown"}:{}
+    return {face:{code,finished:s.finished,grade,score,stars,sessionBound:s.sessionBound===true,...firmware}}
   }
   function receive({payload,signature},tick){
     check(bound(payload,tick?65536:reportBytes)&&bound(signature,96))
@@ -368,6 +388,11 @@ export function ledger(db,key,clock=Date.now){
     }
     current(j)
     const recovery=get('SELECT * FROM recovery_keys WHERE job=?',j.id)
+    const commitment=get('SELECT * FROM device_bindings WHERE job=?',j.id)
+    if(tick&&commitment){
+      check(validKey(m.unitBinding)&&(!commitment.digest||commitment.digest===m.unitBinding),409,
+        'Устройство или профиль изменились после первого контрольного замера')
+    }
     // Signed resume rotates the chain's nonce. The worker restores only a safe
     // checkpoint for the same plan and device. An uncommitted tail (e.g. hot
     // VRAM that must be repeated) is archived, never credited as active time.
@@ -408,6 +433,8 @@ export function ledger(db,key,clock=Date.now){
         check(m.samples[0].sec>=j.lastSec&&onTime(j.kind,3,sec,activeNow,first,j.lastSec,j.lastAt))
       }
       const nonce=token()
+      if(!j.seq&&commitment)run('UPDATE device_bindings SET digest=?,proof=? WHERE job=?',
+        m.unitBinding,JSON.stringify({payload,signature}),j.id)
       if(!j.seq&&m.binding!=null){
         check(validKey(m.binding))
         run('INSERT INTO recovery_keys(job,binding) VALUES(?,?)',j.id,m.binding)
@@ -425,6 +452,10 @@ export function ledger(db,key,clock=Date.now){
     const r=m.report
     const before=j.ord?read(j.sale):null
     j=reportPlan(r,j,before?.a.summary)
+    if(commitment&&r.state==='completed'&&!(j.kind==='mb'&&!j.level)){
+      check(commitment.digest&&commitment.digest===sessionBinding(j.challenge,r),409,
+        'Идентификаторы или параметры в итоге не совпадают с первым замером')
+    }
     const breaks=db.prepare('SELECT * FROM recovery_breaks WHERE job=? ORDER BY rowid').all(j.id)
     const points=new Map(breaks.map(b=>[b.offset,b.atSec]))
     if(r?.state==='completed'){
@@ -463,6 +494,9 @@ export function ledger(db,key,clock=Date.now){
     const live=j.kind==='mb'&&!j.level||(m.last===j.nonce&&m.seq===j.seq&&ticks.length>0&&elapsed>=j.lastSec-.5&&
       elapsed-j.lastSec<checkpointGap(j.kind,j.level)&&activeNow-ticks[0].stamp>=elapsed*1000-10000&&activeNow-j.lastAt<=120000)
     const id=randomUUID(),s=summary(r,j,id,now,live)
+    s.sessionBound=!!(commitment?.digest&&live&&s.state==='completed'&&sessionBinding(j.challenge,r)===commitment.digest)
+    const ref=lookupFirmware(s,now)
+    if(ref)s.firmwareReference=ref
     s.condition=assessCondition(s)
     cal.attach(j.id,s,r.plan.write)
     if(s.state==='completed')check(s.condition.score!==null||s.condition.limited===true,400,'Некорректные данные для оценки состояния')
@@ -471,8 +505,9 @@ export function ledger(db,key,clock=Date.now){
     const dedupe=s.state==='completed'&&r.samples.length>=8?samplesHash:null
     if(dedupe)check(!get('SELECT id FROM attestations WHERE sampleHash=?',dedupe),409,'Повтор набора измерений')
     const verdict=j.ord?compare({...before.a.summary,unit:before.unit},{...s,unit:r.unitHash}):null
-    const evidence=JSON.stringify({report:r,ticks,...(breaks.length?{breaks}:{}),challenge:j.challenge,clientKey:j.pub,proof:signature,body:payload})
-    const device=hasUnit({unit:r.unitHash})?hash(JSON.stringify([j.lot,j.kind,r.unitHash])):null
+    const evidence=JSON.stringify({report:r,ticks,...(breaks.length?{breaks}:{}),challenge:j.challenge,clientKey:j.pub,
+      ...(commitment?.proof?{firstCheckpoint:JSON.parse(commitment.proof)}:{}),proof:signature,body:payload})
+    const device=s.identified?hash(JSON.stringify([j.lot,j.kind,r.unitHash])):null
     const receipt={schema:1,id,job:j.id,actorHash:hash(j.actor),lot:j.lot,order:j.ord,original:j.sale,stamp:now,
       device,configuration:hash(JSON.stringify(identity(s))),health:hash(JSON.stringify([samplesHash,r.results,r.errors])),
       evidenceHash:hash(evidence),summary:s,verdict,live,ticks:ticks.length,source:j.ord?'buyer-controlled':'seller-controlled'}

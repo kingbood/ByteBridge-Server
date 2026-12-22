@@ -1,8 +1,10 @@
 import { checkedTime, metrics } from "./passport.js";
+import { isNewListing } from "./api/market.js";
 
 export function matchesDiagnostics(p, filters) {
   const { condition, maxTemp, memory, since, passport, test } = filters;
   if (condition && condition !== (p.condition || "Б/у")) return false;
+  if (isNewListing(p)) return !since&&!maxTemp&&!memory&&(!passport||passport==="none")&&(!test||test==="untested");
   const stamp = checkedTime(p);
   if (since && (!stamp || stamp < Date.parse(since + "T00:00:00+03:00"))) return false;
   if (passport && passport !== (p.report || p.hardwareCheck || p.laptopReport ? "report" : p.seller === "demo" ? "example" : "none")) return false;

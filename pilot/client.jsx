@@ -3,6 +3,11 @@ import React,{useState,useEffect} from "react"
 import {createRoot} from "react-dom/client"
 import Shop from "./app/shop.jsx"
 import {TesterCard} from "./app/tester.jsx"
+import {TesterLanding} from "./app/tester-landing.jsx"
+import {TesterGuide} from "./app/tester-guide.jsx"
+import {isPublicTester} from "./app/tester-download.js"
+import Logo from "./app/logo.jsx"
+import {Moon,Sun} from "lucide-react"
 const app=createRoot(document.getElementById("bytebridge"))
 window.byteBridgeAsset=path=>path
 window.byteBridgeFetch=async(path,init)=>{
@@ -61,7 +66,7 @@ window.bbPages={
     }
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
     track(lot.id,data.job)
-    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.6.48","ByteBridge-"+data.ticket+".exe",onDownload)
+    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.6.49","ByteBridge-"+data.ticket+".exe",onDownload)
   }
 }
 function Recovery({value}){
@@ -88,6 +93,11 @@ function OTP({required=false}){
   return <label>Код из приложения{required?'':' · только для администратора'}<input name="otp" autoComplete="one-time-code" inputMode="numeric" placeholder="6 цифр" pattern="[0-9]{6}" required={required}/></label>
 }
 function Login(){
+  useEffect(()=>{
+    const visit=()=>{if(isPublicTester(location.hash))location.reload()}
+    window.addEventListener("hashchange",visit)
+    return ()=>window.removeEventListener("hashchange",visit)
+  },[])
   const [policy,setPolicy]=useState({invite:true,registration:true})
   useEffect(()=>{request('/registration').then(setPolicy).catch(()=>{})},[])
   const [action,mode]=useState('login'),[busy,lock]=useState(false),[error,message]=useState(""),[code,save]=useState('')
@@ -124,6 +134,7 @@ function Login(){
       </form>
       <button className="link" disabled={busy||(!signup&&!reset&&!policy.registration)} onClick={()=>{mode(signup||reset?'login':'register');message("")}}>{signup||reset?"У меня есть профиль":!policy.registration?"Регистрация закрыта":policy.invite?"Регистрация по приглашению":"Зарегистрироваться"}</button>
       {!signup&&!reset&&<button className="link" disabled={busy} onClick={()=>{mode('reset');message('')}}>Забыли пароль?</button>}
+      {!signup&&!reset&&<a className="tt-open" href="#tester">ByteBridge Tester · Скачать без входа →</a>}
       </>}
     </article>
     <aside><img src="/gpu-hero.webp" alt=""/><p>01 &nbsp; / &nbsp; Сверка устройства с паспортом</p></aside>
@@ -203,6 +214,39 @@ function Market({admin,notice}){
   if(account)return <Access admin={admin} notice={notice} close={()=>show(false)}/>
   return <><div className="bb-status">Закрытая бета · Без платежей <button onClick={()=>show(true)}>Доступ</button> <button onClick={async()=>{await request("/auth/logout",{});sessionStorage.clear();location.replace("/");location.reload()}}>Выйти</button></div><Shop/></>
 }
+// Public documentation and the generic installer only. Do not mount Shop,
+// request account data or resume any pending jobs on these two guest routes.
+function PublicTester(){
+  const [route,show]=useState(location.hash)
+  const [dark,theme]=useState(()=>{try{return localStorage.getItem("bytebridge.guide.theme")!=="light"}catch{return true}})
+  useEffect(()=>{
+    document.documentElement.classList.toggle("dark",dark)
+    try{localStorage.setItem("bytebridge.guide.theme",dark?"dark":"light")}catch{}
+  },[dark])
+  useEffect(()=>{
+    const visit=()=>{
+      if(!isPublicTester(location.hash))return location.reload()
+      show(location.hash)
+      window.scrollTo(0,0)
+    }
+    window.addEventListener("hashchange",visit)
+    return ()=>window.removeEventListener("hashchange",visit)
+  },[])
+  const guide=route==="#tester-guide"
+  useEffect(()=>{document.title=guide?"Как проверить свой ПК — ByteBridge Tester":"ByteBridge Tester — бесплатная диагностика ПК для Windows"},[guide])
+  const go=key=>{location.hash=key}
+  return <div className="site tt-guest" data-screen={route.slice(1)}>
+    <div className="wrap tt-guest-top">
+      <a className="word" href="#tester"><Logo/><b><span className="brand-byte">Byte</span><span className="brand-bridge">Bridge</span></b></a>
+      <button className="tt-toggle" aria-label={dark?"Светлая тема":"Тёмная тема"} onClick={()=>theme(!dark)}>
+        {dark?<Sun size={20}/>:<Moon size={20}/>}
+      </button>
+      <a href="/">Войти</a>
+    </div>
+    <main className="wrap">{guide?<TesterGuide go={go} fromTester/>:<TesterLanding go={go} guest/>}</main>
+  </div>
+}
 const certificate=location.hash.match(/^#certificate\/([a-f0-9-]{36})$/)?.[1]
 if(certificate)app.render(<Certificate id={certificate}/>)
+else if(isPublicTester(location.hash))app.render(<PublicTester/>)
 else request("/auth/me").then(me=>app.render(<Market admin={me.admin} notice={me.notice}/>)).catch(()=>app.render(<Login/>))

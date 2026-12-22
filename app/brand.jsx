@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { BookOpen, Box, Store, Info } from "lucide-react";
+import { BookOpen, Box, Store, Info, Activity } from "lucide-react";
 import {colorFor} from "./brand-identity.js";
 import marks from "./marks.json";
 import masks from "./brand-masks.json";
@@ -150,6 +150,14 @@ function wave(canvas, from, to, transitioning) {
 }
 export function BrandHeader({ brand, go, screen }) {
   const baseColor = "#1f73c2";
+  const sections = useRef(null);
+  useEffect(() => {
+    const bar = sections.current, tab = bar?.querySelector(".active");
+    if (!tab || bar.scrollWidth <= bar.clientWidth) return;
+    const view = bar.getBoundingClientRect(), current = tab.getBoundingClientRect();
+    if (current.right > view.right || current.left < view.left)
+      bar.scrollLeft += (current.left + current.right - view.left - view.right) / 2;
+  }, [screen, brand]);
   const color = brand ? colorFor(brand) : baseColor;
   const prev = useRef(color),
     ref = useRef(null);
@@ -172,15 +180,18 @@ export function BrandHeader({ brand, go, screen }) {
     >
       <canvas ref={ref} aria-hidden="true" />
       <div className="wrap row">
-        <div className="stripnav">
+        <div className="stripnav" ref={sections} role="navigation" aria-label="Разделы ByteBridge">
           {[
             [Store, "Объявления", "home"],
             [Box, "Конфигуратор", "build"],
+            [Activity, "ByteBridge Tester", "tester"],
             [BookOpen, "Журнал", "hub"],
             [Info, "О ByteBridge", "about"],
           ].map(([Icon, title, key]) => (
             <button
               key={key}
+              aria-current={screen === key ? "page" : undefined}
+              aria-label={title}
               className={
                 screen === key ||
                 (key === "hub" && ["pc-guide", "notebook-guide", "why-bytebridge", "gpu-guide", "tester-guide"].includes(screen)) ||
@@ -191,7 +202,7 @@ export function BrandHeader({ brand, go, screen }) {
               onClick={() => go(key)}
             >
               <Icon size={18} />
-              {title}
+              {key === "tester" ? <><span className="tt-nav-full">{title}</span><span className="tt-nav-short">Тестер</span></> : title}
             </button>
           ))}
         </div>

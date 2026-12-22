@@ -68,11 +68,12 @@ test('Closed beta consent, second factor, recovery, session revocation and delet
   db.exec("UPDATE orders SET state='done'")
   db.prepare("INSERT INTO jobs(id,actor,lot,claimed,expires) VALUES('test',?,'lot',?,?)").run(id,time,time+30000)
   db.exec("INSERT INTO recovery_keys(job,binding) VALUES('test','session')")
+  db.exec("INSERT INTO device_bindings(job,digest) VALUES('test','stamp')")
   await req('/auth/delete',del,409,next.cookie)
   time+=60001
   await req('/auth/delete',del,200,next.cookie)
   await req('/auth/me',null,401,next.cookie)
-  for(const name of ['members','accounts','lots','orders','account_auth','jobs','recovery_keys']){
+  for(const name of ['members','accounts','lots','orders','account_auth','jobs','recovery_keys','device_bindings']){
     assert.equal(db.prepare('SELECT count(*) n FROM '+name).get().n,['members','accounts','account_auth'].includes(name)?1:0)
   }
 })

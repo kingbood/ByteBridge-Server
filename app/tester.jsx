@@ -10,7 +10,9 @@ import { QRCodeSVG } from "qrcode.react";
 import { measurementRows, missingText } from "./tester-metrics";
 import { bbLevelDurations, validCycle, currentTester } from "./tester-profile.js";
 import { assessCondition } from "./condition.js";
-import { evidence, stageReadings } from "./tester-evidence.js";
+import { evidence, stageReadings, trustGaps } from "./tester-evidence.js";
+import { diskSmart, diskLife, diskRead } from "./disk-evidence.js";
+import { boardPorts, boardScope, inventoryScope, boardNotice } from "./board-evidence.js";
 
 export function usesTester(kind) {
   return typeof window!=="undefined" && !!globalThis.bbPages?.supported(kind);
@@ -74,7 +76,7 @@ export function LaunchPanel({busy,waiting,answer,recheck,start,download,notebook
       Если это не помогло, закройте тестер и скачайте установщик выше. Запустите его без переименования. Он откроет эту проверку.
      </div>:
      waiting && <div role="status" className="bb-waiting">{answer==="pending"?"Ждём ответа тестера.":"Ожидаем результат."} Оставьте вкладку открытой. {globalThis.bbPages?.pilot&&!notebook?"Во время диагностики потребуется интернет.":"Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge."}</div>}
-    <small>Windows 10/11 x64 · 1.6.48 · Тестовая сборка без цифровой подписи</small>
+    <small data-build="Windows 10/11 x64 · 1.6.49">ByteBridge Tester 1.0 · Windows 10/11 x64 · EXE без цифровой подписи Windows</small>
   </section>;
 }
 const durations={gpu:"31 / 56 / 101 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
@@ -136,20 +138,20 @@ const topics={
   heat:["Температура и охлаждение",/^(temp|hotspot|memoryC|rpm|idleC|meanC|stopC|hotspotStopC|vramStopC|marginC|tempSamples|minTjMarginC|clockChangePct|thermalFlags|throttleReads|powerFlags|slowdownFlags|sensorLosses)$|°C|Пик |Запас до остановки|Датчик температуры|Контроль троттлинга|PawnIO|Термодатчики DIMM/],
   vram:["Видеопамять",/VRAM|Видеопамять|памяти|[пП]амять|memoryMhz|memoryC|gpuMemoryBusyPeakPct|gpuVramPeakUsedMiB|gpuMemoryBusBits|vram/],
   type:["Тип и параметры памяти",/памяти|[пП]амять|memoryMhz|gpuMemoryBusBits|Видеопамять|VRAM, МиБ/],
-  buffer:["Проверенный объём",/Буфер|bufferMiB|vram|ramPatterns|ramVerifiedMiB|ramInversions|ramRestoredMiB|available|Глобальная память|Видеопамять|Объём|ОЗУ, МиБ/],
-  passes:["Проходы по памяти",/проход|Проход|vram|ramErrors|ramPatterns|ramVerifiedMiB|ramInversions|ramRestoredMiB|Буфер|bufferMiB|Длительность/],
+  buffer:["Проверенный объём",/Буфер|bufferMiB|vram|^ram[A-Z]|commitMinMiB|available|Глобальная память|Видеопамять|Объём|ОЗУ, МиБ/],
+  passes:["Проходы по памяти",/проход|Проход|vram|ramErrors|ramPatterns|ramCompletedPatterns|ramCheckedMiB|ramVerifiedMiB|ramInversions|ramRestoredMiB|Буфер|bufferMiB|Длительность/],
   vramErrors:["Сверка видеопамяти",/vram|Ошибки VRAM|Проходы до/],
   speed:["Скорость и нагрузка",/gpuComputeUnits|gpuPcie|gpuCorePeakMv|gpuMemoryBusyPeakPct|stress|rate|Rate|mhz|Mhz|watts|load|Gflops|sha256MiBs|activeSec|benchSec|clockChangePct|Flags|throttleReads|Контроль троттлинга/],
   compute:["Сверка вычислений",/gpuComputeUnits|Errors|integerRuns|cpu.*Checks|Сверки|Пакеты|Ошибки|Gflops|sha256MiBs/],
   processor:["Конфигурация процессора",/Ядра|Потоки|Кэш|Частота|Сокет|workers|mhz|stressMhz|rampSec/],
-  modules:["Модули и настройки",/Модул|Настроено|Паспортная|SPD|ОЗУ|Объём/],
-  ramErrors:["Сверка ОЗУ",/ramErrors|ramPatterns|ramVerifiedMiB|ramInversions|ramRestoredMiB|bufferMiB|fillSec|verifySec|проход|Ошибки|Буфер|Длительность/],
-  disk:["Накопитель",/Производитель|Объём|Прошивка|Интерфейс|SMART|powerOnHours|HealthStatus/],
-  smart:["Состояние SMART",/SMART|smartSamples|HealthStatus|powerOnHours|powerCycles|hostWrites|percentageUsed|mediaErrors|criticalWarning|reallocated|pending|uncorrectable|sataCrcRaw|nvmeWarningMinutes|nvmeCriticalMinutes|readError|availableSpare|spareThreshold|unsafeShutdowns/],
-  wear:["Ресурс и запись",/powerOnHours|powerCycles|hostWrites|percentageUsed|mediaErrors|criticalWarning|writeMiBs|writtenMiB|availableSpare|spareThreshold|unsafeShutdowns/],
-  read:["Выборочное чтение",/sample|fileRead|writtenMiB|writeMiBs|^read|slowReads|extended|Блоки чтения|Ошибки сверки|Длительность/],
-  board:["Конфигурация платы",/Ревизия|BIOS|процессор|RAM|модулей|Производитель/],
-  ports:["Контроллеры и разъёмы",/PCI|USB|SATA|Сеть|Аудио|PnP|pnpGroupErrors|boardPnp|boardObservation/]
+  modules:["Модули и настройки",/Модул|Настроено|Паспортная|SPD|ОЗУ|Объём|ramEccMode/],
+  ramErrors:["Сверка ОЗУ",/ramErrors|ramWhea|ramEccMode|ramPatterns|ramCompletedPatterns|ramCheckedMiB|ramVerifiedMiB|ramInversions|ramRestoredMiB|bufferMiB|fillSec|verifySec|проход|Ошибки|Буфер|Длительность/],
+  disk:["Накопитель",/Производитель|Объём|Прошивка|Интерфейс|SMART|smartBinding|smartSource|diskSectorBytes|powerOnHours|HealthStatus/],
+  smart:["Состояние SMART",/SMART|^smart|HealthStatus|windowsPredictFailure|powerOnHours|powerCycles|host(?:Reads|Writes)|percentageUsed|mediaErrors|criticalWarning|reallocated|pending|uncorrectable|sataCrcRaw|^nvme|^ata|readError|availableSpare|spare|unsafeShutdowns/],
+  wear:["Ресурс и запись",/SMART|^smart|powerOnHours|powerCycles|hostWrites|percentageUsed|ataLifeRemainingPct|mediaErrors|criticalWarning|writeMiBs|writtenMiB|^file|availableSpare|spareThreshold|unsafeShutdowns/],
+  read:["Чтение и задержки",/sample|^file|writtenMiB|writeMiBs|^read|slowReads|extended|^disk4k|diskQueueDepth|diskSectorBytes|Блоки чтения|Ошибки сверки|Длительность/],
+  board:["Конфигурация платы",/Ревизия|BIOS|процессор|RAM|модулей|Производитель|^mb(?!Port|Pnp)/],
+  ports:["Контроллеры и разъёмы",/PCI|USB|SATA|Сеть|Аудио|PnP|pnpGroupErrors|boardPnp|boardObservation|mbPnp|wheaEvents/]
 };
 
 function PassportReport({p,r,toast,example,failure}){
@@ -184,16 +186,19 @@ function ReportPanel({topic,p,r,data,ok,example}){
   const {main,checks,count,score,unit,note}=data;
   const table=list=><div className="pp-table">{list.map(([k,v],i)=><div key={i}><span>{k}</span><b>{v}</b></div>)}</div>;
   const v=r.values, cpu=r.kind==="ram", stats=r.kind==="gpu"||r.kind==="cpu";
+  const disk=["ssd","hdd"].includes(r.kind);
+  const ports=boardPorts(r);
   const temps=Array.from({length:Math.min(30,Math.ceil(r.seconds/60))},(_,i)=>v["minute"+(i+1)]);
   const recorded=temps.filter(Number.isFinite);
   const peak=Math.max(1,...recorded,v.stopC||0);
   const shift=v.rateChangePct;
   const all=topic==="all", proof=r.kind==="gpu"&&v.gpuProof===1;
+  const gaps=example?{names:r.absent,count:r.missingCount}:trustGaps(r);
   if(topic==="missing")return <>
-    <b>Не проверено · {r.missingCount}</b>
-    {r.absent.length>0&&<ul>{r.absent.map((name,i)=><li key={i}>{missingText(name)}</li>)}</ul>}
-    {r.absent.length<r.missingCount&&<p>Остальные пропуски указаны в полном отчёте тестера.</p>}
-    {!r.missingCount&&<p>В отчёте нет отмеченных пропусков. У профиля есть ограничения.</p>}
+    <b>Не проверено · {gaps.count}</b>
+    {gaps.names.length>0&&<ul>{gaps.names.map((name,i)=><li key={i}>{missingText(name)}</li>)}</ul>}
+    {gaps.names.length<gaps.count&&<p>Остальные пропуски указаны в полном отчёте тестера.</p>}
+    {!gaps.count&&<p>В отчёте нет отмеченных пропусков. У профиля есть ограничения.</p>}
   </>;
   if(topic==="adaptive"||topic==="sustained")return <LoadCriterion r={r} topic={topic}/>;
   if(proof&&topic==="benchmark")return <GraphicsBenchmark r={r}/>;
@@ -208,7 +213,14 @@ function ReportPanel({topic,p,r,data,ok,example}){
   const showStages=topic==="cycle"||all;
   const showEvents=modern&&showStages&&r.kind!=="mb";
   const include=key=>(!match||match.test(key))&&(!showEvents||!eventKeys.includes(key));
-  const rows=measurementRows(r,include);
+  const rows=measurementRows(r,key=>include(key)&&!(disk&&/^area\d/.test(key))&&!(r.kind==="mb"&&/^mbPort/.test(key)));
+  if(disk){
+    if(topic==="identity"||topic==="smart"&&!v.smartBinding)rows.push(["Привязка SMART",diskSmart(r).binding]);
+    if(r.kind==="ssd"&&!diskLife(r)&&["smart","wear","all"].includes(topic))rows.push(["Ресурс SSD","Неизвестен"]);
+    if(topic==="wear"&&!v.writtenMiB)rows.push(["Проверка записи","Не выполнялась"]);
+    if(topic==="read"&&!diskRead(r).direct)rows.push(["Прямое чтение","Не подтверждено"]);
+    if(topic==="read"&&!v.disk4kOps&&v.readBlockKiB!==4)rows.push(["Проба 4 КиБ","Нет данных"]);
+  }
   // Keep the derived buffer-to-capacity ratio alongside the raw sensor data.
   for(const [label,value] of main){
     if(!include(label))continue;
@@ -232,6 +244,10 @@ function ReportPanel({topic,p,r,data,ok,example}){
     {showStages&&<>
       {!ok&&<p className="bb-warning">{r.reason||"Профиль не подтверждён полностью. Ниже приведены доступные замеры."}<RecoveryLink report={r}/></p>}
       <Stages r={r}/>
+      {!example&&<p>{r.signed?"Подпись сервера защищает целостность отчёта. "+(r.sessionBound===true?
+        "Параметры устройства совпали с первым контрольным замером.":"Привязка к первому замеру не подтверждена."):
+        "У отчёта нет подписи сервера."} Источник измерений — компьютер участника.</p>}
+      {r.kind==="gpu"&&!proof&&<CardSources r={r}/>}
       {proof&&<>
         <p>Итог относится только к этим условиям. Скрытые неисправности могут остаться незамеченными.</p>
         <details><summary>Карта и источники</summary><CardSources r={r}/></details>
@@ -248,7 +264,7 @@ function ReportPanel({topic,p,r,data,ok,example}){
       {modern&&(cpu||stats)&&<p>Время включает паузы на охлаждение.</p>}
     </>}
     {topic==="identity"&&<>
-        {proof&&<CardSources r={r}/>}
+        {r.kind==="gpu"&&<CardSources r={r}/>}
         {table([...(proof?[]:[["Модель",r.model||"Нет данных"]]),[proof||globalThis.bbPages?.pilot?"Версия формата отчёта":"Версия тестера",r.version||"Архив"],
           ["Отпечаток экземпляра",unit?"Доступен для сверки":"Нет данных"],["Серийный номер",r.facts["Серийный номер платы"]||"Не опубликован"],
           ...(r.kind==="gpu"?[["3DMark Time Spy","Не запускался"],["Часы работы","Нет счётчика в отчёте"],["Деградация","Нельзя измерить за один тест"]]:[])])}
@@ -258,6 +274,18 @@ function ReportPanel({topic,p,r,data,ok,example}){
       {ok&&r.signed&&["published","reserved","sold"].includes(p.state)&&<CertificateLink id={r.id}/>}
     </>}
     {proof&&topic==="speed"&&<ClockHistory r={r}/>}
+    {r.kind==="mb"&&topic==="board"&&<p>{inventoryScope}</p>}
+    {r.kind==="mb"&&(topic==="ports"||all)&&<>
+      <b>Разъёмы и функции · отметки участника</b>
+      {ports?.rows.length?<><p>{boardScope}</p>
+        {ports.failed.length>0&&<p className="bb-warning">Не работают при повторной проверке — {ports.failed.map(p=>p.label).join(", ")}.</p>}
+        {table(ports.rows.map(p=>[p.label,p.text]))}
+        <p>Оценка снижается на 10 баллов за каждую отмеченную неисправность, суммарно до 50 баллов. Пропуски не снижают балл.</p>
+      </>:<p>Отметок нет. Сверьте нужные разъёмы при получении.</p>}
+      {topic==="ports"&&<><b>Данные Windows</b>
+        {boardNotice(r)&&<p className="bb-warning">{boardNotice(r)}</p>}
+        <p>События Windows относятся ко всей системе. Они не указывают на конкретный неисправный разъём.</p></>}
+    </>}
     {proof&&topic==="type"&&<p>Источник данных о типе памяти — {r.facts["Источник типа памяти"]||"не указан"}.</p>}
     {proof&&(topic==="heat"||all)&&<TemperatureHistory r={r} withLoad={all}/>}
     {!proof&&(topic==="heat"||all)&&recorded.length>0&&<figure className="bb-temperatures">
@@ -274,7 +302,15 @@ function ReportPanel({topic,p,r,data,ok,example}){
         <p>Данных о троттлинге нет.</p>}
       {Number.isFinite(v.clockChangePct)&&<p>Сравниваем частоты в начале и конце теста.</p>}
     </>}
-    {modern&&["ssd","hdd"].includes(r.kind)&&["read","all"].includes(topic)&&<p>Отмечены задержки от 250 мс. Возможна фоновая нагрузка.</p>}
+    {disk&&["read","all"].includes(topic)&&<>
+      {v.slowReads>0&&<p>Запросов от 250 мс — {v.slowReads}. На задержки могла повлиять фоновая нагрузка.</p>}
+      {Number.isFinite(v.readP99Ms)&&<p>Задержка p99 показывает, сколько времени хватило для 99 % запросов основного чтения.</p>}
+      {v.readAreas>0&&<details><summary>Чтение по зонам · {v.readAreas} из 16</summary>
+        <p>Диск разделён на 16 частей. Запросы в каждой части ещё не означают, что прочитаны все данные.</p>
+        {table(Array.from({length:16},(_,i)=>["Зона "+(i+1),v["area"+i+"Ops"]>0&&Number.isFinite(v["area"+i+"MaxMs"])?
+          v["area"+i+"Ops"].toLocaleString("ru-RU")+" зап. · пик "+v["area"+i+"MaxMs"].toLocaleString("ru-RU")+" мс":"Нет замеров"]))}
+      </details>}
+    </>}
     {showStages&&<details><summary>О проверке</summary><p>{note}</p></details>}
     {showEvents&&<SystemEvents r={r}/>}
     {!proof&&showStages&&rows.length>0&&<b>Измерения</b>}

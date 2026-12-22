@@ -1,4 +1,9 @@
 import {CardSources,MemoryResult} from "./gpu-details";
+import {firmwareStatus} from "./firmware.js";
+import {diskLife} from "./disk-evidence.js";
+import {boardOverview,boardPorts,boardNotice} from "./board-evidence.js";
+import {trustGaps} from "./tester-evidence.js";
+import {unitReported} from "./identity.js";
 import {LoadChart,LoadCriterion,TemperatureHistory} from "./load-chart";
 import {RecoveryLink} from "./recovery-link";
 import React, { useId, useState } from "react";
@@ -34,13 +39,15 @@ function summaryRows(r,data){
       ["Стресс-тест",duration(r.elapsed)]];
     case "ram": return [...rows,field("Модулей"),field("Буфер ОЗУ"),field("Полных проходов"),field("Ошибки ОЗУ"),field("Пик DIMM"),
       field("Пик CPU"),field("Запас до остановки"),field("Настроено 1, MT/s","Модуль 1 · MT/s"),["Стресс-тест",duration(r.elapsed)]];
-    case "mb": return [...rows,...data.main.map(([label,value])=>[
-      ({"Установленный процессор":"Процессор","Слоты RAM по SMBIOS":"Слоты ОЗУ","Опрошено устройств PnP":"Устройства PnP","Ошибки групп PnP":"Ошибки PnP"})[label]||label,value
-    ]),["Проверка портов","Вручную"]];
+    case "mb": return [...rows,...data.main.slice(0,8).map(([label,value])=>[
+      ({"Установленный процессор":"Процессор","Слоты RAM по SMBIOS":"Слоты ОЗУ","Опрошено устройств PnP":"Устройства PnP","Ошибки групп PnP":"Ошибки в группах PnP"})[label]||label,value
+    ]),["Проверка портов",boardOverview(r),"ports"],...data.main.slice(8).map(([label,value])=>[label,value,/PnP|групп платы/.test(label)?"ports":"board"])];
     default: return [...rows,["Объём",volume>0?num(Math.round(volume/1e9))+" ГБ":"Нет данных"],
-      field("SMART"),field("Наработка"),peak,field("Интерфейс"),field("Чтение выборки",r.level===3?"Полное чтение":"Чтение выборки"),field("Прочитано выборочно",r.level?"Уникально прочитано":"Прочитано выборочно"),
-      ...(r.kind==="ssd"?[field("Использовано ресурса"),field("Ошибки носителя")]:
-      [field("Переназначенные секторы","Переназначено"),["Ожидают / сбойные",num(r.values.pending)+" / "+num(r.values.uncorrectable)]])];
+      field("SMART"),field("Наработка"),peak,field("Интерфейс"),field("Охват диска"),field("Без повторов"),
+      ...(r.kind==="ssd"?[field(diskLife(r)?.label??"Ресурс SSD"),field("Ошибки носителя")]:
+      [field("Переназначенные секторы","Переназначено"),["Ожидают / сбойные",num(r.values.pending)+" / "+num(r.values.uncorrectable)]]),
+      [...field("Скорость чтения","Чтение без пауз"),"read"],[...field("4 КиБ"),"read"],[...field("Задержка p99"),"read"],
+      ["Сверка номера с Windows",r.values.smartBinding===2?"Подтверждена":"Не подтверждена","identity"]];
   }
 }
 
@@ -73,7 +80,7 @@ function NotebookDetails({book,topic}){
   {topic==="condition"&&book.header.level!=null&&<p>Учитываем слабейший компонент и неисправности. Для класса нужны все оценки и ёмкость батарей от 80%. Пропуски осмотра балл не снижают.</p>}
   {topic==="missing"&&book.header.level!=null&&<p>По одному устройству каждого типа. Экран и разъёмы проверяет продавец.</p>}
   {table(topic)}
-  {topic==="all"&&[...stages.map(s=>s.kind),"battery","manual"].map(k=><details key={k}><summary style={{cursor:"pointer",paddingBlock:8}}>{devices[k]|| (k==="battery"?"Батарея":"Осмотр продавцом")}</summary>{table(k)}</details>)}
+  {topic==="all"&&[...stages.map(s=>s.kind),"battery",...(panels.devices?["devices"]:[]),"manual"].map(k=><details key={k}><summary style={{cursor:"pointer",paddingBlock:8}}>{devices[k]||({battery:"Батарея",devices:"Устройства Windows",manual:"Осмотр продавцом"})[k]}</summary>{table(k)}</details>)}
  </>;
 }
 // Resolve each topic before reordering the compact fields.
@@ -117,6 +124,13 @@ function useReloadChart(r,fields,active,setActive){
   },[active,index,r?.kind,r?.finished,r?.model,r?.seconds,setActive]);
 }
 
+function boardDisclosure(r){
+  const ports=boardPorts(r);
+  const manual=ports?.failed.length?"Участник отметил неисправности · "+ports.failed.length:
+    ports?.rows.length?"Опрос Windows и отметки участника":"Без ручных отметок о разъёмах";
+  return boardNotice(r)?manual+". Есть замечания по периферии или драйверам":manual;
+}
+
 function Readings({fields,r,detail,example,ok,notebook}){
   const rating=notebook?.rating??assessCondition(r);
   const [active,setActive]=useState(null);
@@ -151,15 +165,17 @@ function Readings({fields,r,detail,example,ok,notebook}){
     </div>
     <small className="passport-disclosure" role="status">
       {notebook?(example?"Демонстрационные данные · ноутбук не проходил проверку.":r.signed?"Сервер подписал итоговый отчёт из тестера. Осмотр со слов продавца. Отдельные этапы без онлайн-контроля.":"Локальный отчёт без подписи сервера · осмотр со слов продавца."):example?"Демо · расчёт по учебным данным.":<>
-        {ok?(r.kind==="mb"?"Только опрос Windows":r.values.gpuProof===1?"Профиль пройден":"Ошибок не выявлено"):
+        {ok?(r.kind==="mb"?boardDisclosure(r):r.values.gpuProof===1?"Профиль пройден":"Ошибок не выявлено"):
           (r.state==="fault"?"Обнаружена ошибка. ":"Проверка не завершена. ")+(r.reason||"")}
         {!ok&&<RecoveryLink report={r}/>}
         {r.signed?" · Подпись сервера":" · Без подписи сервера"}
+        {!unitReported(r)&&<><br/>Экземпляр не идентифицирован</>}
+        {r.kind==="gpu"&&<><br/>VBIOS · {firmwareStatus(r).status}</>}
       </>}
     </small>
     <div className="pp-actions">
       <button type="button" {...control("all")}>Этапы и показатели<ChevronDown size={13} aria-hidden="true"/></button>
-      <button type="button" {...control("missing")}>Не проверено · {r.missingCount}<ChevronDown size={13} aria-hidden="true"/></button>
+      <button type="button" {...control("missing")}>Не проверено · {notebook||example?r.missingCount:trustGaps(r).count}<ChevronDown size={13} aria-hidden="true"/></button>
     </div>
     {panel("all","all","Этапы и показатели")}
     {panel("missing","missing","Не проверено")}
@@ -199,7 +215,7 @@ function Calculation({kind,rating,example}){
     {rating.advice&&<p>{rating.advice}</p>}
     {reason?<><p>{reason}</p>{steps.length>0&&<div className="pp-table pp-steps">{steps.map(([label,value])=><div key={label}><span>{label}</span><b>{value}</b></div>)}</div>}</>:<>
       <div className="pp-table pp-steps">
-        <div><span>{example?"Учебный пример":"Полный цикл без ошибок"}</span><b>100</b></div>
+        <div><span>{example?"Учебный пример":kind==="mb"?"Исходная оценка платы":"Полный цикл без ошибок"}</span><b>100</b></div>
         {steps.map(([label,value])=><div key={label}><span>{label}</span><b>{value}</b></div>)}
         <div><span>Класс {grade} · {"★".repeat(stars)}</span><b>{score}/100</b></div>
       </div>
@@ -215,9 +231,9 @@ const priority={
   cpu:["Температура","Пик температуры","Ошибки вычислений","Ошибки SHA-256 / FP32","Стресс-тест","Троттлинг","Сокет","Ядра / потоки","Конфигурация","Запас до остановки"],
   laptop:["Ёмкость батареи","Осмотр продавцом","Ошибки тестов","Экран","Пик CPU","Пик GPU","Процессор","Видеокарта","Оперативная память","SSD"],
   ram:["Ошибки ОЗУ","Ошибки памяти","Объём","Буфер ОЗУ","Полных проходов","Модулей","Пик DIMM","Стресс-тест"],
-  mb:["Ошибки PnP","Устройства PnP","Сокет","Процессор","Температура VRM","Проверка портов"],
-  ssd:["SMART","Ресурс SMART","Ошибки носителя","Ошибки данных","Объём","Использовано ресурса","Наработка","Пик температуры","Температура"],
-  hdd:["SMART","Ожидают / сбойные","Переназначено","Нестабильные секторы","Переназначенные секторы","Объём","Наработка","Пик температуры","Температура"]
+  mb:["Проверка портов","Пик замечаний PnP","Вне групп платы","Ошибки в группах PnP","Устройства PnP","Тип компьютера","Режим загрузки","Сокет","Процессор","Температура VRM"],
+  ssd:["SMART","Ресурс SMART","Остаток по SMART E7","Остаток по SMART","Ресурс SSD","Использовано ресурса","Ошибки носителя","Ошибки данных","Объём","Охват диска","Наработка","Пик температуры","Температура"],
+  hdd:["SMART","Ожидают / сбойные","Переназначено","Нестабильные секторы","Переназначенные секторы","Объём","Охват диска","Наработка","Пик температуры","Температура"]
 };
 function LegacyInfo({name,value,fields}){
   const heat=/температур/i.test(name);
@@ -250,7 +266,7 @@ function Brief({p,r,fields,example,notebook,ok,score,stars,grade,detail}){
     notebook?(r.signed?"Подписана сводка · осмотр продавца":"Без подписи сервера · осмотр продавца"):
     !r?(p.report?"Стендовая проверка 16 МиБ":"Устройство не проверено"):
     (!ok||r.severity==="critical"?(r.state==="fault"||r.severity==="critical"?"Обнаружены проблемы":"Тест не завершён"):
-    r.severity==="warning"?"Есть замечания":r.kind==="mb"?"Только опрос Windows":r.values.gpuProof===1?"Профиль пройден":"Ошибок не выявлено")+
+    r.kind==="mb"?boardDisclosure(r):r.severity==="warning"?"Есть замечания":r.values.gpuProof===1?"Профиль пройден":"Ошибок не выявлено")+
     (r.signed?" · Подпись сервера":" · Без подписи сервера");
   return <>
     {notebook&&!rating.grade?<b className="pp-basic">{r.level?"Без общей оценки":"Базовый паспорт · без нагрузки и оценки"}</b>:

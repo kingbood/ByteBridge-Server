@@ -10,7 +10,8 @@ import {validCycle} from "./tester-profile.js";
 // The route contains a reference, never a copy of the passport or its job key.
 export function myTests(db,products){
   const archive=globalThis.bbPages?.archive;
-  const entries=(archive?.list()||[]).map(report=>({key:"saved-"+report.historyId,report,standalone:true}));
+  const entries=(archive?.list()||[]).map(report=>({key:"saved-"+report.historyId,report,standalone:!report.detached,detached:report.detached}));
+  for(const {id,report} of db.detachedChecks||[])entries.push({key:"archived-"+id,report,detached:true});
   const linked=new Set();
   for(const p of db.lots){
     if(p.seller!==db.me.id||p.invalidSignature)continue;
@@ -28,7 +29,7 @@ export function myTests(db,products){
 }
 
 const date=t=>new Date(t).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"});
-export function testInfo({report:r,p,order,comparison,standalone}){
+export function testInfo({report:r,p,order,comparison,standalone,detached}){
   const book=r.notebook||(r.schema==="bb-laptop-1"||r.schema==="bb-laptop-basic-1"?r:null);
   const kind=book?"laptop":r.kind||p?.cat;
   const model=r.model||[book?.info?.maker,book?.info?.family||book?.info?.model].filter(Boolean).join(" ")||p?.name||"Проверка";
@@ -42,7 +43,7 @@ export function testInfo({report:r,p,order,comparison,standalone}){
   const seconds=r.elapsed??(book?(book.finished-book.started)/1000:0);
   const meta=[order?"Заказ":p?"Объявление":"",["","Basic","Standard","Pro"][r.level||book?.stages?.[0]?.level],
     seconds>0?(seconds<60?Math.ceil(seconds)+" с":Math.round(seconds/60)+" мин"):""].filter(Boolean).join(" · ");
-  const info=!standalone?"":failed?"Публикация недоступна.":expired?"Для публикации нужен новый тест.":"Для публикации до "+date(r.finished+604800000);
+  const info=detached?"Архив проверки. Отчёт отвязан от объявления.":!standalone?"":failed?"Публикация недоступна.":expired?"Для публикации нужен новый тест.":"Для публикации до "+date(r.finished+604800000);
   return {book,model,kind,failed,matchOnly,meta,status,info,when:r.finished?date(r.finished):"",
     usable:standalone&&!failed&&globalThis.bbPages.archive.usable(r),warn:failed||expired||order&&comparison!=="MATCH"};
 }

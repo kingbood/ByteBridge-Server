@@ -1,17 +1,19 @@
 import {packGpuTimeline,gpuTimeline} from "./gpu-timeline.js";
-import {validGlRows} from "./tester-profile.js";
+import {isNewListing} from "./api/market.js";
+import {validGlRows,boardFields,validBoardEvidence} from "./tester-profile.js";
 import {normalizeLaptop} from "./laptop.js";
 import {checkIdentity,readPacket} from "./notebook-identity.js";
 import {bbApplyModel} from "./model-review.js";
 import {bbOrderSuffix,bbSendCard,bbSamePlan} from "./order-profile.js";
-import {receiveTesterResult,clearAnswer,testerAnswered} from "./tab-return.js";
+import {receiveTesterResult,clearAnswer,testerAnswered,resultTokenLimit} from "./tab-return.js";
 import {handoff} from "./handoff.js";
 import {assessCondition} from "./condition.js";
 import {compare} from "./identity.js";
+import {cleanFirmwareFacts,firmwareFields,validFirmware} from "./firmware.js";
 import {seeds} from "./parts.js";
 // Private handoff for the static GitHub Pages build. No trust is placed in
 // reports from a seller-controlled computer. No Worker API accepts these.
-import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,validGpuTimeline,profiles,bbJobLifetime,bbValidDuration,validCycle,currentTester} from "./tester-profile.js";
+import {gpuFields,measuredLoadTimes,gpuMeasuredGraphs,gpuWarmupSeconds,validGpuTimeline,profiles,bbJobLifetime,bbValidDuration,validCycle,fullCpuPlan,fullRamPlan,currentTester} from "./tester-profile.js";
 // Append only, matching the compact metric order in Core/Pages.cs.
 const metricNames="activeSec stopC tempSamples idleC meanC marginC stressLoad stressMhz stressWatts earlyRate lateRate rateChangePct clockChangePct thermalFlags throttleReads slowdownFlags powerFlags sensorLosses minTjMarginC wheaEvents displayResets diskEvents availableRamMiB availableCommitMiB gpuPreflightErrors vramBufferMiB vramSegments vramPatterns vramHostWords vramInitialRounds vramWarmRounds vramRounds vramErrors computeErrors integerErrors integerRuns checkedGflops dxWidth dxHeight dxFrames dxErrors dxPixels dxFps dxActiveSec dxHresult vramSec stressSec renderSec warmVramSec benchSec rampSec fillSec verifySec workers shaErrors sha256MiBs cpuFloatChecks cpuFloatErrors cpuIntegerChecks cpuIntegerErrors bufferMiB ramErrors ramPatterns ramVerifiedMiB smartSamples readCoveragePct sampleMiB sampleReadMiBs readErrors readMaxMs slowReads availableSpare spareThreshold unsafeShutdowns powerOnHours percentageUsed pending reallocated mediaErrors criticalWarning uncorrectable minute1 minute2 minute3 minute4 minute5 minute6 minute7 minute8 minute9 minute10 minute11 minute12 minute13 minute14 minute15".split(" ");
 function expand(r){
@@ -76,7 +78,8 @@ export function testerPages({one,run,persist,refresh,locked}){
     let job;
     try{
       const row=buyer?order(listing.id):read(listing.id);
-      ensure(row&&row.created===listing.created&&(buyer?row.kind:JSON.parse(row.data).cat)===kind,"Обновите черновик.");
+      const current=!buyer&&row?JSON.parse(row.data):null;
+      ensure(row&&row.created===listing.created&&!isNewListing(current)&&(buyer?row.kind:current.cat)===kind,"Обновите черновик.");
       const storage=localStorage;
       for(const entry of Object.keys(storage)){
         if(entry.startsWith(keyOf("")))pending(entry.slice(keyOf("").length));
@@ -84,8 +87,8 @@ export function testerPages({one,run,persist,refresh,locked}){
       job=pending(id);
       // Reusing an outstanding ticket lets a seller open an already installed
       // app if the browser renamed the installer or download was interrupted.
-      if(!job || !!job.buyer!==buyer || job.kind!==kind || job.created!==listing.created || job.id!==listing.id || action==="replace"){
-        job={buyer,id:listing.id,created:listing.created,kind,key:hex(crypto.getRandomValues(new Uint8Array(32))),issued:now()};
+      if(!job || !!job.buyer!==buyer || job.kind!==kind || job.created!==listing.created || job.id!==listing.id || job.conditionEpoch!==current?.conditionEpoch || action==="replace"){
+        job={buyer,id:listing.id,created:listing.created,kind,key:hex(crypto.getRandomValues(new Uint8Array(32))),issued:now(),conditionEpoch:current?.conditionEpoch};
         storage.setItem(keyOf(id),JSON.stringify(job));
       }
     }catch{throw Error("Не удалось сохранить задание. Проверьте свободное место и доступ к данным сайта, затем откройте черновик заново.");}
@@ -95,7 +98,7 @@ export function testerPages({one,run,persist,refresh,locked}){
     const sale=buyer?order(listing.id)?.sale:null;
     const suffix=sep=>buyer&&(kind==="gpu"||sale?.level)?bbOrderSuffix(sale,sep):"";
     handoff(action,`bytebridge://${mode}/${kind}/${id}/${job.key}${suffix("/")}`,
-      new URL("ByteBridge-Setup.exe?v=1.6.48",location.href).href,
+      new URL("ByteBridge-Setup.exe?v=1.6.49",location.href).href,
       `ByteBridge-${mode}-${kind}-${id}-${job.key}${suffix("-")}.exe`,onDownload)
   };
   async function accept(hash){
@@ -103,7 +106,8 @@ export function testerPages({one,run,persist,refresh,locked}){
     ensure(match,"Некорректная ссылка возврата.");
     const [,id,token]=match;
     const job=pending(id);
-    ensure(job && (job.kind==="gpu"||token.length<=1760) && job.id.replaceAll("-","")===id && supported(job.kind),sameProfile);
+    const tokenLimit=resultTokenLimit(job?.kind);
+    ensure(job && token.length<=tokenLimit && job.id.replaceAll("-","")===id && supported(job.kind),sameProfile);
     let r;
     try{
       const key=await crypto.subtle.importKey("raw",Uint8Array.from(job.key.match(/../g),b=>parseInt(b,16)),"AES-GCM",false,["decrypt"]);
@@ -146,7 +150,7 @@ export function testerPages({one,run,persist,refresh,locked}){
       const row=read(job.id);
       ensure(row && row.created===job.created,"Черновик уже обработан или недоступен.");
       const data=JSON.parse(row.data);
-      ensure(data.cat===r.kind && !data.reportId && data.hardwareCheck?.finished!==r.finished);
+      ensure(!isNewListing(data)&&job.conditionEpoch===data.conditionEpoch&&data.cat===r.kind && !data.reportId && data.hardwareCheck?.finished!==r.finished);
       // One writing transaction under the database lock. Mark a failed or
       // partial report visible on the draft but keep publication disabled.
       const state=r.state==="completed"&&r.errors===0?"ready":"draft";
@@ -174,7 +178,14 @@ function validate(r,job){
   ensure(r.unit==null||typeof r.unit==="string"&&/^[a-f0-9]{64}$/.test(r.unit));
   ensure(count(r.finished)&&r.finished>=job.issued-30000&&r.finished<=now()+60000&&["completed","incomplete","fault"].includes(r.state));
   ensure(count(r.passes)&&count(r.errors)&&count(r.missingCount)&&Number.isFinite(r.elapsed)&&r.elapsed>=0&&r.elapsed<=r.seconds+300);
-  ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,r.kind==="gpu"?256:128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
+  ensure(fields(r.peaks,9,Number.isFinite)&&fields(r.values,["gpu","ssd","hdd","mb"].includes(r.kind)?256:128,Number.isFinite)&&fields(r.facts,96,short)&&Array.isArray(r.absent)&&r.absent.length<=r.missingCount&&r.absent.every(short));
+  ensure(validBoardEvidence(r),"Не совпадают данные опроса платы или отметки о разъёмах.");
+  // Neither a local JSON file nor the encrypted Pages handoff can supply a
+  // signed server lookup or attest to a server-observed first checkpoint.
+  delete r.firmwareReference;
+  delete r.sessionBound;
+  if(r.state==="completed")ensure(validFirmware(r),"Противоречивые данные VBIOS.");
+  if(r.kind==="gpu")r.facts=cleanFirmwareFacts(r.facts);
   if(r.gpuChart!=null&&!gpuTimeline(r))delete r.gpuChart;
   if(Object.hasOwn(r.values,"dxWarmupSec"))ensure(r.elapsed<=r.seconds+gpuWarmupSeconds(r.kind,r.values)+5);
   if(r.state==="completed"){
@@ -193,10 +204,13 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
     let x;
     try{x=JSON.parse(await file.text())}catch{fail("Не удалось прочитать JSON. Выберите сохранённый отчёт ByteBridge.")}
     const p=x?.plan,finished=Date.parse(x?.finished),started=Date.parse(x?.started);
-    if(!p||x.version!=="0.8.0"||p.scenario||p.dxProbe||p.combined||p.localSensors||p.cpuProfile||p.cpuThreads||p.write||x.buyer||
+    if(!p||!fullRamPlan(p)||!fullCpuPlan(p)||x.version!=="0.8.0"||p.scenario||p.localTask||p.localGpu||p.dxProbe||p.combined||p.localSensors||p.write||x.buyer||
       x.state!=="completed"||x.errors!==0||["critical","review"].includes(x.severity)||!Number.isFinite(started)||!(finished>=started)||
       !Array.isArray(x.samples)||!Array.isArray(x.missing)||!x.results||typeof x.results!=="object"||Array.isArray(x.results))
       fail("Нужен завершённый стандартный отчёт ByteBridge без ошибок. Сценарии и неполные тесты не подходят.");
+    // Validate before filtering. Otherwise an unsupported port name or
+    // non-numeric status might silently disappear from an imported file.
+    if(!validBoardEvidence({kind:p.kind,state:x.state,values:x.results}))fail("Не совпадают данные опроса платы или отметки о разъёмах.");
     const peaks={},facts={},values={};
     for(const sample of x.samples){
       for(const field of ["temp","hotspot","memoryC","load","mhz","memoryMhz","watts","rpm","rate"]){
@@ -207,6 +221,14 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
     }
     for(const [k,v] of Object.entries(x.results)){
       if(/^[a-zA-Z][a-zA-Z0-9_]{0,59}$/.test(k)&&!["constructor","prototype","readWorstOffset","ramFaultOffset","ramFaultBits","ramFaultPattern","cpuFaultWorker","cpuFaultElement"].includes(k)&&Number.isFinite(v))values[k]=v;
+    }
+    if(p.kind==="mb"){
+      for(const field of ["Ревизия","Установленный процессор","Слоты RAM по SMBIOS",...boardFields.map(name=>name+" · устройств")])
+        if(typeof x.facts?.[field]==="string")facts[field]=x.facts[field].slice(0,156);
+      for(const group of boardFields){
+        const key=group+" · ошибки PnP";
+        if(Object.hasOwn(x.results,key))values[key]=x.results[key];
+      }
     }
     const warmup=gpuWarmupSeconds(p.kind,x.results);
     if(!Number.isFinite(warmup)||!warmup&&x.samples.some(s=>s?.phase==="gpuWarmup"))
@@ -229,7 +251,7 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
       for(const key of Object.keys(values))if(/^(?:dxMin|mhzBin|tBin)[0-9]+$/.test(key))delete values[key];
       Object.assign(values,gpuMeasuredGraphs(x.samples,p.seconds,values));
     }
-    for(const k of [...gpuFields,"PCI ID","VRAM, МиБ","Тип видеопамяти","VBIOS","Ядра","Потоки","Сокет","Модулей","ОЗУ, МиБ","Ёмкость, байт","Интерфейс","SMART","BIOS","Опрошено устройств PnP","Производитель","Шина памяти, бит","Термозащита GPU","Установлено модулей","Настроено 1, MT/s"]){
+    for(const k of [...gpuFields,...firmwareFields,"PCI ID","VRAM, МиБ","Тип видеопамяти","VBIOS","Ядра","Потоки","Сокет","Модулей","ОЗУ, МиБ","Ёмкость, байт","Интерфейс","SMART","Прошивка","HealthStatus Windows","BIOS","Опрошено устройств PnP","Производитель","Шина памяти, бит","Термозащита GPU","Установлено модулей","Настроено 1, MT/s"]){
       if(typeof x.facts?.[k]==="string")facts[k]=x.facts[k].slice(0,156);
     }
     if(Date.now()>=finished+604800000)fail("Срок паспорта истёк. Нужна новая проверка.");const r={v:2,version:x.version,kind:p.kind,level:p.level??0,seconds:p.seconds,model:x.model,finished,state:x.state,
@@ -240,7 +262,7 @@ function bbImportReport({read,run,locked,refresh,validate,persist,keyOf}){
       const row=read(id);
       if(!row||row.state!=="draft")fail("Откройте свой черновик.");
       const data=JSON.parse(row.data);
-      if(data.cat!==p.kind||data.reportId)fail("Отчёт не подходит к категории объявления.");
+    if(isNewListing(data)||data.cat!==p.kind||data.reportId)fail("Отчёт не подходит к категории объявления.");
       try{validate(r,{issued:started,kind:data.cat})}catch{fail("В файле нет всех обязательных этапов или показатели выходят за допустимые пределы.")}
       if(!confirm("Прикрепить отчёт "+r.model+" от "+new Date(finished).toLocaleString("ru-RU")+"? Покупатель увидит отметку «JSON без подтверждения». Данные сохранятся только в этом браузере."))return false;
       bbApplyModel(data,r.model,crypto.randomUUID());
@@ -271,7 +293,7 @@ async function bbOpenResult(hash,accept){
 function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,keyOf}){
   const ttl=7*86400000;
   const fresh=r=>Number.isSafeInteger(r?.finished)&&r.finished<=Date.now()+60000&&Date.now()<r.finished+ttl;
-  const usable=r=>fresh(r)&&r.state==="completed"&&r.errors===0;
+  const usable=r=>!r.detached&&fresh(r)&&r.state==="completed"&&r.errors===0;
   const exists=()=>one("SELECT name FROM sqlite_master WHERE type='table' AND name='bb_local_tests'",[])?.name==="bb_local_tests";
   function list(){
     if(!exists())return [];
@@ -279,6 +301,7 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
     return JSON.parse(result.entries||"[]").sort((a,b)=>b.finished-a.finished);
   }
   function prepare(data,id,creating=false){
+    if(isNewListing(data))throw Error("Для нового товара паспорт не нужен.");
     const row=exists()&&one("SELECT data FROM bb_local_tests WHERE owner='local-preview' AND id=?",[id]);
     if(!row||data.reportId)throw Error("Проверка недоступна.");
     const r=JSON.parse(row.data);
@@ -338,9 +361,10 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
     const base="http://127.0.0.1:"+(40000+parseInt(id.slice(0,4),16)%8000)+"/bytebridge/";
     const request=(path,token)=>fetch(base+path,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers:{"X-ByteBridge-Job":token},signal:AbortSignal.timeout(45000)});
     const response=await request("result",proof);
-    const laptop=kind==="laptop",limit=laptop?190000:kind==="gpu"?52100:1900;
+    const laptop=kind==="laptop",prefix=laptop?"#laptop/":"#bb-result/"+id+".";
+    const limit=laptop?190000:prefix.length+resultTokenLimit(kind);
     if(!response.ok||Number(response.headers.get("Content-Length"))>limit)throw Error("Тестер не ответил.");
-    const fragment=await response.text(),prefix=laptop?"#laptop/":"#bb-result/"+id+".";
+    const fragment=await response.text();
     if(fragment.length>limit||!fragment.startsWith(prefix))throw Error("Неверная сводка.");
     const key=await crypto.subtle.importKey("raw",bytes,"AES-GCM",false,["decrypt","encrypt"]);
     let testId,normalized;
@@ -382,7 +406,17 @@ function bbHistory({one,run,persist,refresh,locked,read,validate,expand,unpack,k
       await request("comparison",btoa(String.fromCharCode(...iv,...new Uint8Array(encrypted))));
     }catch{}
   }
-  return {list,fresh,usable,prepare,attach,renew,receive};
+  function detach(id,data){
+    try{localStorage.removeItem(keyOf(id.replaceAll("-","")))}catch{}
+    const old=data.hardwareCheck||data.laptopReport;
+    if(!old||!Number.isFinite(old.finished))return;
+    const historyId=data.laptopReport?"laptop-"+id.replaceAll("-",""):data.cat+"-"+old.finished;
+    const report=data.laptopReport?{kind:"laptop",model:data.name,notebook:old,finished:old.finished}:old;
+    run("CREATE TABLE IF NOT EXISTS bb_local_tests(id TEXT PRIMARY KEY,owner TEXT NOT NULL,data TEXT NOT NULL)",[]);
+    run("INSERT OR IGNORE INTO bb_local_tests(id,owner,data) VALUES(?,'local-preview',?)",
+      [historyId,JSON.stringify({...report,historyId,detached:true})]);
+  }
+  return {list,fresh,usable,prepare,attach,renew,receive,detach};
 }
 export async function bbReceiveStandalone(bridge,hash){
   const note=document.createElement("div");

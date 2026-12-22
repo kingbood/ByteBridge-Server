@@ -2,6 +2,7 @@ import {Configurator} from "./configurator";
 import {compatibleCandidate,loadDraft,storeDraft,selection,evaluateBuild} from "./build-selection.js";
 import {WhyGuide} from "./why-guide";
 import {TesterGuide} from "./tester-guide";
+import {TesterLanding} from "./tester-landing";
 import {NotebookGuide} from "./notebook-guide";
 import {bbIsExample,bbExamples} from "./buyer-examples.js";
 "use client";
@@ -15,7 +16,8 @@ import {NotebookOrder,PortableNotebook,launchNotebook} from "./laptop-view";
 import { usesTester, launchTester, BuyerCheck, Comparison } from "./tester";
 import { Sun, Moon } from "lucide-react";
 import { badges, outcomes } from "./moderation";
-import { Support, TestProfiles, DiagnosticFilters, ListingContact, Correspondence, Review, Stats } from "./trade";
+import { Support, TestProfiles, DiagnosticFilters, ListingCondition, ListingContact, Correspondence, Review, Stats } from "./trade";
+import { isNewListing, newListingNotice } from "./api/market.js";
 import { matchesDiagnostics, compareListings } from "./catalog";
 import { PublicPassport, ReportFacts, TestConnection } from "./hardware";
 import { Following, SellerPage, OrderSeller, ListingDescription, Detail, Passport, BuyerAdvice, Lookup, About } from "./details";
@@ -71,7 +73,7 @@ const low = (s) => s.toLowerCase().replace(/[^а-яa-z0-9ё]/gi, "");
 const has = (s, q) => low(s).includes(low(q));
 const statuses = {
   draft: "Черновик",
-  ready: "Паспорт готов",
+  ready: "К публикации",
   published: "В продаже",
   hidden: "Снято",
   reserved: "Забронировано",
@@ -83,7 +85,7 @@ const statuses = {
   done: "Подтверждено",
   closed: "Спор закрыт",
 };
-const lotStatus = p => p.hardwareCheck && p.state === "ready" ? "Отчёт получен" : statuses[p.state];
+const lotStatus = p => p.state==="ready"&&!isNewListing(p) ? (p.hardwareCheck?"Отчёт получен":"Паспорт готов") : statuses[p.state];
 const defaults = { fav: [], dark: true, build: {}, savedBuilds: [] };
 function Photo({ p, dark = false }) {
   if(p.cat==="laptop"){
@@ -109,10 +111,11 @@ function ProductCard({p,dark,label,status,onClick,children,tools,link,action}){
     {link || <button className="hit" aria-label={action||p.name+", "+label} onClick={onClick}/>}
     <div className="picture">
       <Photo dark={dark} p={p}/>
-      {p.grade && <span className="bb-letter" aria-label={"Класс "+p.grade}>{p.grade}</span>}
+      {!isNewListing(p)&&p.grade && <span className="bb-letter" aria-label={"Класс "+p.grade}>{p.grade}</span>}
       {tools}
     </div>
     {status && <div className="seller-card-status" data-state={status}>{label}</div>}
+    {isNewListing(p)&&<small className="bb-new-note">{newListingNotice}</small>}
     {p.laptopReport?.schema==="bb-laptop-basic-1"&&!label?.startsWith?.("Базовый паспорт")&&<small>Базовый паспорт · без оценки</small>}
     {children}
   </article>
@@ -387,6 +390,7 @@ export default function Shop({ initialId = "" }) {
     order = db.orders.find((o) => o.id === focus);
   useEffect(() => {
     document.title =
+      screen === "tester" ? "ByteBridge Tester — бесплатная диагностика ПК для Windows" :
       screen === "lot" && current
         ? current.name + " — ByteBridge"
         : "ByteBridge — комплектующие для ПК";
@@ -394,7 +398,7 @@ export default function Shop({ initialId = "" }) {
   const go = (s) => {
     if(s==="build")rememberSlot("");
     if (s !== screen)
-      history.pushState({ screen: s, from:s.startsWith("vendor/")?screen:undefined }, "", s === "home" ? "/" : "/#" + s);
+      history.pushState({ screen: s, fromTester:screen==="tester"&&s==="tester-guide", from:s.startsWith("vendor/")?screen:undefined }, "", s === "home" ? "/" : "/#" + s);
     S(s);
     M("");
     V(false);
@@ -443,7 +447,7 @@ export default function Shop({ initialId = "" }) {
     if (screen !== "catalog"&&!onlyVerified) go("catalog");
   };
   const sell = !posting ? null : () => {
-    W({ cat: cat && (!globalThis.bbPages||usesTester(cat)||cat==="laptop") ? cat : "gpu" });
+    W({ cat: cat||"gpu" });
     go("sell");
   };
   const setBuild = (b) => {
@@ -500,7 +504,7 @@ export default function Shop({ initialId = "" }) {
     ),
   ];
   const matches = (p) =>
-    (!onlyVerified || (db.pilot && p.hardwareCheck?.signed && p.hardwareCheck.state==="completed" && !p.invalidSignature)) &&
+      (!onlyVerified || (!isNewListing(p)&&db.pilot && p.hardwareCheck?.signed && p.hardwareCheck.state==="completed" && !p.invalidSignature)) &&
     (!cat || cat === p.cat) &&
     has(p.name + " " + (p.spec || "") + " " + cats[p.cat], search) &&
     (!brands.length ||
@@ -873,7 +877,8 @@ export default function Shop({ initialId = "" }) {
             {screen === "passport" && <PublicPassport local={db.lots.find(p=>p.id===focus&&p.laptopReport&&!p.invalidSignature&&["published","reserved","sold"].includes(p.state))} BuyerAdvice={BuyerAdvice} key={focus} id={focus} Passport={Passport} toast={toast} open={open} />}
             {screen === "pc-guide" && <Assembly go={go} fromBuild={returnSlot==="pc-guide"} />}
             {screen === "why-bytebridge" && <WhyGuide go={go} />}
-            {screen === "tester-guide" && <TesterGuide go={go} />}
+            {screen === "tester-guide" && <TesterGuide go={go} fromTester={globalThis.history?.state?.fromTester} />}
+            {screen === "tester" && <TesterLanding go={go} />}
             {screen === "notebook-guide" && <NotebookGuide go={go} />}
             {screen === "hub" && <ContentHub go={go} />}
             {screen === "gpu-guide" && <GpuGuide gpu={summary.rows.gpu?.[0]} go={go} />}
@@ -1132,8 +1137,8 @@ export default function Shop({ initialId = "" }) {
                       }
                     }}
                   >
-                    {draft.id&&db.lots.some(p=>p.id===draft.id&&p.hardwareCheck?.signed&&p.state==="ready"&&!p.invalidSignature)&&<p role="status">Паспорт прикреплён. Модель и характеристики взяты из проверки. Сохраните изменения, затем подтвердите публикацию.</p>}
-                    {bbChooseTest(React.createElement,draft,W)}
+                    {!isNewListing(draft)&&draft.id&&db.lots.some(p=>p.id===draft.id&&p.hardwareCheck?.signed&&p.state==="ready"&&!p.invalidSignature)&&<p role="status">Паспорт прикреплён. Модель и характеристики взяты из проверки. Сохраните изменения, затем подтвердите публикацию.</p>}
+                    {!isNewListing(draft)&&bbChooseTest(React.createElement,draft,W)}
                     <label>
                       Категория
                       <select
@@ -1144,7 +1149,7 @@ export default function Shop({ initialId = "" }) {
                         }
                       >
                         {Object.entries(cats).map(([v, t]) => (
-                          <option key={v} value={v} disabled={!!globalThis.bbPages&&!usesTester(v)&&v!=="laptop"}>
+                          <option key={v} value={v} disabled={!isNewListing(draft)&&!!globalThis.bbPages&&!usesTester(v)&&v!=="laptop"}>
                             {t}
                           </option>
                         ))}
@@ -1153,7 +1158,7 @@ export default function Shop({ initialId = "" }) {
                     <label>
                       Бренд и модель
                       <input
-                        readOnly={(!!draft.id&&!draft.renameNotebook)||(!!draft.testId&&draft.cat==="laptop")}
+                        readOnly={(!!draft.id&&!draft.renameNotebook&&!db.lots.some(p=>p.id===draft.id&&isNewListing(p)!==isNewListing(draft)))||(!!draft.testId&&draft.cat==="laptop")}
                         list="model"
                         placeholder={draft.cat === "laptop" ? "Например, Lenovo Legion 5 Pro 16ACH6H" : "Например, NVIDIA GeForce GTX 1660 SUPER"}
                         required
@@ -1161,7 +1166,7 @@ export default function Shop({ initialId = "" }) {
                         value={draft.name || ""}
                         onChange={(e) => W({ ...draft, name: e.target.value })}
                       />
-                      {draft.cat==="laptop"&&!draft.testId&&<small>Укажите производителя и точную модель с наклейки или из тестера. Одного названия бренда недостаточно для привязки паспорта.</small>}
+                      {!isNewListing(draft)&&draft.cat==="laptop"&&!draft.testId&&<small>Укажите производителя и точную модель с наклейки или из тестера. Одного названия бренда недостаточно для привязки паспорта.</small>}
                       <datalist id="model">
                         {(data[draft.cat] || [])
                           .filter((pair) =>
@@ -1176,6 +1181,7 @@ export default function Shop({ initialId = "" }) {
                           ))}
                       </datalist>
                     </label>
+                    <ListingCondition draft={draft} existing={draft.id&&db.lots.find(p=>p.id===draft.id)} change={W}/>
                     <div className="line">
                       <label className="grow">
                         Цена, ₽
@@ -1203,11 +1209,13 @@ export default function Shop({ initialId = "" }) {
                       />
                     </label>
                     <PhotoEditor draft={draft} change={W} toast={toast}/>
-                    {!draft.id&&!draft.testId&&draft.cat==="laptop"?<>
+                    {isNewListing(draft)?<button value="save" className="primary" disabled={busy}>{draft.id?"Сохранить изменения":"Перейти к публикации"}</button>:
+                      !!globalThis.bbPages&&!usesTester(draft.cat)&&draft.cat!=="laptop"?<p role="alert">Для этой категории проверка б/у пока недоступна.</p>:
+                      !draft.id&&!draft.testId&&draft.cat==="laptop"?<>
                       <button value="test-laptop" className="primary" disabled={busy}>Проверить ноутбук</button>
                       <small>Сохраним черновик и откроем Hardware Tester. Запустите его на продаваемом ноутбуке с Windows 10 или 11 x64 и подключите зарядку. Отметьте, что проверили вручную. Тестер по очереди проверит плату, диски, процессор, память и графику.</small>
                       <small>Разрешите доступ к локальной сети и отправку отчёта. Оставьте вкладку открытой. Когда появится паспорт, проверьте его и нажмите «Опубликовать объявление».</small>
-                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.48">Скачать установщик</a>
+                      <a className="secondary" download href="./ByteBridge-Setup.exe?v=1.6.49">Скачать установщик</a>
                       <small>После установки нажмите «Проверить ноутбук» в этой форме. Скачивание само по себе не сохраняет черновик.</small>
                       <button value="save" className="link" disabled={busy}>Сохранить черновик</button>
                     </>:draft.testId?<button className="primary" disabled={busy}>Создать объявление с паспортом</button>:!draft.id&&usesTester(draft.cat)?<>
@@ -1226,7 +1234,7 @@ export default function Shop({ initialId = "" }) {
                     <h2>{draft.name || cats[draft.cat]}</h2>
                     <b>{money(+draft.price || 0)}</b>
                     <p>
-                      {draft.id ? "Данные проверки защищены от редактирования." : usesTester(draft.cat) ? "Для проверки используйте компьютер с продаваемым комплектующим. Установщик откроет нужную категорию." : "После создания черновика откройте диагностику и подтвердите публикацию. Демо не подтверждает исправность."}
+                      {isNewListing(draft)?newListingNotice:draft.id ? "Данные проверки защищены от редактирования." : usesTester(draft.cat) ? "Для проверки используйте компьютер с продаваемым комплектующим. Установщик откроет нужную категорию." : "После создания черновика откройте диагностику и подтвердите публикацию. Демо не подтверждает исправность."}
                     </p>
                   </div>
                 </div>
@@ -1348,6 +1356,7 @@ export default function Shop({ initialId = "" }) {
           <b><span className="brand-byte">Byte</span><span className="brand-bridge">Bridge</span></b>
         </button>
         <button onClick={() => go("hub")}>Журнал</button>
+        <button onClick={() => go("tester")}>ByteBridge Tester</button>
         <button onClick={() => go("about")}>О ByteBridge</button>
         <button onClick={() => go("profile")}>Личный кабинет</button>
         {db.me.admin && (
@@ -1494,7 +1503,7 @@ export default function Shop({ initialId = "" }) {
                 </p>
                 <p>
                   Это пробный заказ без списания денег и отправки товара.
-                  {db.pilot?" Объявление станет недоступно другим покупателям. Для сверки понадобится доступ к этому устройству.":" Подтверди получение в заказах, чтобы проверить сценарий повторной диагностики."}
+                  {isNewListing(current)?" "+newListingNotice+". Сверки с паспортом не будет.":db.pilot?" Объявление станет недоступно другим покупателям. Для сверки понадобится доступ к этому устройству.":" Подтверди получение в заказах, чтобы проверить сценарий повторной диагностики."}
                 </p>
                 <button
                   className="primary"
@@ -1618,22 +1627,23 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       </div>
     </div>
     <section className="bb-order-check" aria-label="Сверка и действия по заказу">
-      {o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>{db.pilot?"Для сверки нужен тот же экземпляр, который проверял продавец. Если устройство уже у вас, откройте сверку на компьютере с Windows. Оплата и пересылка в бете отключены.":"Когда получите товар, подтвердите получение. Это откроет сверку с паспортом. Для завершения сделки потребуется отдельное подтверждение соответствия."}</p></>}
+      {isNewListing(p)?<><h2>{newListingNotice}</h2><p>Паспорт для этого заказа не оформлялся. Состояние и комплектность можно проверить при получении.</p></>:
+       o.state==="ordered"&&<><h2>Сверка с паспортом</h2><p>{db.pilot?"Для сверки нужен тот же экземпляр, который проверял продавец. Если устройство уже у вас, откройте сверку на компьютере с Windows. Оплата и пересылка в бете отключены.":"Когда получите товар, подтвердите получение. Это откроет сверку с паспортом. Для завершения сделки потребуется отдельное подтверждение соответствия."}</p></>}
       {o.state === "ordered" && (
         <button
           className="primary"
           onClick={() => update("receive", o.id)}
         >
-          {db.pilot?"Устройство у меня, перейти к сверке":"Подтвердить получение"}
+          {db.pilot&&!isNewListing(p)?"Устройство у меня, перейти к сверке":"Подтвердить получение"}
         </button>
       )}
-      {p.cat==="laptop"&&<NotebookOrder order={o} update={update} busy={busy}/> }
-      {usesTester(p.cat)&&!p.report&&!o.invalidSignature&&!p.invalidSignature&&<BuyerCheck order={o} p={p} busy={busy} update={update} toast={toast} />}
+      {!isNewListing(p)&&p.cat==="laptop"&&<NotebookOrder order={o} update={update} busy={busy}/> }
+      {!isNewListing(p)&&usesTester(p.cat)&&!p.report&&!o.invalidSignature&&!p.invalidSignature&&<BuyerCheck order={o} p={p} busy={busy} update={update} toast={toast} />}
       {o.invalidSignature ? <p role="alert">Подпись проверки не подтверждена</p> : o.recheck && <ReportFacts report={o.recheck} />}
       {o.state === "received" && p.report && <TestConnection id={o.id} purpose="recheck" db={db} update={update} busy={busy} toast={toast} />}
       {o.state === "received" && (
         <div className="line flex">
-          {p.report || p.invalidSignature ?
+          {isNewListing(p)?<button className="primary" disabled={busy} onClick={()=>update("check",o.id,{confirmNew:true})}>Завершить заказ без проверки</button>:p.report || p.invalidSignature ?
             o.recheck?.comparison === "MATCH" && o.recheck.result === "PASS" && !p.invalidSignature &&
             <button className="primary" disabled={busy} onClick={()=>update("check",o.id,{confirm:true,reportId:o.recheck.id})}>Подтвердить соответствие</button>
             : p.cat!=="laptop"&&!usesTester(p.cat)&&<button className="primary" onClick={() => open("check", o.id)}>Повторная диагностика</button>}
@@ -1649,7 +1659,8 @@ function BuyerOrders({screen,db,all,go,open,update,busy,toast,dark,catalog}){
       {o.decision && <b>{outcomes[o.decision]}</b>}
       {o.result && <b>Решение · {o.result}</b>}
 
-      {o.state==="done"&&!o.notebookCheck&&!o.buyerReport&&!o.recheck&&!o.invalidSignature&&<p>Сделка завершена. Отчёт о сверке недоступен.</p>}
+      {o.state==="done"&&isNewListing(p)&&<p>Получение подтверждено без диагностики.</p>}
+      {o.state==="done"&&!isNewListing(p)&&!o.notebookCheck&&!o.buyerReport&&!o.recheck&&!o.invalidSignature&&<p>Сделка завершена. Отчёт о сверке недоступен.</p>}
     </section>
   </article>;
 }

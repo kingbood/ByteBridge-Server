@@ -1,4 +1,5 @@
-import {currentTester,validCycle,boardFields,profiles,bbLoadSummary,gpuWarmupSeconds} from "./tester-profile.js";
+import {currentTester,validCycle,boardFields,profiles,bbLoadSummary,gpuWarmupSeconds,boardAdvisoriesOnly} from "./tester-profile.js";
+import {diskLife} from "./disk-evidence.js";
 
 // BB-1 describes one run. Never accept a seller's grade or score.
 // Check the reported safety limits against the profile requirements. Keep the rules identical for Pages, the API and signed receipts.
@@ -7,6 +8,10 @@ const fmt=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:2});
 const missing=reason=>({version,score:null,grade:null,stars:null,reason,steps:[]});
 const positive=n=>Number.isFinite(n)&&n>0;
 const count=n=>Number.isSafeInteger(n)&&n>=0;
+// Called only after validCycle has matched the summary to each individual
+// mark. Only repeat-checked manual faults count, regardless of inventory size.
+const portPenalty=r=>r.kind==="mb"&&r.values.mbPortVersion===1?Math.min(50,r.values.mbPortFailed*10):0;
+const portLabel=r=>"Не работают по повторной ручной проверке · "+r.values.mbPortFailed+" (по 10 баллов, максимум 50)";
 export const gradeBands=[[90,"A",5],[80,"B",4],[60,"C",3],[40,"D",2],[0,"F",1]];
 export function gradeFor(score){
   if(!Number.isInteger(score)||score<0||score>100)return {grade:null,stars:null};
@@ -106,7 +111,11 @@ export function assessLegacyCondition(r){
     if(groups.some(n=>n==null||String(n).trim()==="")||!(Number(groups[0])>0&&Number(groups[2])>0))
       cap("Неполная сводка групп или не видны PCI и USB вместе",75);
   }
-  const score=Math.max(0,Math.min(total,limit));
+  const penalty=portPenalty(r);
+  if(penalty)steps.push([portLabel(r),"−"+penalty]);
+  // BB-1 has a pre-existing motherboard cap. Deduct from the capped
+  // result so the first reported fault always costs the same ten points.
+  const score=Math.max(0,Math.min(total,limit)-penalty);
   return {version,score,...gradeFor(score),steps};
 }
 
@@ -127,9 +136,12 @@ export function assessCondition(r){
     typeof r.kind!=="string"||r.invalidSignature)
     return unavailable("Нет подходящего отчёта, чтобы присвоить класс.");
   const {kind:k,values:v,peaks:p,facts:f}=r;
+  const advisories=boardAdvisoriesOnly(r);
   if(r.state==="fault"||r.errors!==0||r.severity==="critical"||r.severity==="review"||
+    v.boardPnpErrors!=null&&v.boardPnpErrors!==0&&!advisories||
     ["wheaEvents","displayResets","thermalFlags","sensorLosses","slowdownFlags","diskEvents",
-     "readErrors","boardPnpErrors","boardPnpEvents","dxErrors","cpuIntegerErrors",
+     "readErrors","mbPnpBlocking","boardPnpEvents","dxErrors","cpuIntegerErrors",
+     "dx12Errors","rtErrors","vkErrors","vramInitialErrors","vramWarmErrors",
      "cpuFp64Errors","cpuVectorErrors","cpuFloatErrors","shaErrors","ramErrors",
      "gpuPreflightErrors","vramErrors","computeErrors","integerErrors","pnpGroupErrors",
      "criticalWarning","mediaErrors","pending","reallocated","uncorrectable"].some(key=>v[key]!=null&&v[key]!==0))
@@ -153,7 +165,7 @@ export function assessCondition(r){
   const disk=k==="ssd"||k==="hdd";
   let reason="",warm=false,weak=false;
   const limited=message=>{reason ||= message};
-  criterion("Полный цикл без ошибок",true);
+  criterion(advisories||portPenalty(r)?"Автоматический цикл без блокирующих ошибок":"Полный цикл без ошибок",true);
   criterion("Уровень Standard или Pro",r.level>=2);
   if(stress){
     criterion("Под нагрузкой не менее четверти цикла",v.activeSec>=r.elapsed/4);
@@ -220,11 +232,13 @@ export function assessCondition(r){
     weak=r.level!==3;
     if(!direct)limited("Проверен только файл. Для оценки диска нужны результаты прямого чтения.");
     if(k==="ssd"){
-      criterion("Известен износ SSD",v.percentageUsed!=null);
+      const life=diskLife(r);
+      criterion("Известен износ SSD",!!life);
       criterion("Известны ошибки носителя",v.mediaErrors===0||v.uncorrectable===0);
-      if(v.percentageUsed==null&&v.mediaErrors==null&&v.uncorrectable==null)
+      if(!life&&v.mediaErrors==null&&v.uncorrectable==null)
         limited("Неизвестны и износ SSD, и счётчики ошибок носителя.");
-      if(v.percentageUsed!=null)deduct("Использованный ресурс записи "+v.percentageUsed+" %",Math.round(.6*v.percentageUsed));
+      if(life?.remaining)deduct(life.label+" "+life.percent+" %",Math.round(.6*(100-life.percent)));
+      else if(life)deduct("Использованный ресурс записи "+life.percent+" %",Math.round(.6*life.percent));
     }else{
       criterion("Ожидающие и заменённые секторы проверены",true);
       criterion("Известны неисправимые ошибки",v.uncorrectable===0);
@@ -235,7 +249,8 @@ export function assessCondition(r){
     const detailed=groups.every(n=>n!=null&&String(n).trim())&&Number(groups[0])>0&&Number(groups[2])>0;
     criterion("Опрос устройств во времени",!!r.level);
     criterion("Сводка групп с PCI и USB",detailed);
-    criterion("Ошибок подключённых устройств нет",v.boardPnpErrors===0);
+    criterion(advisories?"Только замечания вне наблюдаемых групп PnP":"Ошибок подключённых устройств нет",v.boardPnpErrors===0||advisories);
+    if(portPenalty(r))deduct(portLabel(r),portPenalty(r));
     if(!r.level||!detailed)limited("Нужны наблюдение за устройствами во времени и сведения обо всех группах, включая PCI и USB.");
     weak=true;
   }
@@ -246,7 +261,10 @@ export function assessCondition(r){
   const robust=scope>=90&&!weak&&!warm&&!borderline&&r.signed===true&&!r.truncated&&r.level>=2;
   const confidence=scope<60?"низкая":robust?"высокая":"средняя";
   const advice=[];
-  if(k==="mb")advice.push("Класс относится к наблюдению Windows. Проверьте нужные разъёмы вручную.");
+  if(advisories)advice.push("Есть замечания Windows по периферии или драйверам. Балл платы не снижен.");
+  if(k==="mb")advice.push(v.mbPortCount>0?
+    "Ручные отметки участника показаны отдельно. Из них на балл влияют только неисправности при повторной проверке. Сверьте нужные разъёмы при получении.":
+    "Класс относится к наблюдению Windows. Проверьте нужные разъёмы вручную.");
   if(warm)advice.push("Малый запас до остановки. Сначала проверьте охлаждение, не увеличивайте нагрузку.");
   if(borderline)advice.push("Результат близок к границе классов. Сравните с другим безопасным замером в тех же условиях.");
   return {version:"BB-2",score,...gradeFor(score),steps,coverage:scope,confidence,borderline,advice:advice.join(" ")};

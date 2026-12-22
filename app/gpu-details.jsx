@@ -1,6 +1,7 @@
 import React from "react";
 import {gpuBenchPassed,gpuLoadPassed,gpuMemoryPassed} from "./tester-profile.js";
 import {duration} from "./tester-metrics.js";
+import {firmwareStatus} from "./firmware.js";
 
 const fmt=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("ru-RU",{maximumFractionDigits:2})+unit:"Нет данных";
 const minLoad=v=>[null,40,70,90][v.dxMode];
@@ -12,12 +13,14 @@ function Rows({items}){
 
 export function CardSources({r}){
   const v=r.values, f=r.facts;
+  const fw=firmwareStatus(r);
+  const compare=n=>n===1?"Совпадают":n===0?"Различаются":"Нет данных для сравнения";
   const source=(value,name)=>value?value+" · "+(f["Источник "+name]||"источник не указан"):"Нет данных";
   const link=(gen,width)=>[gen>0&&"Gen "+gen,width>0&&"×"+width].filter(Boolean).join(" ");
   return <>
     <Rows items={[
-      ["Модель",source(r.model,"модели")],["PCI ID",source(f["PCI ID"],"PCI ID")],
-      ["VBIOS",source(f.VBIOS,"VBIOS")],
+      ["Производитель GPU",fw.manufacturer],["Модель",source(r.model,"модели")],["PCI ID",source(f["PCI ID"],"PCI ID")],
+      ["Версия VBIOS",source(fw.version,"VBIOS")],
       ["Память",source(v.gpuShared===1?"Общая с ОЗУ":v.vramTotalMiB>0?fmt(v.vramTotalMiB," МиБ"):f["Память GPU"],"объёма видеопамяти")],
       ["Тип памяти",source(f["Тип видеопамяти"],"типа памяти")],
       ["Источник PCIe",f["Источник PCIe"]],
@@ -26,7 +29,24 @@ export function CardSources({r}){
       ["Предел PCIe",link(v.gpuPcieMaxGen,v.gpuPcieMaxWidth)]
     ]}/>
     {(/WMI/.test(f["Тип видеопамяти"]||"")||!f["Тип видеопамяти"])&&<p>Точный стандарт видеопамяти не подтверждён.</p>}
-    <p>Версия VBIOS не подтверждает подлинность прошивки. Сверьте маркировку на карте.</p>
+    <b>VBIOS · {fw.status}</b>
+    <Rows items={[
+      ["Сверка с эталоном",fw.reference],
+      ["Версия по Windows",f["VBIOS · Windows"]],
+      ...(fw.manufacturer==="NVIDIA"?[["Версия по NVAPI",f["VBIOS · NVAPI"]]]:[]),
+      ["Версии в источниках",compare(fw.versionsAgree)],
+      ["PCI ID · Windows и DXGI",compare(fw.pciAgree)],
+      ["SUBSYS · номер платы",compare(fw.subsystemAgree)],
+      ["Источник образа",f["VBIOS · источник образа"]],
+      ...(fw.image?[["Размер образа",fmt(v.vbiosImageBytes," байт")],
+        ["Структура PCI ROM",v.vbiosStructureOk===1?"Проверена":"Не подтверждена"],
+        ["Контрольная сумма x86",v.vbiosChecksumOk===1?"Совпала":v.vbiosChecksumOk===0?"Не совпала":"Не проверена"],
+        ["SHA-256 образа",<span style={{overflowWrap:"anywhere"}}>{fw.image}</span>]]:[]),
+      ...(fw.matched?[["Производитель платы по эталону",r.firmwareReference.manufacturer],
+        ["Модель платы по эталону",fw.model],["Версия эталона",fw.referenceVersion]]:[])
+    ]}/>
+    {fw.warnings.map(text=><p className="bb-warning" key={text}>{text}.</p>)}
+    <p>{fw.details}</p>
     <p>В простое PCIe может снижать скорость и число линий. Два пика в 3D могли быть в разные моменты.</p>
   </>;
 }

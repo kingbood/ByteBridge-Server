@@ -1,4 +1,5 @@
 import {bbJobLifetime} from "./tester-profile.js";
+export const resultTokenLimit=kind=>kind==="gpu"?52000:["ssd","hdd","mb"].includes(kind)?8040:1760;
 // Only the initiating tab starts a receiver. Session storage survives a reload.
 // Localhost receives a job-specific proof, never the AES key or listing data.
 let stopReturn,connected
@@ -53,8 +54,9 @@ export function receiveTesterResult(id,job,onResult){
         credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
         headers:{'X-ByteBridge-Job':proof},signal:AbortSignal.timeout(12000)
       })
-      if(res.status!==200||!(Number(res.headers.get('Content-Length'))<=(job.kind==="gpu"?52100:1900)))return
-      const hash=await res.text(),start='#bb-result/'+id+'.'
+      const start='#bb-result/'+id+'.',limit=start.length+resultTokenLimit(job.kind)
+      if(res.status!==200||!(Number(res.headers.get('Content-Length'))<=limit))return
+      const hash=await res.text()
       // Status hint only. The actual result must still authenticate below.
       if(hash==='#bb-updating'&&valid()){
         window.dispatchEvent(new CustomEvent('bb-updating',{detail:id}))
@@ -69,7 +71,7 @@ export function receiveTesterResult(id,job,onResult){
         location.hash='profile'
         return
       }
-      if(!hash.startsWith(start)||!/^[-_A-Za-z0-9]{40,52000}$/.test(hash.slice(start.length)))return
+      if(hash.length>limit||!hash.startsWith(start)||!/^[-_A-Za-z0-9]{40,52000}$/.test(hash.slice(start.length)))return
       // Authenticate before changing the URL. The normal return handler then
       // validates the report and re-reads the latest draft from local storage.
       const raw=Uint8Array.from(atob(hash.slice(start.length).replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))

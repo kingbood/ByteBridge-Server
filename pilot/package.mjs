@@ -21,6 +21,8 @@ const include=(file,target=file)=>{
 }
 for(const f of ['ops-check.mjs','accounts.mjs','check-accounts.mjs','version.json','deploy.sh','restore.sh','load.mjs','operations.mjs','calibration.mjs','server.mjs','store.mjs','verify.mjs','ledger.mjs','check.mjs','README.md','bytebridge.service','Caddyfile.example','backup.sh','bytebridge-backup.service','bytebridge-backup.timer','dist/index.html','dist/client.css','dist/client.js'])include('pilot/'+f)
 for(const f of readdirSync(join(root,'drizzle')))if(/^\d+_.*\.sql$/.test(f))include('drizzle/'+f)
+// Standalone ledger imports are evaluated outside the bundled API.
+for(const f of ['pilot/device-binding.mjs','pilot/firmware.mjs','app/api/market.js','app/firmware.js','app/disk-evidence.js','app/board-evidence.js'])include(f)
 for(const f of ['app/calibration/stats.js','app/photos.js','app/identity.js','app/order-profile.js','app/model-review.js','app/tester-metrics.js','app/tester-profile.js','app/gpu-timeline.js','app/condition.js','method.html','ByteBridge-3D.html','public'])include(f)
 for(const n of ['zod','react','react-dom','scheduler','lucide-react','qrcode.react'])include('node_modules/'+n+'/LICENSE','licenses/'+n+'.txt')
 writeFileSync(join(out,'package.json'),JSON.stringify({name:'bytebridge-pilot',private:true,type:'module',version,engines:{node:'>=24'}},null,2))

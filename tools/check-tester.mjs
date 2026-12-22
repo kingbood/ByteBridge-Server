@@ -85,6 +85,8 @@ async function checkPilotNotebook(report){
      const proof=await packet({schema:"bb-nb-match-1",ticket,info:candidate,finished:Date.now()},secret);
      const answer=await req("buyer","finishNotebookOrder",order,{secret,report:proof});
      const result=answer.orders[0].notebookCheck;
+     assert.equal(result.signed,true);
+     assert(!Object.hasOwn(result,"orderSeal"));
      assert.equal(result.comparison,candidate===info?"MATCH":"UNCONFIRMED");
      await req("buyer","finishNotebookOrder",order,{secret,report:proof},400);
      await req("buyer","check",order,{confirm:true,reportId:result.id},candidate===info?200:400);
@@ -206,7 +208,7 @@ const issue=cat=>{
   const row={cat,id,created:Date.now(),state:"draft",data:JSON.stringify({name:"Test only",cat,price:15000})};
   rows.set(id,row);
   page.start(row,"download");
-  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.48");
+  assert.equal(download.href,"https://example.invalid/ByteBridge/ByteBridge-Setup.exe?v=1.6.49");
   assert.match(download.download,/^ByteBridge-pages-[a-z]+-[0-9a-f]{32}-[0-9a-f]{64}\.exe$/);
   const fields=download.download.slice(0,-4).split("-");
   page.start(row,"open");
@@ -397,10 +399,139 @@ for(const [cat,values] of [["cpu",{cpuIntegerErrors:1}],["cpu",{cpuIntegerChecks
 console.log("Passed extended profile omissions, corruption and sensor stops.");
 
 {
+  const task=issue("cpu");
+  const proof={cpuEngine:2,workers:2,cpuPeakWorkers:2,cpuLowBatches:1,cpuHighBatches:1,
+    cpuMixedMiB:64,cpuMixedChecks:16384,cpuCacheL1Checks:128,cpuCacheL2Checks:256,cpuCacheL3Checks:0,
+    cpuCoreAvailable:1,cpuCoreComplete:1,cpuCoreErrors:0,cpuCoreSec:.08,cpuCoreBatches:4,
+    cpuLogicalTotal:4,cpuLogicalTested:4,cpuPhysicalTotal:2,cpuPhysicalTested:2,cpuLogicalSkipped:0,
+    cpuSse2Checks:512,cpuAvxChecks:0,cpuAvx2Checks:0,cpuAvx512Checks:0,cpuFpuChecks:512,cpuVectorErrors:0};
+  const packet=patch=>fixture(task,"completed",{...proof,...patch},900,1);
+  for(const delta of [{cpuEngine:1},{cpuPeakWorkers:0},{cpuPeakWorkers:3},{cpuHighBatches:0},{cpuLowBatches:undefined},
+    {cpuMixedChecks:0},{cpuMixedMiB:-1},{cpuCacheL1Checks:-1},{cpuCacheL2Checks:.5},{cpuSse2Checks:256},
+    {cpuCacheLevel:2},{cpuFocusedErrors:0},{cacheKiBPerWorker:16},{cpuBufferSweeps:4},{ramRequestedMiB:64},
+    {cpuAvxChecks:512},{cpuLogicalTested:5},{cpuPhysicalTested:3},{cpuPhysicalTotal:5},{cpuCoreErrors:1},
+    {cpuCoreComplete:2},{cpuCoreAvailable:0},{cpuCoreAvailable:-1},{cpuLogicalTested:3},{cpuPhysicalTested:1},
+    {cpuLogicalSkipped:1},{cpuCoreSec:905},{cpuCoreBatches:3}])await assert.rejects(page.accept(await packet(delta)));
+  await assert.rejects(page.accept(await fixture(task,"completed",proof)));
+  const raw=await fixture(task,"completed",proof,900,1,true);
+  for(const local of [{cpuWork:"cores"},{cacheLevel:2},{cacheKiB:256},{steady:true},{cpuThreads:1},
+    {cpuProfile:"auto"},{localTask:"cpu"},{ramMiB:256}]){
+    const file=new Blob([JSON.stringify({...raw,plan:{...raw.plan,...local}})]);
+    await assert.rejects(page.importLocal(task.id,file),/стандартный отчёт/);
+  }
+  assert.equal(await page.accept(await packet({})),task.id);
+  const r=JSON.parse(rows.get(task.id).data).hardwareCheck;
+  assert(validCycle(r));
+  assert(validCycle({...r,values:{...r.values,workers:3,cpuMixedMiB:31.875,cpuSse2Checks:768,cpuFpuChecks:0}}));
+  assert(!validCycle({...r,values:{...r.values,cpuMixedMiB:31.876}}));
+  assert(stageReadings(r).some(row=>row.text.includes("Логических процессоров 4 из 4")));
+  assert(stageReadings(r).some(row=>row.text.includes("SSE2 · сверено")));
+  const metrics=measurementRows(r);
+  for(const name of Object.keys(proof))assert(metrics.some(([label])=>label===bbValueLabels[name]),name);
+  const partial={...r,values:{...r.values,cpuCoreComplete:0,cpuLogicalTested:3,cpuPhysicalTested:1,cpuLogicalSkipped:1,
+    cpuMixedMiB:0,cpuMixedChecks:0,cpuCacheL1Checks:0,cpuCacheL2Checks:0}};
+  delete partial.values.cpuSse2Checks;
+  assert(validCycle(partial));
+  assert(stageReadings(partial).some(row=>row.text.includes("Проверена часть потоков")));
+  const none={...r,values:{...partial.values,cpuCoreAvailable:0,cpuLogicalTotal:0,cpuLogicalTested:0,cpuLogicalSkipped:0,
+    cpuPhysicalTotal:0,cpuPhysicalTested:0,cpuCoreBatches:0,cpuCoreSec:0}};
+  assert(validCycle(none));
+  assert(stageReadings(none).some(row=>row.text.includes("Проверка по ядрам недоступна")));
+  assert(!validCycle({...none,values:{...none.values,cpuCoreComplete:1}}));
+}
+
+// 10 GiB available on a 16 GiB system. Sixteen passes through the same
+// buffer are 128 GiB of comparisons but just 8 GiB of unique test data.
+{
+  const task=issue("ram");
+  const proof={ramProof:1,availableRamMiB:10240,availableCommitMiB:13600,
+    ramEccMode:5,ramWheaCorrected:0,ramWheaUncorrected:0,wheaEvents:0,
+    ramRequestedPercent:80,ramPlannedMiB:8192,ramFilledMiB:8192,ramFirstReadMiB:8192,
+    ramTargetMiB:8192,bufferMiB:8192,ramCheckedMiB:8192,ramCoveragePct:80,
+    ramCompletedPatterns:12,ramMinMiB:1456,commitMinMiB:5200,ramLimit:0,
+    ramInversions:16,ramVerifiedMiB:16*8192,ramRestoredMiB:8*8192};
+  for(const delta of [{ramProof:undefined},{ramProof:2},{ramCompletedPatterns:10},{ramLimit:2},
+    {ramEccMode:2},{ramWheaCorrected:1},{ramWheaUncorrected:1},{ramWheaCorrected:undefined},{wheaEvents:undefined},
+    {ramRequestedPercent:90},{ramPlannedMiB:8000},{ramFilledMiB:1},{ramFirstReadMiB:0},
+    {ramTargetMiB:8191},{ramCheckedMiB:8191},{ramCoveragePct:50},{ramCoveragePct:80.001},
+    {ramMinMiB:255},{commitMinMiB:255},{availableCommitMiB:8575},{availableRamMiB:8192},
+    {ramInversions:undefined},{ramRestoredMiB:undefined},{ramRequestedMiB:8192},{ramPatternStart:5}]){
+    await assert.rejects(page.accept(await fixture(task,"completed",{...proof,...delta})));
+    assert.equal(rows.get(task.id).state,"draft");
+  }
+  assert.equal(await page.accept(await fixture(task,"completed",proof)),task.id);
+  const r=JSON.parse(rows.get(task.id).data).hardwareCheck;
+  assert.equal(r.values.ramCoveragePct,80);
+  r.facts["ОЗУ, МиБ"]="16384";
+  assert(validCycle(r));
+  assert(evidence(r).main.find(([k])=>k==="Буфер ОЗУ")[1].includes("50 %"));
+  assert(stageReadings(r).some(s=>s.text.includes("От свободной ОЗУ 80 %")));
+  const metrics=measurementRows(r);
+  assert(metrics.some(([name,value])=>name===bbValueLabels.ramEccMode&&value==="Однобитная ECC"));
+  for(const key of ["ramCheckedMiB","ramCoveragePct","ramCompletedPatterns","ramTargetMiB","ramLimit"])
+    assert(metrics.some(([name])=>name===bbValueLabels[key]),key);
+  const accepted=(bufferMiB,other={},total=16384)=>validCycle({...r,
+    facts:{"ОЗУ, МиБ":String(total)},values:{...r.values,bufferMiB,ramCheckedMiB:bufferMiB,
+      ramVerifiedMiB:16*bufferMiB,ramRestoredMiB:8*bufferMiB,
+      ramPlannedMiB:bufferMiB,ramFilledMiB:bufferMiB,ramFirstReadMiB:bufferMiB,...other}});
+  assert(accepted(4096,{ramCoveragePct:40,ramLimit:4}));
+  assert(!accepted(4096,{ramCoveragePct:40,ramLimit:5}));
+  assert(accepted(8192,{ramSeriesBase:0}));
+  assert(accepted(8192,{ramSeriesBase:4,resumeCount:1}));
+  for(const ramSeriesBase of [undefined,-2,0,1.5,3,6,16])
+    assert(!accepted(8192,{ramSeriesBase,resumeCount:1}));
+  assert(!accepted(8192,{ramSeriesBase:4}));
+  assert(!accepted(4096,{ramCoveragePct:40,ramLimit:0}));
+  assert(!accepted(4096,{ramCoveragePct:40,ramLimit:3}));
+  assert(!accepted(4096,{ramCoveragePct:40,ramLimit:2,ramProof:undefined}));
+  assert(!accepted(4097,{ramCoveragePct:40.01,ramLimit:2}));
+  assert(!accepted(8192,{},4096));
+  assert(accepted(128,{availableRamMiB:512,availableCommitMiB:512,ramTargetMiB:400,
+    ramCoveragePct:25,ramLimit:1,ramMinMiB:256,commitMinMiB:256}));
+  assert(accepted(131072,{availableRamMiB:262144,availableCommitMiB:262144,
+    ramTargetMiB:131072,ramCoveragePct:50},262144));
+  assert(!accepted(131088,{availableRamMiB:262144,availableCommitMiB:262144,
+    ramTargetMiB:131088,ramCoveragePct:50.01},262144));
+  const legacy=await fixture(task,"completed",{},900,0,true);
+  assert(validCycle(legacy));
+  assert(!validCycle({...legacy,values:{...legacy.values,bufferMiB:8192,ramVerifiedMiB:16*8192}}));
+  const draft=issue("ram");
+  const raw=await fixture(draft,"completed",proof,900,0,true);
+  for(const local of [{localTask:"ram"},{ramMiB:8192},{ramPercent:80},{ramPattern:4},{ramThreads:2},{ramAutoTime:true}]){
+    const file=new Blob([JSON.stringify({...raw,plan:{...raw.plan,...local}})]);
+    await assert.rejects(page.importLocal(draft.id,file),/стандартный отчёт/);
+  }
+  const extra={ramEngine:2,ramWorkers:4,ramThreadLimit:8,ramStage:6,
+    ramControllerDone:1,ramControllerMiB:8192,ramRetentionDone:1,ramRetentionMiB:8192};
+  for(const [level,seconds,hold] of [[1,1800,10],[2,5400,30],[3,14400,60]]){
+    const extended={...r,level,seconds,elapsed:seconds,values:{...r.values,...extra,tempSamples:seconds,
+      ramHoldSec:hold,ramHoldTargetSec:hold}};
+    assert(validCycle(extended));
+    assert(stageReadings(extended).some(s=>s.text.includes("Пауза "+hold+" с")));
+    const dynamic={...extended.values,ramReserveMiB:320,ramReservePeakMiB:384,ramPressure:0,ramLegacyMiB:240,
+      availableRamMiB:629,availableCommitMiB:3985,ramTargetMiB:496,ramPlannedMiB:304,bufferMiB:304,
+      ramFilledMiB:304,ramFirstReadMiB:304,ramCheckedMiB:304,ramControllerMiB:304,ramRetentionMiB:304,
+      ramLimit:1,ramCoveragePct:48.33,ramMinMiB:338,commitMinMiB:3482,
+      ramVerifiedMiB:304*r.passes,ramRestoredMiB:152*r.passes};
+    assert(validCycle({...extended,values:dynamic}));
+    assert(validCycle({...extended,values:{...dynamic,ramPressure:1,ramLimit:6}}));
+    for(const delta of [{ramReserveMiB:128},{ramReserveMiB:336},{ramLegacyMiB:304},
+      {ramReservePeakMiB:304},{ramPressure:1},{ramPressure:undefined},{ramLimit:6},{availableCommitMiB:660}])
+      assert(!validCycle({...extended,values:{...dynamic,...delta}}),JSON.stringify(delta));
+    for(const delta of [{ramProof:undefined},{ramEngine:undefined},{ramEngine:3},{ramStage:5},
+      {ramControllerDone:0},{ramControllerMiB:8191},{ramRetentionDone:0},{ramRetentionMiB:0},
+      {ramHoldTargetSec:hold+1},{ramHoldSec:hold-1},{ramWorkers:0},{ramWorkers:1.5},
+      {ramThreadLimit:3},{ramThreadLimit:9}])
+      assert(!validCycle({...extended,values:{...extended.values,...delta}}),JSON.stringify(delta));
+  }
+}
+console.log("Passed measured RAM, legacy receipts, reserve, repeated passes and local-only RAM controls.");
+
+{
   const {compare}=await import("../app/identity.js")
   const {bbSamePlan,bbOrderSuffix}=await import("../app/order-profile.js")
   const sale={...exampleCard(),unit:"ab".repeat(32)}
-  Object.assign(sale.facts,{"PCI ID":"VEN_10DE&DEV_1234&SUBSYS_01234567",VBIOS:"100"})
+  Object.assign(sale.facts,{"PCI ID":"VEN_10DE&DEV_1234&SUBSYS_01234567",VBIOS:"100","Источник отпечатка":"UUID GPU"})
   assert.equal(bbOrderSuffix(sale,"/"),"/1200/2/640")
   assert.equal(compare(sale,sale).comparison,"MATCH")
   for(const change of [{dxMode:1},{dxWidth:1280,dxHeight:720},{renderSec:599},{dxHeight:480},{dxMode:undefined}]){
@@ -816,6 +947,35 @@ console.log("Passed extended profile omissions, corruption and sensor stops.");
   assert.equal(await page.accept(url),x.id);
   const accepted=JSON.parse(rows.get(x.id).data).hardwareCheck;
   assert.equal(accepted.values.gfxFps,40);
+  const extraApi={
+    vramInitialCheckedMiB:1344,vramWarmCheckedMiB:1344,vramInitialErrors:0,vramWarmErrors:0,
+    dx12Available:1,dx12Checks:131072,dx12Errors:0,dx12Batches:2,dx12Sec:2.6,
+    vkAvailable:1,vkApiMajor:1,vkApiMinor:3,vkBatches:1,vkChecks:131072,vkErrors:0,vkSec:1.7,
+    rtChecks:65536,rtErrors:0,rtBatches:1,rtHits:32896,rtMisses:32640,rtSec:0.98
+  };
+  const apiReport=patch=>({...accepted,values:{...accepted.values,...extraApi,...patch}});
+  assert(validCycle(apiReport()));
+  assert.equal(assessCondition(apiReport()).score,assessCondition(accepted).score);
+  for(const [key,n] of Object.entries(extraApi)){
+    assert(measurementRows(apiReport()).some(([label])=>label===bbValueLabels[key]),key);
+  }
+  for(const key of ["dx12","rt","vk"]){
+    const name=({dx12:"DirectX 12",rt:"Трассировка лучей DXR",vk:"Vulkan"})[key];
+    assert(!stageReadings(accepted).some(row=>row.name===name));
+    assert(stageReadings(apiReport()).some(row=>row.name===name&&!row.error));
+    assert(stageReadings(apiReport({[key+"Errors"]:1})).some(row=>row.name===name&&row.error));
+  }
+  for(const invalid of [{dx12Errors:1},{rtErrors:1},{vkErrors:1},{vramInitialErrors:1},{vramWarmErrors:1},
+      {dx12Checks:0},{vkChecks:.5},{rtErrors:undefined},{dx12Available:0},{vkAvailable:2},{vkBatches:0},
+      {vkApiMinor:-1},{rtHits:0},{rtMisses:0},{rtMisses:32641},{rtFirstMismatch:0},{dx12Sec:-1},
+      {vramInitialCheckedMiB:0},{vramWarmCheckedMiB:1343},{vramWarmCheckedMiB:undefined}]){
+    assert(!validCycle(apiReport(invalid)),JSON.stringify(invalid));
+    assert.equal(assessCondition(apiReport(invalid)).score,null);
+  }
+  const apiJob=issue("gpu");
+  assert.equal(await page.accept(await fixture(apiJob,"completed",{...proof,...extraApi})),apiJob.id);
+  const apiCard=JSON.parse(rows.get(apiJob.id).data).hardwareCheck;
+  for(const [key,n] of Object.entries(extraApi))assert.equal(apiCard.values[key],n,key);
   const continuous={...accepted,values:{...accepted.values,dxContinuous:1,dxStressDraws:10000}};
   assert(validCycle(continuous));
   const two={...accepted,values:{...accepted.values,dualApi:1,glSec:600,glFrames:946,glVerified:1,glErrors:0,
