@@ -366,7 +366,8 @@ for(const item of notebooks){
  assert(data.rows.length>=14&&data.rows.every(([,value,key])=>value&&data.panels[key]));
  assert.equal(data.panels.manual.length,11);
  assert.equal(data.rating.grade,item.grade);
- assert.equal(data.header.seconds,230*60);
+ // Five example stages take 230 minutes with four 2-minute gaps.
+ assert.equal(data.header.seconds,230*60+4*120);
  assert(matchesDiagnostics(item,{memory:8,maxTemp:79,passport:"example"}));
  assert(!matchesDiagnostics(item,{memory:128}));
  assert.equal(data.rating.score===null,item.exampleNotebook.battery<80);
