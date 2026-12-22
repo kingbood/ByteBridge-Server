@@ -74,7 +74,7 @@ export function LaunchPanel({busy,waiting,answer,recheck,start,download,notebook
       Если это не помогло, закройте тестер и скачайте установщик выше. Запустите его без переименования. Он откроет эту проверку.
      </div>:
      waiting && <div role="status" className="bb-waiting">{answer==="pending"?"Ждём ответа тестера.":"Ожидаем результат."} Оставьте вкладку открытой. {globalThis.bbPages?.pilot&&!notebook?"Во время диагностики потребуется интернет.":"Если браузер запросит доступ к локальной сети, разрешите его для ByteBridge."}</div>}
-    <small>Windows 10/11 x64 · 1.6.47 · Тестовая сборка без цифровой подписи</small>
+    <small>Windows 10/11 x64 · 1.6.48 · Тестовая сборка без цифровой подписи</small>
   </section>;
 }
 const durations={gpu:"31 / 56 / 101 мин",cpu:"15 / 45 / 90 мин",ram:"30 мин — 4 ч",hdd:"15 мин — 24 ч",ssd:"5 мин — 24 ч",mb:"5 / 30 / 60 мин"};
