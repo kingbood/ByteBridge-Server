@@ -21,7 +21,7 @@ const catalog={
 }
 export const testerKeys=Object.keys(catalog.tester).filter(k=>k!=='testerLimits')
 const commerce=['salePro','saleBusiness','monthly','yearly','paidBumps','paidPromotion','testerOffers']
-const unavailable=['votes','remote','corporate','multiTest','multiGpu','queue','loops','compare','cloudHistory','pdf']
+const unavailable=['votes','remote','corporate','cloudHistory','pdf']
 const serviceDefaults=()=>({bumpIntervalHours:24,promotedPercent:20,durations:{1:24,3:72,7:168},testMode:false})
 export const flags=Object.entries(catalog).flatMap(([group,items])=>Object.entries(items).map(([key,title])=>({
  key,title,group,ready:!commerce.includes(key)&&!unavailable.includes(key),billing:commerce.includes(key),

@@ -10,13 +10,33 @@ import {application} from './server.mjs'
 import {hash} from './ledger.mjs'
 import {resolveFlags,template,validateConfig,cohort} from './subscription-policy.mjs'
 
+const professional=['multiTest','multiGpu','scenario','queue','loops','compare']
+test('Desktop entitlements distinguish plan, beta, device, overrides and explicit suspension',()=>{
+ const config=template()
+ const access=overrides=>resolveFlags(config,{actor:'user',tier:'FREE',activated:true,...overrides}).features.filter(key=>professional.includes(key)).sort()
+ const full=[...professional].sort()
+ assert.deepEqual(access({}),[])
+ for(const tier of ['PRO','BUSINESS']){
+  assert.deepEqual(access({tier}),full)
+  assert.deepEqual(access({tier,activated:false}),[])
+ }
+ assert.deepEqual(access({beta:true,state:'EXPIRED'}),full)
+ assert.deepEqual(access({beta:true,state:'SUSPENDED'}),[])
+ for(const key of professional){
+  config.flags[key].mode='off'
+  assert.deepEqual(access({tier:'PRO',beta:true}),full.filter(k=>k!==key))
+  config.flags[key].mode='plan'
+ }
+ config.registration='open'
+ assert.deepEqual(access({beta:true,state:'EXPIRED'}),[])
+})
 test('Policies have closed defaults; dormant flags stay inert and experiments are stable',()=>{
  const c=template(),u={actor:'u',tier:'PRO',beta:true,founder:{number:1}}
  const enabled=()=>resolveFlags(c,u).features
  for(const mode of ['closed','public','release','custom']){
   const preset=validateConfig(template(mode)),f=resolveFlags(preset,u).features
   assert.ok(f.includes('scenario'))
-  for(const k of ['salePro','votes','paidPromotion','corporate','remote','multiGpu','paidBumps'])assert.ok(!f.includes(k))
+  for(const k of ['salePro','votes','paidPromotion','corporate','remote','cloudHistory','pdf','paidBumps'])assert.ok(!f.includes(k))
  }
  assert.ok(!enabled().includes('limitListings'))
  c.flags.scenario.mode='off';assert.ok(!enabled().includes('scenario'))
@@ -113,7 +133,7 @@ test('Isolated pilot HTTP: owner, invitation, signed device, server controls, ex
   return JSON.parse(payload)
  }
  const c=claims(reply)
- assert.equal(c.actor,target);assert.equal(c.tier,me.tier);assert.ok(c.activated&&c.features.includes('scenario'))
+ assert.equal(c.actor,target);assert.equal(c.tier,me.tier);assert.ok(c.activated&&professional.every(feature=>c.features.includes(feature)))
  assert.ok(c.expiresAt<=now+72*3600000)
  if(sample)writeFileSync(join(sample,'sub-test-proof.json'),JSON.stringify({proof:reply.proof,devices:reply.devices}))
  await req('sync',{deviceId:'b'.repeat(32)},token,401)
