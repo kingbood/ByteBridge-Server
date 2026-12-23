@@ -66,6 +66,11 @@ test('Delegation, preset conflicts, real seller limits, launch stages, invitatio
  publish()
  save({mode:'public'})
  assert.equal(api.registration(),false)
+ const bumps=api.service.quota('extra').bumps.limit
+ assert.equal(bumps,5)
+ edit(c=>{c.prices.day1=5100})
+ assert.equal(api.service.quota('extra').bumps.limit,bumps)
+ save({mode:'public'})
  const rev=current().revision
  save({mode:'release'})
  assert.equal(current().config.mode,'release')

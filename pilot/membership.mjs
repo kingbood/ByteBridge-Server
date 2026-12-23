@@ -212,8 +212,9 @@ export function membership(db,clock,getConfig){
     const [startsAt,endsAt]=beta?billingPeriod(enrollment(actor).joinedAt,now):[sub.billingStart,sub.billingEnd]
     const item=(limit,used)=>({limit,used,remaining:Math.max(0,limit-used)})
     const allowance=(key,amount)=>item(amount,read('SELECT count(*) n FROM bb_usage WHERE actor=? AND benefit=? AND periodStart=?',actor,key,startsAt).n)
-    const bumps=beta||cfg.mode==='public'?cfg.beta.bumps:plan.bumps
-    const promotions=beta||cfg.registration==='open'?cfg.beta.promotions:0
+    const testQuota=cfg.flags.testQuotas?enabled(cfg,'testQuotas'):beta||cfg.mode==='public'
+    const bumps=testQuota?cfg.beta.bumps:plan.bumps
+    const promotions=testQuota||cfg.registration==='open'?cfg.beta.promotions:0
     return {startsAt,endsAt,
       bumps:allowance('bumps',enabled(cfg,'freeBumps')?bumps:0),
       promotions:allowance('promotions',enabled(cfg,'freePromotion')?promotions:0),

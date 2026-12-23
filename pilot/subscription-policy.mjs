@@ -8,7 +8,7 @@ const catalog={
   promoCodes:'Применение промокодов',planPage:'Страница тарифов',testerOffers:'Платные предложения в тестере'},
  market:{
   limitListings:'Лимит активных объявлений',limitPhotos:'Лимит фотографий',limitVideos:'Лимит видеороликов',
-  paidBumps:'Платные поднятия',freeBumps:'Бесплатная квота поднятий',autoBumps:'Автоподнятие',
+  testQuotas:'Квоты беты вместо тарифных',paidBumps:'Платные поднятия',freeBumps:'Бесплатная квота поднятий',autoBumps:'Автоподнятие',
   paidPromotion:'Платное продвижение',freePromotion:'Бесплатная квота продвижения',
   promotionDiscount:'Скидка на продвижение',listingAnalytics:'Расширенная аналитика объявлений'},
  tester:{
@@ -49,6 +49,8 @@ export function template(mode='closed'){
   return [key,{mode:access,audience:'founders',users:[],percent:0,experimental:false}]
  }))
  rules.feedback.mode='group'
+ rules.testQuotas.mode=closed?'group':release?'off':'all'
+ rules.testQuotas.audience='beta'
  rules.earlyAccess.mode='group'
  if(release){rules.paidBumps.mode='paid';rules.paidPromotion.mode='paid'}
  return {mode,registration:closed?'invite':'open',businessApplication:mode==='public',
@@ -127,7 +129,13 @@ export function configuration(db,clock){
  const run=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p)
  run('INSERT OR IGNORE INTO bb_revisions VALUES(1,NULL,?,?)',clock(),JSON.stringify(template()))
  const audit=(actor,action,before=null,after=null)=>run('INSERT INTO bb_controls(actor,stamp,action,previous,following) VALUES(?,?,?,?,?)',actor,clock(),action,JSON.stringify(before),JSON.stringify(after))
- const current=()=>{const {revision,config}=one('SELECT revision,config FROM bb_revisions ORDER BY revision DESC LIMIT 1');return {revision,config:JSON.parse(config)}}
+ // Read early pilot drafts without rewriting historical revisions.
+ function decode(value){
+  const c=JSON.parse(value)
+  c.flags.testQuotas??=template(c.mode==='custom'&&c.registration==='open'?'public':c.mode).flags.testQuotas
+  return c
+ }
+ const current=()=>{const {revision,config}=one('SELECT revision,config FROM bb_revisions ORDER BY revision DESC LIMIT 1');return {revision,config:decode(config)}}
  const owner=id=>!!id&&id===process.env.BB_OWNER_ID
  const allowed=id=>!!one('SELECT 1 FROM accounts a JOIN members m ON m.id=a.id WHERE a.id=? AND a.admin=1 AND m.blocked=0',id)&&
    (owner(id)||!!one('SELECT 1 FROM bb_managers WHERE actor=?',id))
@@ -167,8 +175,8 @@ export function configuration(db,clock){
    return JSON.stringify([features,experimental,p.devices,p.historyDays,p.staff,
      ...['Listings','Photos','Videos'].map(n=>features.includes('limit'+n)?p[n.toLowerCase()]:null),
      features.includes('planPage')?[c.prices,...tierKeys.map(k=>[c.plans[k].month,c.plans[k].year])]:null,
-     features.includes('freeBumps')?(c.registration==='invite'&&u.beta?c.beta.bumps:p.bumps):null,
-     features.includes('freePromotion')&&(c.mode==='public'||c.registration==='invite'&&u.beta)?c.beta.promotions:null,
+     features.includes('freeBumps')?(features.includes('testQuotas')?c.beta.bumps:p.bumps):null,
+     features.includes('freePromotion')?c.beta.promotions:null,
      features.includes('promotionDiscount')?p.discount:null])
   }
   return rows.filter(u=>{
@@ -180,10 +188,10 @@ export function configuration(db,clock){
   let c
   if(input.restore!=null){
    const row=one('SELECT config FROM bb_revisions WHERE revision=?',input.restore)
-   check(row,404);c=JSON.parse(row.config)
+   check(row,404);c=decode(row.config)
   }else if(input.preset){
    const row=one('SELECT config FROM bb_presets WHERE name=?',input.preset)
-   check(row,404);c=JSON.parse(row.config)
+   check(row,404);c=decode(row.config)
   }else if(input.mode)c=presetForMode(input.mode)
   else c={...input.config,mode:'custom'}
   validate(c)
@@ -221,7 +229,7 @@ export function configuration(db,clock){
  }
  function due(){
   for(const row of all("SELECT * FROM bb_schedule WHERE status='pending' AND at<=? ORDER BY at,id",clock())){
-   const c=JSON.parse(row.config)
+   const c=decode(row.config)
    let status='conflict'
    if(allowed(row.actor)&&row.base===current().revision){
     let valid=false
@@ -244,7 +252,7 @@ export function configuration(db,clock){
   check(r.changes,409);audit(actor,'schedule.cancelled',{id,status:'pending'},{id,status:'cancelled'})
  }
  const info=()=>({...current(),flags,templates:Object.fromEntries(modes.map(m=>[m,presetForMode(m)])),
-  presets:all('SELECT * FROM bb_presets ORDER BY name').map(r=>({...r,config:JSON.parse(r.config)})),
+  presets:all('SELECT * FROM bb_presets ORDER BY name').map(r=>({...r,config:decode(r.config)})),
   schedule:all('SELECT id,at,status,actor,base FROM bb_schedule ORDER BY at DESC LIMIT 50'),
   history:all("SELECT * FROM bb_controls WHERE action!='view' ORDER BY id DESC LIMIT 100").map(r=>({...r,previous:JSON.parse(r.previous),following:JSON.parse(r.following)})),
   revisions:all('SELECT revision,actor,stamp FROM bb_revisions ORDER BY revision DESC LIMIT 100')})

@@ -164,7 +164,9 @@ async function test(){
       assert.equal(await plans.locator('[aria-current=true] .passport-hardware').innerText(),"PRO");
       assert.equal(await plans.locator("s").count(),2);
       assert.deepEqual(await plans.locator("h3").allTextContents(),["FREE","PRO","BUSINESS"]);
-      assert.doesNotMatch(await plans.innerText(),/passport|паспорт/i);
+      assert.doesNotMatch(await plans.innerText(),/passport|паспорт|membership|0?[123]\s*\/\s*0?3\b/i);
+      assert.equal(await plans.locator(".passport-topline .sample").count(),1);
+      assert.equal(await plans.locator(".passport-topline .sample").innerText(),"Текущий");
       const result=await plans.evaluate(el=>({
         fonts:document.fonts.check("60px Anton"),
         overflow:[...el.querySelectorAll(".bb-tariff,.passport-hardware,.scores strong,dl")].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className)

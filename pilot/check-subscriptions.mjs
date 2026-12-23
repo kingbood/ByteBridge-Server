@@ -90,6 +90,15 @@ test('Isolated pilot HTTP: owner, invitation, signed device, server controls, ex
  await req('feedback',{kind:'bug',text:'Отчёт',report:{test:1}},cookie,400)
  await req('feedback',{kind:'idea',text:'Сохранить формат',report:{test:1},consent:true})
  assert.equal((await req('me')).feedback.length,1)
+ const original=(await req('me')).feedback[0].id
+ await req('feedback',{kind:'idea',text:'Повтор предложения'})
+ const duplicate=(await req('me')).feedback.find(f=>f.id!==original).id
+ await admin('merge',{id:duplicate,original})
+ await admin('merge',{id:original,original:duplicate},409)
+ await admin('moderate',{id:original,status:'planned',reply:'В плане'})
+ const merged=(await req('me')).feedback.find(f=>f.merged)
+ assert.equal(merged.reply,'В плане');assert.ok(!('report' in merged))
+ await admin('merge',{id:duplicate,original:null})
  const deviceId='a'.repeat(32),label='Tester'
  const pair=await req('pair',{deviceId,label},'native')
  const poll={deviceId,deviceCode:pair.deviceCode}

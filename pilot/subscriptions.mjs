@@ -12,7 +12,9 @@ export function subscriptions(store){
  const ctl=configuration(db,clock)
  db.exec(`CREATE TABLE IF NOT EXISTS bb_requests(id TEXT PRIMARY KEY,contact TEXT NOT NULL COLLATE NOCASE UNIQUE,note TEXT,createdAt INTEGER,status TEXT,invitation TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS bb_invite_kind(code TEXT PRIMARY KEY,kind TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS bb_feedback(id TEXT PRIMARY KEY,actor TEXT REFERENCES accounts(id) ON DELETE CASCADE,kind TEXT,text TEXT,createdAt INTEGER,status TEXT,reply TEXT,report TEXT);`)
+ CREATE TABLE IF NOT EXISTS bb_feedback(id TEXT PRIMARY KEY,actor TEXT REFERENCES accounts(id) ON DELETE CASCADE,kind TEXT,text TEXT,createdAt INTEGER,status TEXT,reply TEXT,report TEXT);
+ CREATE TABLE IF NOT EXISTS bb_feedback_links(duplicate TEXT PRIMARY KEY REFERENCES bb_feedback(id) ON DELETE CASCADE,
+ original TEXT NOT NULL REFERENCES bb_feedback(id) ON DELETE CASCADE,CHECK(duplicate<>original));`)
  const service=membership(db,clock,actor=>{
   const c=ctl.current().config
   if(!actor)return c
@@ -67,8 +69,11 @@ export function subscriptions(store){
    const month=service.quote(actor,tier,'month')
    return [tier,{month:month.total,year:service.quote(actor,tier,'year').total,discount:month.discount}]
   }))
-  const feedback=sub.features.includes('feedback')?all(`SELECT id,kind,text,status,reply,createdAt FROM bb_feedback
-   WHERE actor=? OR (kind='idea' AND status IN ('planned','development','done')) ORDER BY createdAt DESC LIMIT 100`,actor):[]
+  const feedback=sub.features.includes('feedback')?all(`SELECT f.id,f.kind,f.text,f.createdAt,
+   coalesce(o.status,f.status) status,CASE WHEN o.id IS NULL THEN f.reply ELSE o.reply END reply,l.duplicate IS NOT NULL merged
+   FROM bb_feedback f LEFT JOIN bb_feedback_links l ON l.duplicate=f.id LEFT JOIN bb_feedback o ON o.id=l.original
+   WHERE f.actor=? OR (l.duplicate IS NULL AND f.kind='idea' AND f.status IN ('planned','development','done'))
+   ORDER BY f.createdAt DESC LIMIT 100`,actor):[]
   const published=one("SELECT count(*) n FROM lots WHERE seller=? AND state='published'",actor).n
   return {...sub,devices:service.devices(actor),usage:{...service.quota(actor),listings:{used:published,limit:sub.features.includes('limitListings')?c.plans[sub.tier].listings:null}},
    prices:c.prices,plans:sub.features.includes('planPage')?c.plans:null,offers,offer:offers.PRO,additionalFounders,feedback,founderMax:c.beta.founderMax,payments:false,businessApplication:c.businessApplication}
@@ -99,7 +104,7 @@ export function subscriptions(store){
     founders:service.founders(),stats:service.stats(),beta:service.betaStats(),promos:service.promos(),timeline:service.history(),
     metrics:statistics(db,clock),monthly:monthly(db,clock),payments:false,
     requests:all("SELECT id,contact,note,status,createdAt FROM bb_requests WHERE status NOT IN ('used','rejected') ORDER BY createdAt LIMIT 200"),
-    feedback:all('SELECT id,actor,text,kind,createdAt,status,reply,(report IS NOT NULL) AS attached FROM bb_feedback ORDER BY createdAt DESC LIMIT 100')}
+    feedback:all('SELECT id,actor,text,kind,createdAt,status,reply,(report IS NOT NULL) AS attached,original FROM bb_feedback LEFT JOIN bb_feedback_links ON duplicate=id ORDER BY createdAt DESC LIMIT 100')}
   }
   if(action==='approve'||action==='reject'||action==='invite'){
    const req=action==='invite'?null:one('SELECT id,status,invitation FROM bb_requests WHERE id=?',b.id)
@@ -118,10 +123,26 @@ export function subscriptions(store){
    ctl.audit(id,action,req?{id:req.id,status:req.status}:null,{kind,request:req?.id,status:'approved'})
    return {invite}
   }
+  if(action==='merge'){
+   const before=one('SELECT original FROM bb_feedback_links WHERE duplicate=?',b.id)
+   check(one("SELECT id FROM bb_feedback WHERE id=? AND kind='idea'",b.id),404)
+   if(b.original===null){
+    check(before,409)
+    run('DELETE FROM bb_feedback_links WHERE duplicate=?',b.id)
+   }else{
+    check(!before&&typeof b.original==='string'&&b.id!==b.original&&
+     one("SELECT id FROM bb_feedback WHERE id=? AND kind='idea'",b.original)&&
+     !one('SELECT 1 FROM bb_feedback_links WHERE original=? OR duplicate=?',b.id,b.original),409,'Выберите самостоятельное предложение.')
+    run('INSERT INTO bb_feedback_links VALUES(?,?)',b.id,b.original)
+   }
+   ctl.audit(id,'merge',{id:b.id,original:before?.original??null},{id:b.id,original:b.original})
+   return {ok:true}
+  }
   if(action==='report'||action==='moderate'){
    const f=one('SELECT * FROM bb_feedback WHERE id=?',b.id)
    check(f,404)
    if(action==='report'){ctl.audit(id,'report',null,{id:b.id});return {report:JSON.parse(f.report)}}
+   check(!one('SELECT 1 FROM bb_feedback_links WHERE duplicate=?',b.id),409,'Измените статус основного предложения.')
    const status=b.status,reply=text(b.reply||'',2000)
    check(['review','planned','development','done','rejected'].includes(status))
    run('UPDATE bb_feedback SET status=?,reply=? WHERE id=?',status,reply,b.id)

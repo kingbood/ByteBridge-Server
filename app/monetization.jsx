@@ -42,12 +42,13 @@ const help={
  scenario:"Влияет на запуск новых сценариев. Базовые проверки и уже начатые задания сохраняются.",
  freeBumps:"Предоставляет месячную квоту. Само поднятие ещё не подключено.",freePromotion:"Выдаёт тестовую квоту. Размещение рекламы ещё не подключено.",
  promotionDiscount:"Устанавливает право на скидку из действующего тарифа.",limitListings:"Проверяется при публикации и восстановлении объявления.",
+ testQuotas:"Подставляет тестовое число поднятий вместо тарифного и задаёт аудиторию бесплатного продвижения в закрытой бете.",
  limitPhotos:"Применяется при создании и редактировании в пределах технических ограничений.",
  founderProgram:"Пауза останавливает новые выдачи и сохраняет действующие статусы.",founderAuto:"Резервирует следующий номер после подтверждения участия.",
  badges:"Управляет видимостью номеров в интерфейсах.",earlyAccess:"Задаёт аудиторию функций с отметкой BETA. Пользователь может отказаться.",
  feedback:"Разрешает предложения и сообщения об ошибках. Вложения передаются только с согласия."
 }
-const services=["paidBumps","freeBumps","autoBumps","paidPromotion","freePromotion","promotionDiscount"]
+const services=["testQuotas","paidBumps","freeBumps","autoBumps","paidPromotion","freePromotion","promotionDiscount"]
 function Rules({list,draft,edit}){
  return list.map(({key,title,billing,oneTime,ready})=>{
   const r=draft.flags[key],change=patch=>edit(c=>Object.assign(c.flags[key],patch))
@@ -177,12 +178,18 @@ function Feedback({items,run}){
   <summary>{f.kind==="idea"?"Предложение":"Ошибка"} · {dt(f.createdAt)} · {f.status}</summary>
   <p>{f.text}</p>
   {f.attached===1&&<button onClick={()=>run("report",{id:f.id})}>Открыть приложенный отчёт</button>}
-  <form onSubmit={e=>{e.preventDefault();run("moderate",{id:f.id,...Object.fromEntries(new FormData(e.target))})}}>
+  {f.kind==="idea"&&(f.original?<button onClick={()=>run("merge",{id:f.id,original:null})}>Отменить объединение</button>:
+   <form className="bm-line" onSubmit={e=>{e.preventDefault();run("merge",{id:f.id,original:new FormData(e.target).get("original")})}}>
+    <label>Основное предложение<select name="original" required defaultValue=""><option value="">Выберите совпадение</option>
+     {items.filter(o=>o.kind==="idea"&&!o.original&&o.id!==f.id).map(o=><option key={o.id} value={o.id}>{o.text.slice(0,80)}</option>)}
+    </select></label><button>Объединить</button>
+   </form>)}
+  {!f.original&&<form onSubmit={e=>{e.preventDefault();run("moderate",{id:f.id,...Object.fromEntries(new FormData(e.target))})}}>
    <label>Статус<select name="status" defaultValue={f.status}>{entries({review:"На рассмотрении",planned:"Запланировано",development:"В разработке",done:"Реализовано",rejected:"Отклонено"}).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
    <label>Ответ<textarea name="reply" defaultValue={f.reply||""} maxLength={2000}/></label>
    <small>Предложения со статусом «Запланировано», «В разработке» или «Реализовано» видны сообществу. Проверьте текст на личные данные.</small>
    <button>Сохранить ответ</button>
-  </form>
+  </form>}
  </details>)}</>
 }
 function Expenses({monthly,run}){

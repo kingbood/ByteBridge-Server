@@ -162,15 +162,15 @@ function PlanTable({data}){
   if(!enabled(data,"planPage")||!data.plans)return null;
   const tiers=["FREE","PRO","BUSINESS"].filter(name=>data.plans[name]);
   return <section className="bb-sub-plans" aria-label="Тарифы ByteBridge"><h2>Тарифы ByteBridge</h2>
-    <div className="bb-sub-grid">{tiers.map((name,i)=>{
+    <div className="bb-sub-grid">{tiers.map(name=>{
       const plan=data.plans[name];if(!plan)return null;
       const price=data.offers?.[name]||(name==="PRO"&&data.offer?data.offer:plan);
       const current=name===data.tier,discounted=price.month<plan.month||price.year<plan.year;
       const caption=discounted?(name==="PRO"&&data.founder&&data.founder.discount===price.discount?"Скидка основателя":"Ваша скидка"):
         {FREE:"Бесплатно и бессрочно",PRO:"Индивидуальный тариф",BUSINESS:"Тариф для команды"}[name];
       return <article className="passport passport-gloss bb-tariff" key={name} aria-label={"Тариф "+name} aria-current={current||undefined}>
-        <div className="passport-topline"><span>BYTEBRIDGE / MEMBERSHIP</span>
-          <span className="sample">{current?"Текущий":String(i+1).padStart(2,"0")+" / "+String(tiers.length).padStart(2,"0")}</span></div>
+        <div className="passport-topline"><span>BYTEBRIDGE</span>
+          {current&&<span className="sample">Текущий</span>}</div>
         <h3 className="passport-wordmark"><span className="passport-hardware">{name}</span></h3>
         <div className="passid"><span>{caption}</span>{discounted&&price.discount>0&&<b>−{price.discount}%</b>}</div>
         <div className="scores">{[["month","В месяц"],["year","В год"]].map(([key,title])=>
@@ -292,6 +292,7 @@ function Development(){
     {data.feedback?.map(item=><article key={item.id} className="bb-sub-panel">
       <small>{item.kind==="bug"?"Ошибка":"Предложение"} · {formatDate(item.createdAt)} · {statusNames[item.status]||"На рассмотрении"}</small>
       <p>{item.text}</p>
+      {!!item.merged&&<small>Объединено с похожим предложением. Статус и ответ общие.</small>}
       {item.reply&&<p><strong>Команда ByteBridge</strong> · {item.reply}</p>}
     </article>)}
   </div>;
