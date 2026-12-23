@@ -1,6 +1,7 @@
 import {notebookGuide} from "./notebook-passport.js";
 import {NotebookCard} from "./laptop-view";
 import {useAccount} from "./account";
+import {FounderBadge} from "./subscriptions.jsx";
 import {Gallery} from "./gallery";
 import { exampleCard } from "./passport-example.js";
 import { usesTester, TesterCard, LaunchButtons } from "./tester";
@@ -419,6 +420,7 @@ export function OrderSeller({p,me,go,expanded=false}){
           <div className="product-seller-info">
             <span className="product-label">{demo ? "Профиль продавца" : p.badge}</span>
             {expanded?<h1 id="product-seller-title">{sellerName}</h1>:<h2 id="product-seller-title"><a {...link}>{sellerName}</a></h2>}
+            {!demo&&<FounderBadge id={p.seller} expanded={expanded}/>}
             {!demo && <small>{p.profile ? `Успешных сделок · ${p.profile.sales} из ${p.profile.orders} · Споры ${p.profile.disputePercent}% · Подтверждённые подмены ${p.profile.swaps}` : "Завершённых сделок пока нет"}</small>}
           </div>
           <details className="product-reviews" open={expanded||undefined}>

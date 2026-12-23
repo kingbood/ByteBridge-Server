@@ -1,6 +1,7 @@
 import React from "react";
 import { conditions, isNewListing } from "./api/market";
 import { money } from "./parts";
+import {FounderBadge} from "./subscriptions.jsx";
 
 export function DiagnosticFilters({ value, change }) {
   const field = (key) => ({ value: value[key] || "", onChange: e => change({ ...value, [key]: e.target.value }) });
@@ -63,8 +64,8 @@ export function Correspondence({ db, update, busy, open, seller }) {
   return <section className="panel order"><h2>{seller ? "Вопросы покупателей" : "Переписка с продавцами"}</h2>
     {items.map(q => <article key={q.id} className="entry stack">
       <button className="link" onClick={() => open("lot", q.lot)}>{lots.find(p => p.id === q.lot)?.name}</button>
-      <p>{q.body}</p>
-      {q.answer ? <p>Ответ продавца · {q.answer}</p> : seller ? <MessageForm label="Ответить покупателю" busy={busy} submit={data => update("answer", q.id, data)} /> : <small>Ожидает ответа</small>}
+      <p><FounderBadge id={q.mine?db.me.id:null} number={q.buyerFounder}/>{q.body}</p>
+      {q.answer ? <p><FounderBadge id={lots.find(p=>p.id===q.lot)?.seller}/>Ответ продавца · {q.answer}</p> : seller ? <MessageForm label="Ответить покупателю" busy={busy} submit={data => update("answer", q.id, data)} /> : <small>Ожидает ответа</small>}
     </article>)}
   </section>;
 }

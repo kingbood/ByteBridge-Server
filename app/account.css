@@ -270,3 +270,83 @@ html:not(.dark) .invite-details :is(small,p){color:#45566d}
  .my-test .bb-pass-column{order:1}
  .my-test .buybox{order:2;width:100%}
 }
+
+/* Server-backed membership and public beta. No account data is embedded in Pages. */
+.bb-sub { --bb-sub-border:1px solid var(--line); min-width:0; color:var(--ink); overflow-wrap:anywhere; }
+.bb-sub :is(h1,h2,h3,p,dl,dd) {margin:0}
+.bb-sub h1 {font-size:clamp(27px,4vw,47px);letter-spacing:-.043em;line-height:1.13}
+.bb-sub h2 {font-size:clamp(21px,2.4vw,28px);line-height:1.2;letter-spacing:-.035em}
+.bb-sub h3 {font-size:18px;line-height:1.3}
+.bb-sub p {color:var(--muted);font-size:15px;line-height:1.56}
+.bb-sub small {font-size:11px;letter-spacing:.07em;color:var(--muted);font-weight:750}
+.bb-sub-view {display:grid;grid-template-columns:minmax(0,1fr);gap:22px;max-width:1100px;margin:20px auto 60px}
+.bb-sub-view>.link {justify-self:start}
+.bb-sub-panel,.bb-sub-founder {display:grid;align-content:start;justify-items:start;gap:14px;min-width:0;border:var(--bb-sub-border);background:var(--card);border-radius:20px;padding:clamp(18px,2.5vw,29px)}
+.bb-sub-panel>*,.bb-sub-form>* {min-width:0;max-width:100%}
+.bb-sub-profile,.bb-sub-pair,.bb-sub-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.bb-sub-grid {margin:15px auto;grid-template-columns:repeat(3,minmax(0,1fr))}
+.bb-sub-profile {margin:16px 0}
+.bb-sub-profile>.bb-sub-panel:only-child {grid-column:1/-1}
+.bb-sub dl,.bb-sub-form {width:100%}
+.bb-sub dl>div,.bb-sub-row,.bb-sub-nav {display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;padding-block:11px;border-bottom:var(--bb-sub-border);font-size:14px}
+.bb-sub :is(dd,.bb-sub-row>button:first-of-type) {margin-left:auto;font-weight:750}
+.bb-sub-nav {justify-content:space-between;border:none}
+.bb-sub-nav .word {font-size:22px}
+.bb-sub-nav .word span {color:#2378ce}
+.bb-sub-nav svg {width:42px}
+.bb-sub-form,.bb-sub-form label {display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.bb-sub-form {gap:18px;align-content:start}
+.bb-sub-form label {font-size:14px;font-weight:650;width:100%}
+.bb-sub-form :is(input:not([type=checkbox]),textarea,select) {border:var(--bb-sub-border);border-radius:11px;width:100%;padding:12px 14px;background:var(--bg);color:var(--ink);min-width:0;font:inherit;line-height:1.5}
+.bb-sub-form input[type=file] {overflow:hidden;text-overflow:ellipsis}
+.bb-sub-form button {justify-self:start}
+.bb-sub-form .link {margin-left:10px}
+.bb-sub .bb-sub-tick {display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.5}
+.bb-sub .bb-sub-tick input {width:18px;min-width:18px;height:18px;margin:1px 0;accent-color:#196fbf}
+.bb-sub [role=alert],.bb-sub-success {border-left:3px solid #bc7812;padding-left:12px;color:var(--ink)}
+.bb-sub .bb-sub-success {border-color:#20956c}
+.bb-sub-device {max-width:590px;margin:auto}
+.bb-sub-device input {font-variant-numeric:tabular-nums;letter-spacing:.24em;font-weight:800}
+.bb-sub :focus-visible {outline:3px solid #3289dc;outline-offset:3px}
+.bb-sub-chips {list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:7px;margin:0}
+.bb-sub-chips li {display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0;padding:5px 10px;font-size:13px;border:var(--bb-sub-border);border-radius:10px}
+.bb-sub-chips em {font-style:normal;font-weight:750;font-size:10px;letter-spacing:.06em}
+.bb-sub-badge {display:inline-flex;align-items:center;gap:4px;padding:3px 8px 3px 4px;margin:3px 7px 3px 0;border-radius:20px;background:#e6f4ff;color:#11518b;font-size:12px;line-height:1.15;font-weight:750;vertical-align:middle;white-space:nowrap;letter-spacing:normal}
+.dark .bb-sub-badge {background:#153552;color:#bfe1ff}
+.bb-sub-badge .bb-sub-medal {width:18px;height:20px;transition:transform .2s ease}
+.bb-sub-expanded {padding:5px 11px 5px 7px;gap:6px}
+.bb-sub-expanded .bb-sub-medal {width:24px;height:26px}
+@media (prefers-reduced-motion:no-preference) {
+ .bb-sub-badge:hover .bb-sub-medal,.bb-sub-founder:hover .bb-sub-medal {transform:translateY(-2px) rotate(7deg)}
+}
+.bb-sub-founder,.bb-sub-hero {background:radial-gradient(ellipse at 85% 0%,#1d5b9b 0%,transparent 56%),#0c294d;color:#fff;border:1px solid #2e5b89;--line:#ffffff40;--bb-sub-border:1px solid var(--line)}
+.bb-sub :is(.bb-sub-founder,.bb-sub-hero) :is(h1,h2,strong) {color:white}
+.bb-sub :is(.bb-sub-founder,.bb-sub-hero) p {color:#dcecff;max-width:55ch}
+.bb-sub :is(.bb-sub-founder,.bb-sub-hero) small {color:#ffd988;font-size:11px;letter-spacing:.12em}
+.bb-sub-lockup,.bb-sub-facts {display:flex;align-items:center;gap:15px;min-width:0}
+.bb-sub-lockup .bb-sub-medal {width:48px;min-width:48px;transition:transform .2s ease}
+.bb-sub-lockup h2 {margin-top:5px}
+.bb-sub-facts {align-items:start;flex-wrap:wrap;border-top:var(--bb-sub-border);padding-top:12px;width:100%}
+.bb-sub-facts span {font-size:13px;color:#c9e2fe;flex:1 1 124px}
+.bb-sub-facts strong {display:block;font-weight:750;font-size:26px;letter-spacing:-.03em}
+.bb-sub-hero {display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,27%);gap:clamp(22px,6vw,80px);align-items:center;padding:clamp(22px,5vw,56px);border-radius:23px}
+.bb-sub-hero h1 {margin:12px 0 16px}
+.bb-sub-hero p {font-size:16px}
+.bb-sub-seat {display:grid;justify-items:start;gap:5px}
+.bb-sub-seat .bb-sub-medal {width:58px}
+.bb-sub-seat strong {font-size:clamp(24px,3vw,34px);line-height:1.15;margin-top:8px;letter-spacing:-.04em}
+.bb-sub-seat progress {width:100%;height:8px;background:#4b6988;border:0;border-radius:8px;overflow:hidden;accent-color:#f6cb72;margin:10px 0 6px}
+.bb-sub-seat progress::-webkit-progress-bar {background:#4b6988}
+.bb-sub-seat progress::-webkit-progress-value {background:#f6cb72}
+.bb-sub-seat progress::-moz-progress-bar {background:#f6cb72}
+@media(max-width:850px) {
+ .bb-sub-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:720px) {
+ .bb-sub-pair,.bb-sub-profile,.bb-sub-hero {grid-template-columns:minmax(0,1fr)}
+ .bb-sub-seat {border-top:var(--bb-sub-border);padding-top:16px}
+ .bb-sub-seat .bb-sub-medal {display:none}
+ .bb-sub-form .link {margin:10px 0 0}
+ .bb-sub-form button {width:100%}
+ .bb-sub-view {gap:16px}
+}

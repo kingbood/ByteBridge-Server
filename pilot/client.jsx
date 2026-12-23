@@ -2,6 +2,7 @@ import {handoff} from "./app/handoff.js"
 import React,{useState,useEffect} from "react"
 import {createRoot} from "react-dom/client"
 import Shop from "./app/shop.jsx"
+import {PublicBeta} from "./app/subscriptions.jsx"
 import {TesterCard} from "./app/tester.jsx"
 import {TesterLanding} from "./app/tester-landing.jsx"
 import {TesterGuide} from "./app/tester-guide.jsx"
@@ -94,20 +95,22 @@ function OTP({required=false}){
 }
 function Login(){
   useEffect(()=>{
-    const visit=()=>{if(isPublicTester(location.hash))location.reload()}
+    const visit=()=>{if(isPublicTester(location.hash)||location.hash==="#beta")location.reload()}
     window.addEventListener("hashchange",visit)
     return ()=>window.removeEventListener("hashchange",visit)
   },[])
   const [policy,setPolicy]=useState({invite:true,registration:true})
   useEffect(()=>{request('/registration').then(setPolicy).catch(()=>{})},[])
   const [action,mode]=useState('login'),[busy,lock]=useState(false),[error,message]=useState(""),[code,save]=useState('')
-  const signup=action==='register',reset=action==='reset'
+  useEffect(()=>{if(location.hash==="#register"&&policy.registration&&!policy.invite)mode("register")},[policy])
+  const signup=action==='register',reset=action==='reset',device=/^#bb-device(?:\/[A-Z0-9]{8})?$/.test(location.hash)
   return <main className="bb-login">
     <article>
       <div className="bb-wordmark"><img width="42" src="/favicon.svg" alt=""/>ByteBridge</div>
-      <div className="bb-mark">ЗАКРЫТАЯ БЕТА</div>
+      <div className="bb-mark">{policy.invite?"ЗАКРЫТАЯ БЕТА":"ЕДИНЫЙ АККАУНТ"}</div>
       {code?<Recovery value={code}/>:<>
       <h1>{signup?"Создать профиль":reset?"Восстановить доступ":"Вход в ByteBridge"}</h1>
+      {device&&!reset&&<p>После входа сверьте код с экраном ByteBridge Tester и подтвердите подключение своего устройства.</p>}
       <p>{reset?"Введите код, который сохранили при регистрации. Если код потерян, свяжитесь с организатором приглашения.":"Проверяйте комплектующие и сравнивайте паспорта после получения. Заказы тестовые, оплаты нет."}</p>
       <form className="stack" key={action} onSubmit={async e=>{
         e.preventDefault()
@@ -135,6 +138,7 @@ function Login(){
       <button className="link" disabled={busy||(!signup&&!reset&&!policy.registration)} onClick={()=>{mode(signup||reset?'login':'register');message("")}}>{signup||reset?"У меня есть профиль":!policy.registration?"Регистрация закрыта":policy.invite?"Регистрация по приглашению":"Зарегистрироваться"}</button>
       {!signup&&!reset&&<button className="link" disabled={busy} onClick={()=>{mode('reset');message('')}}>Забыли пароль?</button>}
       {!signup&&!reset&&<a className="tt-open" href="#tester">ByteBridge Tester · Скачать без входа →</a>}
+      {!signup&&!reset&&<a className="tt-open" href="#beta">Программа первых участников →</a>}
       </>}
     </article>
     <aside><img src="/gpu-hero.webp" alt=""/><p>01 &nbsp; / &nbsp; Сверка устройства с паспортом</p></aside>
@@ -212,7 +216,7 @@ function Market({admin,notice}){
     return ()=>window.removeEventListener("focus",refresh)
   },[])
   if(account)return <Access admin={admin} notice={notice} close={()=>show(false)}/>
-  return <><div className="bb-status">Закрытая бета · Без платежей <button onClick={()=>show(true)}>Доступ</button> <button onClick={async()=>{await request("/auth/logout",{});sessionStorage.clear();location.replace("/");location.reload()}}>Выйти</button></div><Shop/></>
+  return <><div className="bb-status">ByteBridge · Без платежей <a href="/#membership">Подписка и устройства</a> <button onClick={()=>show(true)}>Доступ</button> <button onClick={async()=>{await request("/auth/logout",{});sessionStorage.clear();location.replace("/");location.reload()}}>Выйти</button></div><Shop/></>
 }
 // Public documentation and the generic installer only. Do not mount Shop,
 // request account data or resume any pending jobs on these two guest routes.
@@ -249,4 +253,4 @@ function PublicTester(){
 const certificate=location.hash.match(/^#certificate\/([a-f0-9-]{36})$/)?.[1]
 if(certificate)app.render(<Certificate id={certificate}/>)
 else if(isPublicTester(location.hash))app.render(<PublicTester/>)
-else request("/auth/me").then(me=>app.render(<Market admin={me.admin} notice={me.notice}/>)).catch(()=>app.render(<Login/>))
+else request("/auth/me").then(me=>app.render(<Market admin={me.admin} notice={me.notice}/>)).catch(()=>app.render(location.hash==="#beta"?<PublicBeta/>:<Login/>))

@@ -1,6 +1,7 @@
 import {myTests as collectTests,testInfo} from "./my-test";
 import {TestModel} from "./test-model";
 import {Pro,ProfileBanner} from "./pro";
+import {FounderBadge,ProfileBenefits} from "./subscriptions.jsx";
 import {Diagnostics} from "./operations"
 import {CalibrationConsent} from "./calibration/Consent"
 import { Support } from "./trade";
@@ -155,7 +156,7 @@ export default function Account({testsView,Photo,dark,createFromTest, db, update
       {view ? <button className="link" onClick={() => navigate("")}><ArrowLeft size={17} />В кабинет</button> : <span className="account-eyebrow">ВАШ BYTEBRIDGE</span>}
       <div className="line">{!db.pilot&&<button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button>}<button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>
     </div>
-    {["pro","offers","invite"].includes(view)?<Pro key={view} invite={view==="invite"} referral={referral} copy={copy} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
+    {!db.pilot&&["pro","offers","invite"].includes(view)?<Pro key={view} invite={view==="invite"} referral={referral} copy={copy} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
       <h1>{sections[view]}</h1>
       {demoNotice}
       <section className={view==="tests"?"account-tests":"account-detail panel stack"}>
@@ -244,7 +245,7 @@ export default function Account({testsView,Photo,dark,createFromTest, db, update
             patch(change);
             if(parseAccount(readAccount("bytebridge.account."+db.me.id)).avatar!==change.avatar)toast("Не хватает места в браузере для фото");
           }} toast={toast}/>
-          <button className="account-person" onClick={()=>navigate("identity")}><span><small>Личный кабинет</small><h1>{db.me.name || "Мой профиль"}</h1></span><ChevronRight size={22} /></button></div>
+          <button className="account-person" onClick={()=>navigate("identity")}><span><small>Личный кабинет</small><h1>{db.me.name || "Мой профиль"}</h1><FounderBadge id={db.me.id}/></span><ChevronRight size={22} /></button></div>
         {!sampleProfile ? <><div className="account-reputation">
           <button onClick={()=>navigate("received")}><strong>{ratingText || "—"} <span className="account-stars">★</span></strong><span>Отзывов · {profile?.reviews.length || 0}</span></button>
           <button onClick={()=>navigate("received")}><strong>{service}</strong><span>Успешные продажи</span></button>
@@ -256,6 +257,7 @@ export default function Account({testsView,Photo,dark,createFromTest, db, update
           <button onClick={() => navigate("sales")}><strong>100%</strong><span>Доля выкупа</span></button>
         </div><small className="account-metrics-note">Демонстрационные показатели профиля</small></>}
       </section>
+      <ProfileBenefits pilot={db.pilot} go={go}/>
       {!db.pilot&&<ProfileBanner bonus onClick={()=>navigate("offers")}/>}
       {db.pilot?<p className="account-demo"><ShieldCheck size={15}/>В бете проверяем объявления и сверку устройств. Не переводите деньги и не отправляйте товары. <button className="link" onClick={()=>navigate("help")}>Сообщить о проблеме</button></p>:demoNotice}
       <div className="account-columns">

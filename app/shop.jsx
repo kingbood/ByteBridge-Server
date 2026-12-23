@@ -1,4 +1,5 @@
 import {Configurator} from "./configurator";
+import {FounderBadge,SubscriptionProvider,SubscriptionRoute} from "./subscriptions.jsx";
 import {compatibleCandidate,loadDraft,storeDraft,selection,evaluateBuild} from "./build-selection.js";
 import {WhyGuide} from "./why-guide";
 import {TesterGuide} from "./tester-guide";
@@ -715,6 +716,7 @@ export default function Shop({ initialId = "" }) {
     </aside>
   );
   return (
+    <SubscriptionProvider db={db}>
     <div className="site" data-screen={singleTest?"lot":accountScreen?"profile":screen} style={{ "--brand": color }}>
       {/* Use the same ink palette for WebGL and Canvas, including paused frames. */}
       <svg width="0" height="0" aria-hidden="true" focusable="false" style={{position:"absolute"}}>
@@ -1086,6 +1088,9 @@ export default function Shop({ initialId = "" }) {
             )}
             {singleTest&&<MyTest key={screen} route={screen.slice(6)} db={db} products={all} go={go} open={open} dark={dark} toast={toast} create={createFromTest}/>}
             {accountScreen && <Account key={screen} testsView={screen==="tests"} Photo={Photo} dark={dark} createFromTest={createFromTest} db={db} update={update} products={all} go={go} open={open} save={save} busy={busy} prefs={prefs} toast={toast} />}
+            <SubscriptionRoute db={db} screen={screen} go={go}>
+              <Support db={db} busy={busy} update={update}/>
+            </SubscriptionRoute>
             {pairing&&<section className="panel stack">
               <h1>ByteBridge Tester</h1>
               <p>{db.me.name} · установка {pairing.slice(-8)}</p>
@@ -1357,6 +1362,7 @@ export default function Shop({ initialId = "" }) {
         </button>
         <button onClick={() => go("hub")}>Журнал</button>
         <button onClick={() => go("tester")}>ByteBridge Tester</button>
+        <button onClick={() => go("beta")}>Программа беты</button>
         <button onClick={() => go("about")}>О ByteBridge</button>
         <button onClick={() => go("profile")}>Личный кабинет</button>
         {db.me.admin && (
@@ -1566,6 +1572,7 @@ export default function Shop({ initialId = "" }) {
         </div>
       )}
     </div>
+    </SubscriptionProvider>
   );
 }
 
@@ -1574,7 +1581,7 @@ function OrderMessage({db,p,update,busy,toast}){
   return <details className="order-message"><summary>Написать</summary>
     {p.seller==="demo"?<p>У этого примера нет продавца. Написать можно по заказу из объявления пользователя.</p>:<>
       {p.seller===db.me.id&&<small>Тестовая сделка со своим профилем. Сообщение останется в демоверсии.</small>}
-      {history.map(q=><div key={q.id}><p>{q.body}</p><small>{q.answer?"Продавец · "+q.answer:"Ожидает ответа"}</small></div>)}
+      {history.map(q=><div key={q.id}><p><FounderBadge id={db.me.id}/>{q.body}</p><small>{q.answer?<><FounderBadge id={p.seller}/>Продавец · {q.answer}</>:"Ожидает ответа"}</small></div>)}
       <form className="stack" onSubmit={async e=>{
         e.preventDefault();
         const form=e.currentTarget,text=form.elements.message.value.trim();
