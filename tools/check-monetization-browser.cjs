@@ -163,9 +163,10 @@ async function test(){
       assert.equal(await plans.locator(".passport-gloss").count(),3);
       assert.equal(await plans.locator('[aria-current=true] .passport-hardware').innerText(),"PRO");
       assert.equal(await plans.locator("s").count(),2);
-      assert.equal(await plans.locator(".passport-digital").first().innerText(),"Passport");
+      assert.deepEqual(await plans.locator("h3").allTextContents(),["FREE","PRO","BUSINESS"]);
+      assert.doesNotMatch(await plans.innerText(),/passport|паспорт/i);
       const result=await plans.evaluate(el=>({
-        fonts:document.fonts.check("60px Anton")&&document.fonts.check('30px "Pixelify Sans"'),
+        fonts:document.fonts.check("60px Anton"),
         overflow:[...el.querySelectorAll(".bb-tariff,.passport-hardware,.scores strong,dl")].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className)
       }));
       assert.equal(result.fonts,true);

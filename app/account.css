@@ -292,9 +292,8 @@ html:not(.dark) .invite-details :is(small,p){color:#45566d}
 .bb-tariff .sample{white-space:nowrap;font-variant-numeric:tabular-nums}
 .bb-tariff[aria-current] .sample{background:var(--ink);color:white;border-color:transparent}
 .dark .bb-tariff[aria-current] .sample{background:var(--cream);color:var(--black)}
-.bb-tariff .passport-wordmark{grid-template-columns:minmax(0,1fr);margin:14px 0 11px}
+.bb-sub .bb-tariff .passport-wordmark{grid-template-columns:minmax(0,1fr);margin:16px 0 10px}
 .bb-tariff .passport-hardware{font-size:clamp(38px,21cqi,66px);white-space:nowrap}
-.bb-tariff .passport-digital{font-size:clamp(23px,11cqi,35px);margin-left:40%}
 .bb-tariff .passid{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;font-size:12px;line-height:1.4}
 .bb-sub .bb-tariff .scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:0;padding:11px 0}
 .bb-tariff .scores>div{min-width:0;padding:0 3.5cqi}

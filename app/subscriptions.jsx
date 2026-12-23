@@ -171,10 +171,7 @@ function PlanTable({data}){
       return <article className="passport passport-gloss bb-tariff" key={name} aria-label={"Тариф "+name} aria-current={current||undefined}>
         <div className="passport-topline"><span>BYTEBRIDGE / MEMBERSHIP</span>
           <span className="sample">{current?"Текущий":String(i+1).padStart(2,"0")+" / "+String(tiers.length).padStart(2,"0")}</span></div>
-        <h3 className="passport-wordmark" aria-label={name}>
-          <span className="passport-hardware" aria-hidden="true">{name}</span>
-          <span className="passport-digital" aria-hidden="true">Passport</span>
-        </h3>
+        <h3 className="passport-wordmark"><span className="passport-hardware">{name}</span></h3>
         <div className="passid"><span>{caption}</span>{discounted&&price.discount>0&&<b>−{price.discount}%</b>}</div>
         <div className="scores">{[["month","В месяц"],["year","В год"]].map(([key,title])=>
           <div key={key}><small>{title}{price[key]<plan[key]&&<s aria-label={"Базовая цена "+formatPrice(plan[key])}>{formatPrice(plan[key])}</s>}</small>
