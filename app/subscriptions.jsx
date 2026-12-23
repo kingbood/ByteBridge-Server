@@ -169,9 +169,9 @@ function PlanTable({data}){
       const caption=discounted?(name==="PRO"&&data.founder&&data.founder.discount===price.discount?"Скидка основателя":"Ваша скидка"):
         {FREE:"Бесплатно и бессрочно",PRO:"Индивидуальный тариф",BUSINESS:"Тариф для команды"}[name];
       return <article className="passport passport-gloss bb-tariff" key={name} aria-label={"Тариф "+name} aria-current={current||undefined}>
-        <div className="passport-topline"><span>BYTEBRIDGE</span>
+        <div className="bb-tier-title">
+          <h3 className="passport-wordmark"><span className="passport-hardware">{name}</span></h3>
           {current&&<span className="sample">Текущий</span>}</div>
-        <h3 className="passport-wordmark"><span className="passport-hardware">{name}</span></h3>
         <div className="passid"><span>{caption}</span>{discounted&&price.discount>0&&<b>−{price.discount}%</b>}</div>
         <div className="scores">{[["month","В месяц"],["year","В год"]].map(([key,title])=>
           <div key={key}><small>{title}{price[key]<plan[key]&&<s aria-label={"Базовая цена "+formatPrice(plan[key])}>{formatPrice(plan[key])}</s>}</small>

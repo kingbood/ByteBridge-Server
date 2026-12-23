@@ -165,8 +165,9 @@ async function test(){
       assert.equal(await plans.locator("s").count(),2);
       assert.deepEqual(await plans.locator("h3").allTextContents(),["FREE","PRO","BUSINESS"]);
       assert.doesNotMatch(await plans.innerText(),/passport|паспорт|membership|0?[123]\s*\/\s*0?3\b/i);
-      assert.equal(await plans.locator(".passport-topline .sample").count(),1);
-      assert.equal(await plans.locator(".passport-topline .sample").innerText(),"Текущий");
+      assert.doesNotMatch((await plans.locator(".bb-tariff").allInnerTexts()).join(" "),/bytebridge/i);
+      assert.equal(await plans.locator(".bb-tier-title .sample").count(),1);
+      assert.equal(await plans.locator("[aria-current=true] .bb-tier-title .sample").innerText(),"Текущий");
       const result=await plans.evaluate(el=>({
         fonts:document.fonts.check("60px Anton"),
         overflow:[...el.querySelectorAll(".bb-tariff,.passport-hardware,.scores strong,dl")].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className)
@@ -199,6 +200,11 @@ async function test(){
     await visible(text(guest.locator(".bb-sub-view"),"ByteBridge BUSINESS"));
     await visible(text(guest,"без ограничения срока"));
     await visible(text(guest,"#001"));
+    await guest.setViewportSize({width:320,height:720});
+    const activeTitle=guest.locator(".bb-tariff[aria-current=true] .bb-tier-title");
+    assert.equal(await activeTitle.locator("h3").innerText(),"BUSINESS");
+    assert.equal(await activeTitle.locator(".sample").innerText(),"Текущий");
+    assert.ok(await activeTitle.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
 
     note("preview and publish public mode");
     await openSection(center);

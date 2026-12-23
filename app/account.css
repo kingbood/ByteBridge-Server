@@ -288,12 +288,12 @@ html:not(.dark) .invite-details :is(small,p){color:#45566d}
 .bb-sub-plans{min-width:0;container-type:inline-size}
 .bb-sub-plans .bb-sub-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:18px 0 25px}
 .bb-sub-plans .bb-tariff{min-width:0;padding:17px;container-type:inline-size;display:flex;flex-direction:column}
-.bb-tariff .passport-topline{min-height:24px;gap:6px;letter-spacing:.12em;font-size:11px}
-.bb-tariff .sample{white-space:nowrap}
+.bb-tier-title{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:2px 0 12px}
+.bb-tier-title .sample{white-space:nowrap;font-size:10px;font-weight:800;letter-spacing:.03em;padding:4px 8px}
 .bb-tariff[aria-current] .sample{background:var(--ink);color:white;border-color:transparent}
 .dark .bb-tariff[aria-current] .sample{background:var(--cream);color:var(--black)}
-.bb-sub .bb-tariff .passport-wordmark{grid-template-columns:minmax(0,1fr);margin:16px 0 10px}
-.bb-tariff .passport-hardware{font-size:clamp(38px,21cqi,66px);white-space:nowrap}
+.bb-sub .bb-tariff .passport-wordmark{margin:0}
+.bb-tariff .passport-hardware{font-size:min(20cqi,66px);white-space:nowrap}
 .bb-tariff .passid{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;font-size:12px;line-height:1.4}
 .bb-sub .bb-tariff .scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:0;padding:11px 0}
 .bb-tariff .scores>div{min-width:0;padding:0 3.5cqi}
