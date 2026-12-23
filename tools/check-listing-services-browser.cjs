@@ -100,6 +100,8 @@ async function run(){
     const tester=page.locator(".bb-tariff .ls-tester");
     assert.equal(await tester.count(),3);
     assert.equal(await tester.locator(".passport-digital").count(),3);
+    assert.equal(await tester.locator(".ls-tester-lockup svg").count(),0);
+    assert.equal(await tester.getByText("ПК с конструктором сценариев",{exact:true}).count(),3);
     assert.doesNotMatch(await page.locator(".ls-plans").innerText(),/Рекомендуем/i);
     assert.deepEqual(await tester.locator("div:last-child b").allTextContents(),["—","3","10"]);
     assert.deepEqual(await tester.locator("div:nth-child(4) b").allTextContents(),["—","Включён","Включён"]);

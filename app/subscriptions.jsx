@@ -170,7 +170,6 @@ function TesterBenefits({plan}){
   const scenario=plan.features?.includes("scenario");
   return <section className="ls-tester" aria-label="Возможности тестера">
     <div className="ls-tester-lockup" role="heading" aria-level="4" aria-label="Byte Bridge Tester">
-      <Logo/>
       <span className="ls-tester-type">
         <span className="passport-hardware">Byte <span>Bridge</span></span>
         <span className="passport-digital">Tester</span>
@@ -179,7 +178,7 @@ function TesterBenefits({plan}){
     <div><span>Локальные проверки</span><b>Без лимита</b></div>
     <div><span>Проверка для продажи</span><b>Включена</b></div>
     <div><span>Конструктор сценариев</span><b>{scenario?"Включён":"—"}</b></div>
-    <div><span>Устройства с проф. доступом</span><b>{plan.devices||"—"}</b></div>
+    <div><span>ПК с конструктором сценариев</span><b>{scenario&&plan.devices?plan.devices:"—"}</b></div>
   </section>;
 }
 function PlanTable({data,expanded=false}){
@@ -231,7 +230,7 @@ function Comparison({data,tiers}){
     ["Локальная диагностика",()=>"Без лимита"],
     ["Проверки для продажи и паспорт",()=>"Да"],
     ["Локальные отчёты и история",()=>"Да"],
-    ["Устройства с проф. доступом",p=>p.devices||"—"],
+    ["ПК с конструктором сценариев",p=>p.features?.includes("scenario")&&p.devices?p.devices:"—"],
     ["Конструктор сценариев",p=>p.features?.includes("scenario")?"По тарифу":"—"],
     ["Облачная история · скоро",p=>p.features?.includes("cloudHistory")&&p.historyDays?p.historyDays+" дн.":"—"]
   ];
@@ -284,7 +283,7 @@ function Plans({record,go,preview=false}){
       </section>
       <section className="bb-sub-panel"><h2>ByteBridge Tester</h2>
         <p>На всех тарифах можно проверять комплектующие без входа и интернета, хранить отчёты на компьютере и проходить проверку для продажи. Подписка не меняет нагрузку и параметры тестов.</p>
-        <p>Конструктор сценариев позволяет выбрать проверки, задать их порядок и паузы между этапами. Тестер выполнит их последовательно. Число устройств относится только к профессиональным функциям.</p>
+        <p>Конструктор сценариев позволяет выбрать проверки, задать их порядок и паузы между этапами. Тестер выполнит их последовательно. Лимит ПК показывает, на скольких компьютерах одного аккаунта можно одновременно активировать конструктор. Бесплатные проверки доступны на любом числе компьютеров.</p>
         <a className="link" href="/#tester">ByteBridge Tester <ArrowRight size={16}/></a>
       </section>
     </div>
