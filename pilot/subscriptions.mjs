@@ -9,7 +9,7 @@ import {promotedFeed} from './promoted-feed.mjs'
 import {listingLimits} from './listing-limits.mjs'
 
 export const publicPlans=c=>Object.fromEntries(Object.entries(c.plans).map(([name,p])=>
- [name,{...p,annualSavings:Math.max(0,p.month*12-p.year)}]))
+ [name,{...p,features:p.features.filter(k=>c.flags[k]?.mode!=='off'),annualSavings:Math.max(0,p.month*12-p.year)}]))
 
 const text=(s,n,min=0)=>{check(typeof s==='string'&&s.trim().length>=min&&s.length<=n,400,'Проверьте длину поля.');return s.trim()}
 export function subscriptions(store){

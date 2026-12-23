@@ -166,6 +166,8 @@ function CodeConfirmation({route,go,account}){
       </form>}
   </section>;
 }
+const proModes=[["multiTest","MULTI TEST"],["multiGpu","MULTI-GPU"],["queue","Очередь испытаний"],["loops","Повторы до 24 ч"],["compare","Сравнение отчётов"]];
+const deviceAllowance=p=>p.features?.some(k=>k==="scenario"||proModes.some(([key])=>k===key))&&p.devices?p.devices:"—";
 function TesterBenefits({plan}){
   const scenario=plan.features?.includes("scenario");
   return <section className="ls-tester" aria-label="Возможности тестера">
@@ -178,7 +180,9 @@ function TesterBenefits({plan}){
     <div><span>Локальные проверки</span><b>Без лимита</b></div>
     <div><span>Проверка для продажи</span><b>Включена</b></div>
     <div><span>Конструктор сценариев</span><b>{scenario?"Включён":"—"}</b></div>
-    <div><span>ПК с конструктором сценариев</span><b>{scenario&&plan.devices?plan.devices:"—"}</b></div>
+    <div><span>Выбор видеокарты</span><b>Включён</b></div>
+    {proModes.map(([key,title])=><div key={key}><span>{title}</span><b>{plan.features?.includes(key)?"BETA":"—"}</b></div>)}
+    <div><span>ПК с активацией PRO</span><b>{deviceAllowance(plan)}</b></div>
   </section>;
 }
 function PlanTable({data,expanded=false}){
@@ -230,7 +234,9 @@ function Comparison({data,tiers}){
     ["Локальная диагностика",()=>"Без лимита"],
     ["Проверки для продажи и паспорт",()=>"Да"],
     ["Локальные отчёты и история",()=>"Да"],
-    ["ПК с конструктором сценариев",p=>p.features?.includes("scenario")&&p.devices?p.devices:"—"],
+    ["Выбор отдельной GPU",()=>"Да"],
+    ...proModes.map(([key,label])=>[label,p=>p.features?.includes(key)?"BETA":"—"]),
+    ["ПК с активацией PRO",deviceAllowance],
     ["Конструктор сценариев",p=>p.features?.includes("scenario")?"По тарифу":"—"],
     ["Облачная история · скоро",p=>p.features?.includes("cloudHistory")&&p.historyDays?p.historyDays+" дн.":"—"]
   ];
@@ -283,7 +289,8 @@ function Plans({record,go,preview=false}){
       </section>
       <section className="bb-sub-panel"><h2>ByteBridge Tester</h2>
         <p>На всех тарифах можно проверять комплектующие без входа и интернета, хранить отчёты на компьютере и проходить проверку для продажи. Подписка не меняет нагрузку и параметры тестов.</p>
-        <p>Конструктор сценариев позволяет выбрать проверки, задать их порядок и паузы между этапами. Тестер выполнит их последовательно. Лимит ПК показывает, на скольких компьютерах одного аккаунта можно одновременно активировать конструктор. Бесплатные проверки доступны на любом числе компьютеров.</p>
+        <p>В сборке 1.6.55 для закрытой беты можно выбрать GPU бесплатно. MULTI TEST проверяет несколько компонентов вместе. MULTI-GPU запускает нагрузку на нескольких совместимых видеокартах. Доступность зависит от драйвера, датчиков и свободной памяти.</p>
+        <p>В конструкторе можно задать порядок и паузы, повторять этапы и сравнивать отчёты. Лимит ПК относится только к активации функций PRO на одном аккаунте. Бесплатные проверки доступны на любом числе компьютеров.</p>
         <a className="link" href="/#tester">ByteBridge Tester <ArrowRight size={16}/></a>
       </section>
     </div>
@@ -300,7 +307,7 @@ function Plans({record,go,preview=false}){
       <details><summary>Когда я начну платить?</summary><p>Покупки отключены. После бесплатного периода активируется FREE без списаний.</p></details>
       <details><summary>Что будет с моими объявлениями?</summary><p>Объявления сохранятся до конца текущего срока. При снижении лимита можно выбрать приоритетные объявления в разделе «Подписка и услуги».</p></details>
       <details><summary>Какая скидка действует для основателя?</summary><p>Персональная скидка сохраняется на PRO и после окончания пробного периода. При наличии нескольких скидок на подписку применяется лучшая. На продвижение действует отдельная скидка тарифа.</p></details>
-      <details><summary>Что ещё готовится для тестера?</summary><p>В разработке — MULTI TEST, MULTI-GPU, автоматическая очередь, циклические испытания, сравнение результатов, облачная история и PDF-отчёты. Эти функции пока недоступны на всех тарифах.</p></details>
+      <details><summary>Что ещё готовится для тестера?</summary><p>Планируются облачная история и PDF-отчёты. Эти функции пока недоступны на всех тарифах.</p></details>
       <details><summary>Что произойдёт при окончании PRO?</summary><p>Уже начатая проверка завершится. Сохранённые сценарии, локальная история и отчёты останутся на компьютере. Для запуска нового сценария нужен действующий доступ к конструктору.</p></details>
       <details><summary>Как подключить компьютер?</summary><p>Войдите в ByteBridge Tester и подтвердите код на сайте. Управление устройствами доступно в личном кабинете.</p></details>
     </section>
