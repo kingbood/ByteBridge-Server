@@ -1,3 +1,5 @@
+import { template } from "../pilot/subscription-policy.mjs";
+import { publicPlans } from "../pilot/subscriptions.mjs";
 import { build } from "esbuild";
 import { readFile, readdir, writeFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -5,6 +7,8 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const pilot=process.argv.includes("--pilot");
+const defaults=template();
+const previewPlans={features:["planPage"],plans:publicPlans(defaults),prices:defaults.prices,durations:defaults.services.durations};
 const offline=process.argv.includes("--offline");
 const hosted=!pilot&&!offline;
 // Preview the hosted artifact without overwriting tracked pages or the guide.
@@ -182,7 +186,7 @@ const result = await build({
   bundle: true,
   minify: true,
   write: false,
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  define: { __BB_PLAN_PREVIEW__:JSON.stringify(pilot?null:previewPlans), "process.env.NODE_ENV": JSON.stringify("production") },
   plugins: [{
     name: "standalone-file",
     setup(builder) {
@@ -219,6 +223,9 @@ const result = await build({
 let css = (await readFile(join(root, "app/globals.css"), "utf8"))
   .replace("/manrope.ttf", embedded["/manrope.ttf"]) +
   await readFile(join(root, "app/marketplace.css"), "utf8") + await readFile(join(root, "app/account.css"), "utf8") + await readFile(join(root, "app/dark-theme.css"), "utf8") + await readFile(join(root, "app/passport-type.css"), "utf8") + await readFile(join(root, "app/tester.css"), "utf8") + await readFile(join(root, "app/admin.css"), "utf8");
+css+=await readFile(join(root,"app/listing-services.css"),"utf8");
+css+=await readFile(join(root,"app/promoted-feed.css"),"utf8");
+css+=await readFile(join(root,"app/service-admin.css"),"utf8");
 const {buildGuide}=await import("./build-guide.mjs");
 if(!pilot&&!preview)await buildGuide(root,css,embedded);
 if(pilot){

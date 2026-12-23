@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from "react"
 import {badgeNumber,formatPrice} from "./subscriptions.js"
+import {ServiceAdmin,ServiceStats} from "./service-admin.jsx"
 
 const modes={closed:"Закрытая бета",public:"Публичная бета",release:"Полноценный релиз",custom:"Пользовательский режим"}
 const access={off:"Выключено",all:"Для всех",plan:"По тарифу",group:"Для группы",admin:"Администраторы",paid:"Отдельная плата"}
 const groups={founders:"Основатели",beta:"Участники беты",users:"Выбранные аккаунты",percent:"Доля аудитории"}
-const sections={mode:"Режим проекта",subscription:"Управление монетизацией",plans:"Тарифы и цены",services:"Продвижение и поднятия",market:"Ограничения маркетплейса",tester:"Возможности тестера",founders:"Основатели ByteBridge",community:"Ранний доступ",feedback:"Развитие ByteBridge",analytics:"Аналитика",history:"История изменений"}
+const sections={mode:"Режим проекта",subscription:"Управление монетизацией",plans:"Тарифы и цены",services:"Продвижения",bumps:"Поднятия",market:"Ограничения маркетплейса",tester:"Возможности тестера",founders:"Основатели ByteBridge",community:"Ранний доступ",feedback:"Развитие ByteBridge",analytics:"Аналитика",sales:"Статистика монетизации",history:"История изменений"}
 const planFields={month:"В месяц, ₽",year:"В год, ₽",listings:"Объявления",photos:"Фото",videos:"Видео",devices:"Устройства",staff:"Сотрудники",bumps:"Поднятия за месяц",discount:"Скидка на продвижение, %",historyDays:"История, дней"}
 const betaFields={capacity:"Участники",founderMax:"Номера основателей",founderDiscount:"Скидка новым основателям, %",days:"PRO в закрытой бете, дней",trialDays:"Открытая регистрация, дней",bumps:"Поднятия за месяц",promotions:"Продвижения за месяц"}
 const prices={bump:"Поднятие, ₽",day1:"1 день, ₽",day3:"3 дня, ₽",day7:"7 дней, ₽"}
@@ -40,7 +41,9 @@ const help={
  promoCodes:"Разрешает применить промокод без покупки.",planPage:"Показывает таблицу тарифов и индивидуальные цены.",
  testerLimits:"Если выключено, готовые функции с доступом по тарифу открываются всем авторизованным пользователям.",
  scenario:"Влияет на запуск новых сценариев. Базовые проверки и уже начатые задания сохраняются.",
- freeBumps:"Предоставляет месячную квоту. Само поднятие ещё не подключено.",freePromotion:"Выдаёт тестовую квоту. Размещение рекламы ещё не подключено.",
+ listingAnalytics:"Подробная разбивка статистики. Отчёт по активированному продвижению сохраняется независимо от тарифа.",
+ freeBumps:"Разрешает поднятия в пределах месячной квоты.",freePromotion:"Разрешает продвижение в пределах тестовой квоты.",
+ autoBumps:"Разрешает расписание поднятий из включённой квоты без списания денег.",limitVideos:"Проверяет число ссылок на видео по тарифу.",
  promotionDiscount:"Устанавливает право на скидку из действующего тарифа.",limitListings:"Проверяется при публикации и восстановлении объявления.",
  testQuotas:"Подставляет тестовое число поднятий вместо тарифного и задаёт аудиторию бесплатного продвижения в закрытой бете.",
  limitPhotos:"Применяется при создании и редактировании в пределах технических ограничений.",
@@ -218,6 +221,7 @@ function Review({preview,apply,close,flags}){
  function label(field){
   const [group,a,b]=field.split(".")
   return group==="flags"?names[a]+" · "+({mode:"доступ",audience:"группа",experimental:"BETA",percent:"доля",users:"аккаунты"}[b]):
+   group==="services"?({bumpIntervalHours:"Интервал поднятий, ч",promotedPercent:"Доля специальных мест, %",testMode:"Тестовый режим",durations:"Срок продвижения · вариант "+b+", ч"})[a]:
    group==="plans"?a+" · "+(planFields[b]||"Возможности"):
    ({...prices,...betaFields,mode:"Режим",registration:"Регистрация",businessApplication:"BUSINESS по заявке"})[a||group]||field
  }
@@ -265,6 +269,7 @@ export default function Monetization({accounts}){
     if(source&&data&&action!=="applyConfig"&&next.revision!==data.revision)fail("Версия изменилась. Загружены актуальные настройки, проверьте их перед изменением.")
     reset(next.config);schedule("")
    }
+   return true
   }catch(e){fail(e.message||"Не удалось сохранить изменения. Обновите данные.")}
   finally{
    wait(false);lock.current=false
@@ -278,7 +283,7 @@ export default function Monetization({accounts}){
  const edit=fn=>{const next=copy(draft);fn(next);next.mode="custom";reset(next,{config:next})}
  const check=()=>run("preview",{...source,revision,...(at?{at:Date.parse(at)}:{})})
  const select=id=>{go("accounts");changeQuery("");run("view",{target:id,query:""})}
- const list=flags.filter(f=>services.includes(f.key)?tab==="services":tab===f.group)
+ const list=flags.filter(f=>services.includes(f.key)?tab===(f.key.endsWith("Bumps")?"bumps":"services"):tab===f.group)
  const cards={"Пользователи":stats.total,"Основатели":beta.founders+" / "+beta.founderMax,"Подписки PRO и BUSINESS":stats.PRO+stats.BUSINESS,"Пробные периоды":stats.trial,
   "Выручка за месяц":formatPrice(data.monthly.revenue),"Расходы за месяц":data.monthly.total===null?"—":formatPrice(data.monthly.total)}
  const numbers=(part,fields,money=false)=><div className="bm-grid">{entries(fields).map(([k,label])=>
@@ -318,8 +323,8 @@ export default function Monetization({accounts}){
     </details>
    </>}
    {tab==="plans"&&<Plans {...{draft,flags,edit,run,promos:data.promos}}/>}
-   {tab==="services"&&<><p>Цены для будущего запуска и отдельные тестовые квоты. Операции продвижения и покупки выключены.</p>
-    {numbers("prices",prices,true)}{numbers("beta",{bumps:betaFields.bumps,promotions:betaFields.promotions})}</>}
+   {["services","bumps"].includes(tab)&&<ServiceAdmin key={tab} {...{tab,data,draft,edit,run,Num,select}}/>}
+   {tab==="sales"&&<ServiceStats data={data}/>}
    {tab==="market"&&<p>Коммерческие ограничения действуют независимо от модерации, размера файлов и технических пределов.</p>}
    {tab==="community"&&<p>Отметьте экспериментальные функции в их разделах. Они доступны пересечению выбранной аудитории с ранним доступом. Отказ от экспериментов имеет приоритет.</p>}
    {!!list.length&&<Rules {...{list,draft,edit}}/>}

@@ -1,5 +1,6 @@
 import {Configurator} from "./configurator";
 import {FounderBadge,SubscriptionProvider,SubscriptionRoute} from "./subscriptions.jsx";
+import {ListingLimits,RenewalChoice,SellerButtons} from "./listing-services.jsx";
 import {compatibleCandidate,loadDraft,storeDraft,selection,evaluateBuild} from "./build-selection.js";
 import {WhyGuide} from "./why-guide";
 import {TesterGuide} from "./tester-guide";
@@ -8,7 +9,8 @@ import {NotebookGuide} from "./notebook-guide";
 import {bbIsExample,bbExamples} from "./buyer-examples.js";
 "use client";
 import ListingCity from "./listing-city";
-import {Gallery,PhotoEditor} from "./gallery";
+import {Gallery,PhotoEditor,VideoEditor} from "./gallery";
+import {useSubscription} from "./subscriptions.jsx";
 import Admin from "./admin";
 import Logo from "./logo";
 import { gradeBands } from "./condition.js";
@@ -20,6 +22,7 @@ import { badges, outcomes } from "./moderation";
 import { Support, TestProfiles, DiagnosticFilters, ListingCondition, ListingContact, Correspondence, Review, Stats } from "./trade";
 import { isNewListing, newListingNotice } from "./api/market.js";
 import { matchesDiagnostics, compareListings } from "./catalog";
+import { CatalogFeed, useListingViews } from "./promoted-feed.jsx";
 import { PublicPassport, ReportFacts, TestConnection } from "./hardware";
 import { Following, SellerPage, OrderSeller, ListingDescription, Detail, Passport, BuyerAdvice, Lookup, About } from "./details";
 import { BrandHeader } from "./brand";
@@ -107,11 +110,12 @@ function Photo({ p, dark = false }) {
     <Cpu size={48} />
   );
 }
-function ProductCard({p,dark,label,status,onClick,children,tools,link,action}){
-  return <article className="card">
+function ProductCard({p,dark,label,status,onClick,children,tools,link,action,placements}){
+  return <article className="card" data-feed-lot={placements&&p.seller!=="demo"?p.id:undefined}>
     {link || <button className="hit" aria-label={action||p.name+", "+label} onClick={onClick}/>}
     <div className="picture">
       <Photo dark={dark} p={p}/>
+      {placements?.has(p.id)&&<span className="bb-feed-label">Продвижение</span>}
       {!isNewListing(p)&&p.grade && <span className="bb-letter" aria-label={"Класс "+p.grade}>{p.grade}</span>}
       {tools}
     </div>
@@ -227,6 +231,11 @@ function Fps({ gpu }) {
     </section>
   );
 }
+function ListingMedia({pilot,...props}){
+  const {data}=useSubscription()||{}
+  return <><PhotoEditor {...props} limit={pilot?data?.media?.photos??30:10}/>
+    {pilot&&<VideoEditor {...props} limit={data?.media?.videos??5}/>}</>
+}
 export default function Shop({ initialId = "" }) {
   const [db, D] = state({
       pilot: Boolean(globalThis.bbPages?.pilot),
@@ -311,7 +320,9 @@ export default function Shop({ initialId = "" }) {
       if (!r.headers.get("content-type")?.includes("json"))
         throw Error("Сервис временно недоступен");
       const d = await r.json();
+      if(db.pilot&&["publish","restore","hide","trash","edit","create"].includes(a?.type))window.dispatchEvent(new Event("bb-listings-changed"));
       if (!r.ok) throw Error(d.error);
+      if(!loaded.current&&d.pilot){ HomeSort("relevant"); O("relevant"); }
       D(d);
       if (!loaded.current || a?.type === "prefs") {
         P({ ...defaults, ...d.prefs,...(!loaded.current&&globalThis.bbPages?{build:loadDraft(d.pilot?d.me.id:null)??d.prefs?.build??{}}:{}) });
@@ -389,6 +400,7 @@ export default function Shop({ initialId = "" }) {
     nearby = live.filter((p) => !city || cityKey(p.city) === cityKey(city)),
     current = all.find((p) => p.id === focus),
     order = db.orders.find((o) => o.id === focus);
+  const activation=useListingViews(db.pilot,db.me.id,screen,current);
   useEffect(() => {
     document.title =
       screen === "tester" ? "ByteBridge Tester — бесплатная диагностика ПК для Windows" :
@@ -436,7 +448,7 @@ export default function Shop({ initialId = "" }) {
     Q("");
     Z(false);
     Y(30);
-    O("new");
+    O(db.pilot?"relevant":"new");
   };
   const catalog = (k = "", q = "") => {
     reset(k);
@@ -552,7 +564,7 @@ export default function Shop({ initialId = "" }) {
   useEffect(()=>{
     if(!prepared)return;
     const {id,cat,name,price,descr,phone,condition,photo,photos}=prepared;
-    W({id,cat,name,price,descr,phone,condition,photo,photos,city:prepared.city||city||""});
+    W({id,cat,name,price,descr,phone,condition,photo,photos,videos:prepared.videos,city:prepared.city||city||""});
     go("sell");
   },[prepared?.id]);
   const createFromTest=r=>{W({cat:r.kind,name:r.model,testId:r.historyId});go("sell")};
@@ -572,11 +584,11 @@ export default function Shop({ initialId = "" }) {
     if (history.state?.from) history.back();
     else go("home");
   };
-  function cards(arr, sellerView = false) {
+  function cards(arr, sellerView = false, placements = null) {
     return arr.length ? (
       <div className="cards">
         {arr.map((p) => (
-          <ProductCard key={p.id} p={p} dark={dark} status={sellerView?p.state:null} label={lotStatus(p)} link={
+          <ProductCard key={p.id} p={p} placements={placements} dark={dark} status={sellerView?p.state:null} label={lotStatus(p)} link={
             <a
               className="hit"
               href={"/product/" + p.id}
@@ -607,6 +619,7 @@ export default function Shop({ initialId = "" }) {
             <h3>{p.name}</h3>
             <small>{p.spec || cats[p.cat]}</small>
             <small className="town">{bbIsExample(p)?"Демо · "+bbExamples[p.id][1]:p.city+(p.demo?" · Демо":"")}</small>
+            {db.pilot&&sellerView&&<SellerButtons p={p}/>}
           </ProductCard>
         ))}
       </div>
@@ -834,12 +847,15 @@ export default function Shop({ initialId = "" }) {
                 value={homeSort}
                 onChange={(e) => HomeSort(e.target.value)}
               >
+                {db.pilot&&<option value="relevant">По актуальности</option>}
                 <option value="new">Сначала новые</option>
                 <option value="asc">Сначала дешевле</option>
                 <option value="desc">Сначала дороже</option>
               </select>
             </div>
-            {cards(feed.slice(0, expanded ? feed.length : 15))}
+            {db.pilot?<CatalogFeed products={feed} cards={cards} sort={homeSort} viewer={db.me.id}
+              activate={activation} home region={db.me.city||city} size={expanded?feed.length:15}/>:
+              cards(feed.slice(0, expanded ? feed.length : 15))}
             {feed.length > 15 && (
               <div className="more">
                 <button className="secondary" onClick={() => E(!expanded)}>
@@ -888,6 +904,7 @@ export default function Shop({ initialId = "" }) {
             {screen === "about" && (
               <About open={open} sell={sell} catalog={catalog} />
             )}
+            {db.pilot&&screen==="lot"&&current?.seller===db.me.id&&current&&current.state!=="published"&&<ListingLimits go={go}/>}
             {screen === "lot" &&
               (current ? (
                 <Detail
@@ -898,7 +915,7 @@ export default function Shop({ initialId = "" }) {
                   db={db}
                   edit={() => {
                     const {id, cat, name, city, price, descr, phone, condition, photo, photos} = current;
-                    W({id, cat, name, city, price, descr, phone, condition, photo, photos,renameNotebook:cat==="laptop"&&current.state==="draft"&&!current.notebookPin});
+                    W({id, cat, name, city, price, descr, phone, condition, photo, photos,videos:current.videos,renameNotebook:cat==="laptop"&&current.state==="draft"&&!current.notebookPin});
                     go("sell");
                   }}
                   Photo={(props) => <Photo {...props} dark={dark} />}
@@ -967,6 +984,7 @@ export default function Shop({ initialId = "" }) {
                           value={sort}
                           onChange={(e) => O(e.target.value)}
                         >
+                          {db.pilot&&<option value="relevant">По актуальности</option>}
                           <option value="new">Сначала новые</option>
                           <option value="asc">Сначала дешевле</option>
                           <option value="desc">Сначала дороже</option>
@@ -1043,7 +1061,8 @@ export default function Shop({ initialId = "" }) {
                         )}
                       </section>
                     ) : results.length ? (
-                      cards(results)
+                      db.pilot?<CatalogFeed products={results} cards={cards} viewer={db.me.id}
+                        activate={activation} sort={sort} region={city}/>:cards(results)
                     ) : (
                       <Empty>
                         С такими фильтрами нет объявлений
@@ -1122,6 +1141,7 @@ export default function Shop({ initialId = "" }) {
             {screen === "sell" && (posting || !!draft.id) && (
               <>
                 <h1>{draft.id ? "Изменить объявление" : "Новое объявление"}</h1>
+                {db.pilot&&<ListingLimits go={go}/>}
                 <div className="two">
                   <form
                     className="stack panel"
@@ -1213,7 +1233,7 @@ export default function Shop({ initialId = "" }) {
                         onChange={(e) => W({ ...draft, descr: e.target.value })}
                       />
                     </label>
-                    <PhotoEditor draft={draft} change={W} toast={toast}/>
+                    <ListingMedia pilot={db.pilot} draft={draft} change={W} toast={toast}/>
                     {isNewListing(draft)?<button value="save" className="primary" disabled={busy}>{draft.id?"Сохранить изменения":"Перейти к публикации"}</button>:
                       !!globalThis.bbPages&&!usesTester(draft.cat)&&draft.cat!=="laptop"?<p role="alert">Для этой категории проверка б/у пока недоступна.</p>:
                       !draft.id&&!draft.testId&&draft.cat==="laptop"?<>
@@ -1251,6 +1271,7 @@ export default function Shop({ initialId = "" }) {
                   <h1>Мои объявления</h1>
                   {posting && <button className="primary" onClick={sell}><Plus />Добавить</button>}
                 </div>
+                {db.pilot&&<><ListingLimits go={go} seller/><RenewalChoice/></>}
                 <br />
                 {db.lots.some(p => p.seller === db.me.id)
                   ? cards(db.lots.filter(p => p.seller === db.me.id), true)

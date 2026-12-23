@@ -14,7 +14,7 @@ async function client(){
     bundle:true,write:false,minify:true,external:["fs","path","crypto"],
     define:{"process.env.NODE_ENV":JSON.stringify("production")}
   });
-  const css=["globals","marketplace","account","dark-theme","passport-type","tester","admin"]
+  const css=["globals","marketplace","account","dark-theme","passport-type","tester","admin","listing-services","promoted-feed"]
     .map(name=>read("app/"+name+".css")).join("\n")+read("pilot/pilot.css");
   return {js:source.outputFiles[0].text,css};
 }
@@ -155,6 +155,16 @@ async function smoke(){
       await text("Сервер программы не подключён").waitFor();
       assert.equal(calls.length,before);
       assert.equal(await page.locator("input[name=contact]").count(),0);
+      await page.goto(origin+"/demo/#profile");
+      await page.locator(".promo-pro").click();
+      await visible(".ls-plans .pro-tabs");
+      assert.equal(await page.locator(".ls-tester-lockup").count(),3);
+      await width("offline-plans-mobile");
+      await page.goto(origin+"/demo/#build");
+      await visible(".pc-config");
+      await page.locator(".pc-config .link").first().click();
+      await page.locator(".pc-progress .filled").first().waitFor({state:"attached"});
+      assert.equal(calls.length,before);
     }
     assert.deepEqual(errors,[]);
     console.log("Beta, application, waitlist, login, manual code confirmation, price, device, opt-out, badge, feedback, consent, outage, expiry and recovery passed");

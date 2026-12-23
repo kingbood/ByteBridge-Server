@@ -1,13 +1,13 @@
 import {BannerSky} from "./banner-sky";
 import {GuideArt,cloudLayer,guidePalette} from "./particles";
 import React,{useRef,useState} from "react";
-import {Send,Ticket,Copy,Gift,Truck,Megaphone,ShieldCheck,ArrowUpRight,ArrowRight,Check,Layers3,ChartNoAxesCombined,Users,Diamond,Pause,Play} from "lucide-react";
+import {Send,Ticket,Copy,Gift,Truck,Megaphone,ShieldCheck,ArrowUpRight,ArrowRight,Check,Layers3,ChartNoAxesCombined,Monitor,Diamond,Pause,Play} from "lucide-react";
 
-const proChapters=[
- [Diamond,"BB Pro","Ваш магазин на ByteBridge","От первой партии видеокарт до сотен объявлений. Ведите каталог, следите за продажами и работайте вместе в одном кабинете."],
- [Layers3,"Каталог","Вся партия за один раз","Привезли 20 одинаковых видеокарт? Загрузите объявления пакетом и обновляйте остатки в одном месте. У каждого экземпляра останется свой паспорт."],
- [ChartNoAxesCombined,"Аналитика","Что приносит продажи?","Сравните просмотры, обращения и продажи. Так проще увидеть, какие объявления стоит продвигать, а где пора поменять фото или цену."],
- [Users,"Команда","Один магазин на всю команду","Мастер проверяет технику, менеджер публикует объявления, а вы следите за результатами. У каждого свой вход в общий кабинет."],
+const proChapters=plan=>[
+ [Diamond,"BB Pro","Продавайте и проверяйте","Покажите комплектующие в деталях, запланируйте поднятия и проверяйте технику по своим сценариям. Один тариф для площадки и ByteBridge Tester."],
+ [Layers3,"Объявления","Товар в деталях",`В PRO можно разместить до ${plan.listings} объявлений одновременно. Покажите маркировку на фото, а работу под нагрузкой — на видео. В объявлении до ${plan.photos} фото и ${plan.videos} видео.`],
+ [ChartNoAxesCombined,"Продвижение","От показа до диалога",`Поднятий в месяц — ${plan.bumps}. Задайте расписание или продвигайте товар со скидкой ${plan.discount}%. Сравните показы, переходы и обращения покупателей.`],
+ [Monitor,"Тестер","Проверки по вашему сценарию",`Выберите проверки, задайте порядок и паузы между ними. Лимит устройств для конструктора PRO — ${plan.devices}. Локальная диагностика бесплатна для всех.`],
 ];
 
 const benefits=[
@@ -170,15 +170,19 @@ function shape(index,basic){
   path([[-136,27],[-70,-22],[-10,1],[142,-108]],gold,6);
   path([[95,-110],[142,-108],[135,-62]],white,6)
  }else{
-  for(const x of [-110,110,0]){
-   c.save();c.translate(x,x?12:-9);if(x)c.scale(.74,.74);
-   rect(-48,-108,96,96,48,x?blue:gold,1,true);
-   rect(-48,-108,96,96,48,white,2);
-
-   rect(-80,6,160,103,[70,70,15,15],x?blue:gold,5);
-   for(let i=0;i<6;i++)rect(-63,22+i*12,126,72-i*12,30,x?blue:gold,1);
-   c.restore();layer(x?-14:9,.19)
+  // Particle monitor with a diagnostic trace.
+  for(let z=-12;z<=0;z+=4){
+   rect(-153,-106,306,178,12,z?blue:white,4);
+   rect(-15,72,30,30,3,blue,4);
+   rect(-64,101,128,6,3,white,3);
+   layer(z,.27)
   }
+  rect(-141,-94,282,145,5,blue,2);
+  for(let i=-110;i<=110;i+=22)path([[i,-88],[i,44]],blue,1)
+  for(let i=-78;i<=44;i+=20)path([[-135,i],[135,i]],blue,1)
+  layer(1,.12);
+  path([[-127,-8],[-80,-8],[-62,-31],[-42,15],[-16,-72],[7,26],[28,-40],[47,-8],[125,-8]],gold,7);
+  rect(-4,58,8,8,4,white,1,true)
  }
  layer(3,.34);
  return new Float32Array(points)
@@ -198,15 +202,15 @@ export function ProfileBanner({bonus=false,invite=false,onClick}){
   <span className="promo-text">
    <small>{invite?"Для друзей":bonus?"Выгодно обоим":"BB Pro"}</small>
    <strong>{invite?<>Позвать<br/>своих</>:bonus?<>Хорошая сделка<br/>сближает</>:<>Работайте<br/>масштабнее</>}</strong>
-   <span>{invite?"Бонусы за первую сделку друга":bonus?"По 300 байт-баксов покупателю и продавцу":"Для магазинов, мастеров и команд"}</span>
+   <span>{invite?"Бонусы за первую сделку друга":bonus?"По 300 байт-баксов покупателю и продавцу":"Объявления, продвижение и тестер"}</span>
    <em>{invite?"Как пригласить":bonus?"Условия акции":"Открыть BB Pro"} <ArrowUpRight size={17}/></em>
   </span>
   <GuideArt passport art={invite?invitationShape:bonus?rewardShape:shape} paused={reduced} preview active={active}/>
  </button>
 }
 
-export function Pro({interested,toggle,bonus=false,go,invite=false,referral,copy}){
- const chapters=invite?invitations:bonus?benefits:proChapters;
+export function Pro({plan,onPlans,bonus=false,go,invite=false,referral,copy}){
+ const chapters=invite?invitations:bonus?benefits:proChapters(plan);
  const [chapter,set]=useState(0),[paused,pause]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
  const [,,heading,description]=chapters[chapter];
  const touch=useRef(null);
@@ -215,7 +219,10 @@ export function Pro({interested,toggle,bonus=false,go,invite=false,referral,copy
    <div className="pro-copy">
     <div className="pro-meta">{invite?"Для друзей":bonus?"Выгодно обоим":"BB PRO"} <i/> 0{chapter+1} / 04</div>
     <div aria-live="polite" key={chapter}><h1>{heading}</h1><p>{description}</p></div>
-    <button className="pro-next" onClick={()=>set((chapter+1)%4)}>{chapter===3?"К началу":chapter===0?(bonus||invite?"Как это работает":"Смотреть возможности"):"Дальше"} <ArrowRight size={18}/></button>
+    <div className="pro-actions">
+      <button className="pro-next" onClick={()=>set((chapter+1)%4)}>{chapter===3?"К началу":chapter===0?(bonus||invite?"Как это работает":"Смотреть возможности"):"Дальше"} <ArrowRight size={18}/></button>
+      {onPlans&&<button className="pro-jump" onClick={onPlans}>К тарифам ↓</button>}
+    </div>
    </div>
    <div className="pro-scene" onTouchStart={e=>touch.current=e.touches[0].clientX} onTouchEnd={e=>{
     const dx=e.changedTouches[0].clientX-touch.current;
@@ -237,11 +244,6 @@ export function Pro({interested,toggle,bonus=false,go,invite=false,referral,copy
    <div><strong>30 дней</strong><small>с начисления</small></div>
    <div className="bonus-actions"><button onClick={()=>go("catalog")}>Найти комплектующее <ArrowRight size={17}/></button>
     <button onClick={()=>go("sell")}>Выставить своё <ArrowUpRight size={17}/></button></div>
-  </div>:<><div className="pro-offer">
-   <div><small>Планируемая цена</small><strong>1 000 ₽ <span>/ месяц</span></strong></div>
-   <div><b>0% комиссии на старте</b><small>BB Pro готовится к запуску.</small></div>
-   <button aria-pressed={interested} onClick={toggle}>{interested?<><Check size={18}/>Интерес отмечен</>:<>Мне интересен Pro <ArrowRight size={18}/></>}</button>
-  </div>
-  <p className="pro-note">{interested?"Выбор сохранён. Нажмите ещё раз, чтобы отменить.":"Выбор сохраняется только в этом браузере."} Без подписки и списаний.</p></>}
+  </div>:null}
  </section>
 }

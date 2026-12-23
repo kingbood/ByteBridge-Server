@@ -1,0 +1,15 @@
+.bb-feed{min-width:0}
+.bb-feed-block{margin:0 0 28px;padding:0 0 24px;border-bottom:1px solid var(--line)}
+.bb-feed-block h2{margin:0 0 16px;font-size:17px;font-weight:650;letter-spacing:-.02em;color:var(--ink)}
+@media(min-width:1050px){
+  .bb-feed-block .cards:has(> :nth-child(4):last-child),
+  .bb-feed-block .cards:has(> :nth-child(8):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+.bb-feed .card:has(.bb-feed-label) .picture{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 42%,transparent)}
+.bb-feed .bb-feed-label{
+  position:absolute;bottom:8px;left:8px;display:inline-flex;align-items:center;gap:4px;
+  max-width:calc(100% - 16px);padding:4px 7px;border-radius:6px;pointer-events:none;
+  background:var(--surface);color:var(--accent);font-size:11px;font-weight:650;line-height:1.2;
+}
+.bb-feed .bb-feed-label::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+@media(max-width:520px){.bb-feed .bb-feed-label{font-size:10px;bottom:6px;left:6px;padding:3px 6px}}

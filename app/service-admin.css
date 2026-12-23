@@ -1,0 +1,11 @@
+.bm-service{min-width:0;overflow-wrap:anywhere}
+.bm-service h3{margin:1.5rem 0 .65rem}
+.bm-service .bm-grid,.bm-service label,.bm-service fieldset{margin-block:10px;min-width:0}
+.bm-service select,.bm-service input{min-width:0;max-width:100%;text-overflow:ellipsis}
+.bm-metrics{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:1px;font-size:clamp(11px,1.3vw,14px)}
+.bm-metrics>*{border-bottom:1px solid #8899aa42;padding:10px 3px;text-align:right}
+.bm-metrics>*:nth-child(3n+1){text-align:left}
+.bb-product-video,.bb-video-line{display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:14px;padding-block:8px}
+.bb-video-editor input{min-width:0;width:100%}
+.bb-video-editor small{line-height:1.5}
+.bb-product-video{justify-content:center;text-decoration:underline;text-underline-offset:3px}

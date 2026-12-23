@@ -1,7 +1,7 @@
 import {myTests as collectTests,testInfo} from "./my-test";
 import {TestModel} from "./test-model";
 import {Pro,ProfileBanner} from "./pro";
-import {FounderBadge,ProfileBenefits} from "./subscriptions.jsx";
+import {FounderBadge,ProfileBenefits,useSubscription} from "./subscriptions.jsx";
 import {Diagnostics} from "./operations"
 import {CalibrationConsent} from "./calibration/Consent"
 import { Support } from "./trade";
@@ -131,6 +131,7 @@ export default function Account({testsView,Photo,dark,createFromTest, db, update
   const buyerOrders = db.orders.filter((order) => order.buyer === db.me.id);
   const completed = buyerOrders.filter((order) => order.state === "done");
   const own = db.lots.filter((lot) => lot.seller === db.me.id);
+  const subscription=useSubscription();
   const myTests=collectTests(db,products);
   const sold = own.filter(lot => db.orders.some(o => o.lot===lot.id && o.state==="done"));
   const profile = db.me.profile;
@@ -156,7 +157,7 @@ export default function Account({testsView,Photo,dark,createFromTest, db, update
       {view ? <button className="link" onClick={() => navigate("")}><ArrowLeft size={17} />В кабинет</button> : <span className="account-eyebrow">ВАШ BYTEBRIDGE</span>}
       <div className="line">{!db.pilot&&<button aria-label="Уведомления профиля" onClick={() => navigate("notifications")}><Bell size={21} /></button>}<button aria-label="Настройки профиля" onClick={() => navigate("identity")}><Settings2 size={21} /></button></div>
     </div>
-    {!db.pilot&&["pro","offers","invite"].includes(view)?<Pro key={view} invite={view==="invite"} referral={referral} copy={copy} bonus={view==="offers"} go={go} interested={data.pro} toggle={()=>patch({pro:!data.pro})}/>:view ? <>
+    {!db.pilot&&["offers","invite"].includes(view)?<Pro key={view} invite={view==="invite"} referral={referral} copy={copy} bonus={view==="offers"} go={go}/>:view ? <>
       <h1>{sections[view]}</h1>
       {demoNotice}
       <section className={view==="tests"?"account-tests":"account-detail panel stack"}>
@@ -281,7 +282,7 @@ export default function Account({testsView,Photo,dark,createFromTest, db, update
               </button>)}
             </div>
           </section>}
-          {!db.pilot&&<ProfileBanner onClick={()=>navigate("pro")}/>}
+          {(!db.pilot||subscription.data?.plans?.PRO)&&<ProfileBanner onClick={()=>go("plans")}/>}
           <Group title="Рядом, когда нужно"><Row icon={CircleHelp} title={db.pilot?"Обратная связь и поддержка":"Центр поддержки"} onClick={() => navigate("help")} /><Row icon={Store} title="Журнал и инструкции" onClick={() => go("hub")} />{db.me.admin && <Row icon={ShieldCheck} title="Управление площадкой" onClick={() => go("admin")} />}</Group>
         </div>
       </div>

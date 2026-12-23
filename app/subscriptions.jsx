@@ -1,9 +1,14 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from "react";
 import {ArrowRight,ChevronLeft,KeyRound,Monitor,MessageSquare,RefreshCw,X} from "lucide-react";
+import {Pro} from "./pro";
+import {Sun,Moon} from "lucide-react";
 import Logo from "./logo";
+import {ServiceProvider,ServiceOverview,RenewalChoice} from "./listing-services.jsx";
+import {offerFor} from "./listing-services.js";
 import {badgeNumber,deviceCode,enabled,formatDate,formatPrice,reportAttachment,seatCount,serverLink,subscriptionRequest} from "./subscriptions.js";
 
 const Rights=createContext({});
+export const useSubscription=()=>useContext(Rights);
 const rightsNames={
   scenario:"Конструктор сценариев",queue:"Очередь испытаний",multiTest:"MULTI TEST",multiGpu:"MULTI-GPU",
   compare:"Сравнение результатов",loops:"Циклические испытания",cloudHistory:"Облачная история",pdf:"PDF-отчёты",
@@ -38,10 +43,12 @@ function useRecord(action,identity) {
     const timer=setInterval(sync,60000);
     window.addEventListener("focus",sync);
     window.addEventListener("bb-refresh",sync);
+    window.addEventListener("bb-listings-changed",sync);
     document.addEventListener("visibilitychange",sync);
     return ()=>{
       clearInterval(timer);window.removeEventListener("focus",sync);
       window.removeEventListener("bb-refresh",sync);
+      window.removeEventListener("bb-listings-changed",sync);
       document.removeEventListener("visibilitychange",sync);
     };
   },[identity,refresh]);
@@ -49,7 +56,7 @@ function useRecord(action,identity) {
 }
 export function SubscriptionProvider({db,children}){
   const record=useRecord("me",db.pilot&&db.me.id);
-  return <Rights.Provider value={record}>{children}</Rights.Provider>;
+  return <Rights.Provider value={record}><ServiceProvider db={db} record={record}>{children}</ServiceProvider></Rights.Provider>;
 }
 function useAction(refresh){
   const [result,set]=useState({}),pending=useRef(false);
@@ -129,7 +136,8 @@ export function ProfileBenefits({pilot,go}){
     <div className="bb-sub-panel">
       <small>ЕДИНЫЙ ТАРИФ</small>
       {data?<><h2>ByteBridge {data.tier}</h2><Period data={data}/></>:<Missing record={record}/>}
-      <button className="link" onClick={()=>go("membership")}>Подписка и устройства <ArrowRight size={16}/></button>
+      <button className="link" onClick={()=>go("membership")}>Подписка и услуги <ArrowRight size={16}/></button>
+      {enabled(data,"planPage")&&<button className="link" onClick={()=>go("plans")}>Тарифы ByteBridge <ArrowRight size={16}/></button>}
       {data&&enabled(data,"feedback")&&<button className="link" onClick={()=>go("development")}><MessageSquare size={16}/>Развитие ByteBridge</button>}
       <button className="link" onClick={()=>go("beta")}>Программа первых участников <ArrowRight size={16}/></button>
     </div>
@@ -158,31 +166,146 @@ function CodeConfirmation({route,go,account}){
       </form>}
   </section>;
 }
-function PlanTable({data}){
+function TesterBenefits({plan}){
+  const scenario=plan.features?.includes("scenario");
+  return <section className="ls-tester" aria-label="Возможности тестера">
+    <div className="ls-tester-lockup" role="heading" aria-level="4" aria-label="Byte Bridge Tester">
+      <Logo/>
+      <span className="ls-tester-type">
+        <span className="passport-hardware">Byte <span>Bridge</span></span>
+        <span className="passport-digital">Tester</span>
+      </span>
+    </div>
+    <div><span>Локальные проверки</span><b>Без лимита</b></div>
+    <div><span>Проверка для продажи</span><b>Включена</b></div>
+    <div><span>Конструктор сценариев</span><b>{scenario?"Включён":"—"}</b></div>
+    <div><span>Устройства с проф. доступом</span><b>{plan.devices||"—"}</b></div>
+  </section>;
+}
+function PlanTable({data,expanded=false}){
+  const [period,choose]=useState("month");
   if(!enabled(data,"planPage")||!data.plans)return null;
   const tiers=["FREE","PRO","BUSINESS"].filter(name=>data.plans[name]);
-  return <section className="bb-sub-plans" aria-label="Тарифы ByteBridge"><h2>Тарифы ByteBridge</h2>
+  const periods=[["month","В месяц"],["year","В год"]];
+  if(period==="year")periods.reverse();
+  return <section className="bb-sub-plans" aria-label="Тарифы ByteBridge">
+    <div className="ls-period">
+      {!expanded&&<h2>Тарифы ByteBridge</h2>}
+      <div role="group" aria-label="Период подписки" className="ls-tabs">
+        <button aria-pressed={period==="month"} onClick={()=>choose("month")}>Месяц</button>
+        <button aria-pressed={period==="year"} onClick={()=>choose("year")}>Год</button>
+      </div>
+    </div>
     <div className="bb-sub-grid">{tiers.map(name=>{
       const plan=data.plans[name];if(!plan)return null;
-      const price=data.offers?.[name]||(name==="PRO"&&data.offer?data.offer:plan);
+      const price=offerFor(data,name);
       const current=name===data.tier,discounted=price.month<plan.month||price.year<plan.year;
       const caption=discounted?(name==="PRO"&&data.founder&&data.founder.discount===price.discount?"Скидка основателя":"Ваша скидка"):
-        {FREE:"Бесплатно и бессрочно",PRO:"Индивидуальный тариф",BUSINESS:"Тариф для команды"}[name];
-      return <article className="passport passport-gloss bb-tariff" key={name} aria-label={"Тариф "+name} aria-current={current||undefined}>
+        {FREE:"Бесплатно и бессрочно",PRO:"Индивидуальный тариф",BUSINESS:"Для большого каталога"}[name];
+      return <article className="passport passport-gloss bb-tariff" data-recommended={name==="PRO"||undefined} key={name} aria-label={"Тариф "+name} aria-current={current||undefined}>
         <div className="bb-tier-title">
           <h3 className="passport-wordmark"><span className="passport-hardware">{name}</span></h3>
           {current&&<span className="sample">Текущий</span>}</div>
         <div className="passid"><span>{caption}</span>{discounted&&price.discount>0&&<b>−{price.discount}%</b>}</div>
-        <div className="scores">{[["month","В месяц"],["year","В год"]].map(([key,title])=>
-          <div key={key}><small>{title}{price[key]<plan[key]&&<s aria-label={"Базовая цена "+formatPrice(plan[key])}>{formatPrice(plan[key])}</s>}</small>
+        <div className="scores">{periods.map(([key,title])=>
+          <div key={key} data-period={key} data-selected={period===key}><small>{title}{price[key]<plan[key]&&<s aria-label={"Базовая цена "+formatPrice(plan[key])}>{formatPrice(plan[key])}</s>}</small>
             <strong className={formatPrice(price[key]).length>9?"bb-large-price":undefined}>{formatPrice(price[key])}</strong>
           </div>)}</div>
-        <dl>{[["Активные объявления",plan.listings],["Поднятия за месяц",plan.bumps],["Фото в объявлении",plan.photos],["Видео в объявлении",plan.videos],["Устройства с PRO",plan.devices],["Команда с владельцем",plan.staff],["Скидка на продвижение",plan.discount+"%"],["История в облаке, дней",plan.historyDays]].map(([label,n])=>
+        <p className="ls-saving">{price.annualSavings>0?"Экономия за год · "+formatPrice(price.annualSavings):name==="FREE"?"Локальные проверки без лимита":"Без автоматических списаний"}</p>
+        <dl>{[["Активные объявления",plan.listings],["Поднятия за месяц",plan.bumps],["Фото в объявлении",plan.photos],["Видео в объявлении",plan.videos],["Скидка на продвижение",plan.discount+"%"],["Автоподнятие",plan.features?.includes("autoBumps")?"По расписанию":"—"]].map(([label,n])=>
           <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}</dl>
+        <TesterBenefits plan={plan}/>
       </article>
     })}</div>
-    <p>В бете действуют квоты из профиля. Часть функций ещё в разработке. Покупки и автоматические списания отключены.</p>
+    <p>В карточках указаны стандартные условия. В закрытой бете лимит объявлений отключён, участникам доступны готовые профессиональные функции тестера. Квоты услуг указаны в профиле. Покупки и списания отключены.</p>
+    {!expanded&&<a className="link" href="/#plans">Сравнение и условия <ArrowRight size={16}/></a>}
   </section>;
+}
+
+function Comparison({data,tiers}){
+  const values=tiers.map(name=>data.plans[name]);
+  const rows=[
+    ["Объявления в продаже",p=>p.listings],["Фотографии",p=>p.photos],["Видео",p=>p.videos],
+    ["Поднятия за месяц",p=>p.bumps],["Скидка на продвижение",p=>p.discount+"%"],
+    ["Автоподнятие",p=>p.features?.includes("autoBumps")?"По тарифу":"—"],
+    ["Локальная диагностика",()=>"Без лимита"],
+    ["Проверки для продажи и паспорт",()=>"Да"],
+    ["Локальные отчёты и история",()=>"Да"],
+    ["Устройства с проф. доступом",p=>p.devices||"—"],
+    ["Конструктор сценариев",p=>p.features?.includes("scenario")?"По тарифу":"—"],
+    ["Облачная история · скоро",p=>p.features?.includes("cloudHistory")&&p.historyDays?p.historyDays+" дн.":"—"]
+  ];
+  return <section className="bb-sub-panel ls-comparison">
+    <h2>Сравнение возможностей</h2>
+    <table className="ls-table">
+      <thead><tr><th scope="col">Возможности</th>{tiers.map(name=><th key={name} scope="col">{name}</th>)}</tr></thead>
+      <tbody>{rows.map(([label,render])=><tr key={label}>
+        <th scope="row">{label}</th>{values.map((p,i)=><td key={tiers[i]}>{render(p)}</td>)}
+      </tr>)}</tbody>
+    </table>
+    <p>Показаны базовые условия. Для участников беты действуют настройки программы и технические ограничения файлов.</p>
+  </section>;
+}
+function PlansTheme(){
+  const [dark,setDark]=useState(()=>document.documentElement.classList.contains("dark"));
+  function toggle(){
+    document.documentElement.classList.toggle("dark",!dark);
+    try{localStorage.setItem("bytebridge.guide.theme",dark?"light":"dark")}catch{}
+    setDark(!dark);
+  }
+  return <button className="bb-theme" aria-label={dark?"Светлая тема":"Тёмная тема"} onClick={toggle}>
+    {dark?<Sun size={20}/>:<Moon size={20}/>}
+  </button>;
+}
+function Plans({record,go,preview=false}){
+  const rates=useRef(null);
+  const jump=()=>{rates.current?.focus({preventScroll:true});rates.current?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})};
+  const data=record.data;
+  if(!data)return <Missing record={record}/>;
+  if(!enabled(data,"planPage")||!data.plans)return <p>Страница тарифов временно недоступна.</p>;
+  const tiers=["FREE","PRO","BUSINESS"].filter(name=>data.plans[name]);
+  const quotes=data.services?.quotes;
+  const prices=data.prices;
+  return <div className="bb-sub bb-sub-view ls-plans">
+    {go?<button className="link" onClick={()=>go(preview?"profile":"membership")}><ChevronLeft size={16}/>{preview?"Мой профиль":"Подписка и услуги"}</button>:
+      <div className="bb-sub-nav"><a className="word" href="/"><Logo/><b>Byte<span>Bridge</span></b></a><PlansTheme/>{!preview&&<a href="/">Войти</a>}</div>}
+    {data.plans.PRO&&<Pro plan={data.plans.PRO} onPlans={jump}/>}
+    <div className="ls-head" ref={rates} tabIndex={-1}>
+      <div><h2>Подписки ByteBridge</h2>
+        <p>{preview?"Предпросмотр условий закрытой беты. Оплата отключена.":"Выберите период и сравните условия для площадки и тестера."}</p></div>
+      {data.tier&&<div className="ls-now"><small>ВАШ ТАРИФ</small><strong>{data.tier}</strong><Period data={data}/></div>}
+    </div>
+    <PlanTable data={data} expanded/>
+    <div className="bb-sub-pair">
+      <section className="bb-sub-panel"><h2>Для продавцов</h2>
+        <p>Следите за откликом на объявления. Поднятие обновляет позицию в сортировке по актуальности. Продвижение даёт дополнительные показы среди подходящих товаров.</p>
+        <p>Включённые поднятия обновляются каждый расчётный месяц, включая годовую подписку.</p>
+        {go&&!preview&&<button className="link" onClick={()=>go("seller")}>Мои объявления <ArrowRight size={16}/></button>}
+      </section>
+      <section className="bb-sub-panel"><h2>ByteBridge Tester</h2>
+        <p>На всех тарифах можно проверять комплектующие без входа и интернета, хранить отчёты на компьютере и проходить проверку для продажи. Подписка не меняет нагрузку и параметры тестов.</p>
+        <p>Конструктор сценариев позволяет выбрать проверки, задать их порядок и паузы между этапами. Тестер выполнит их последовательно. Число устройств относится только к профессиональным функциям.</p>
+        <a className="link" href="/#tester">ByteBridge Tester <ArrowRight size={16}/></a>
+      </section>
+    </div>
+    <Comparison data={data} tiers={tiers}/>
+    {prices&&<section className="bb-sub-panel ls-rates"><h2>Стоимость услуг</h2>
+      <p>Дополнительное поднятие · {formatPrice(prices.bump)}. Оплата отключена. Для беты используются бесплатные квоты.</p>
+      <div className="ls-totals">{quotes?.length?quotes.map(q=>
+        <span key={q.days}>{q.durationHours} ч продвижения<b>{q.total<q.base&&<s>{formatPrice(q.base)}</s>} {formatPrice(q.total)}</b></span>):
+        [1,3,7].map(key=>
+          <span key={key}>{data.durations?.[key]?data.durations[key]+" ч продвижения":"Продвижение"}<b>{formatPrice(prices["day"+key])}</b></span>)}</div>
+      <p>Продление увеличивает срок продвижения. Число показов и продажа не гарантируются.</p>
+    </section>}
+    <section className="bb-sub-panel ls-faq"><h2>Частые вопросы</h2>
+      <details><summary>Когда я начну платить?</summary><p>Покупки отключены. После бесплатного периода активируется FREE без списаний.</p></details>
+      <details><summary>Что будет с моими объявлениями?</summary><p>Объявления сохранятся до конца текущего срока. При снижении лимита можно выбрать приоритетные объявления в разделе «Подписка и услуги».</p></details>
+      <details><summary>Какая скидка действует для основателя?</summary><p>Персональная скидка сохраняется на PRO и после окончания пробного периода. При наличии нескольких скидок на подписку применяется лучшая. На продвижение действует отдельная скидка тарифа.</p></details>
+      <details><summary>Что ещё готовится для тестера?</summary><p>В разработке — MULTI TEST, MULTI-GPU, автоматическая очередь, циклические испытания, сравнение результатов, облачная история и PDF-отчёты. Эти функции пока недоступны на всех тарифах.</p></details>
+      <details><summary>Что произойдёт при окончании PRO?</summary><p>Уже начатая проверка завершится. Сохранённые сценарии, локальная история и отчёты останутся на компьютере. Для запуска нового сценария нужен действующий доступ к конструктору.</p></details>
+      <details><summary>Как подключить компьютер?</summary><p>Войдите в ByteBridge Tester и подтвердите код на сайте. Управление устройствами доступно в личном кабинете.</p></details>
+    </section>
+  </div>;
 }
 
 function Quotas({data}){
@@ -208,17 +331,20 @@ function Membership({go,children}){
   if(!data)return <Missing record={record}/>;
   return <div className="bb-sub bb-sub-view">
     <button className="link" onClick={()=>go("profile")}><ChevronLeft size={16}/>Личный кабинет</button>
-    <h1>Подписка и устройства</h1>
+    <h1>Подписка и услуги</h1>
     <div className="bb-sub-pair">
       <section className="bb-sub-panel">
         <small>ТАРИФ МАРКЕТПЛЕЙСА И ТЕСТЕРА</small>
         <h2>ByteBridge {data.tier}</h2>
         <Period data={data}/>
         <RightsList data={data}/>
+        {enabled(data,"planPage")&&<button className="link" onClick={()=>go("plans")}>Сравнить тарифы <ArrowRight size={16}/></button>}
       </section>
       <Quotas data={data}/>
     </div>
     {data.founder&&<FounderCard data={data}/>}
+    <RenewalChoice/>
+    <ServiceOverview go={go}/>
     <Message action={action}/>
     <section className="bb-sub-panel">
       <h2>Устройства ByteBridge Tester</h2>
@@ -298,7 +424,12 @@ function Development(){
   </div>;
 }
 export function SubscriptionRoute({db,screen,go,children}){
+  const record=useSubscription();
   if(screen==="beta")return <BetaPage pilot={db.pilot} go={go}/>;
+  if(screen==="plans"){
+    if(db.pilot)return <Plans record={record} go={go}/>;
+    return typeof __BB_PLAN_PREVIEW__!=="undefined"&&__BB_PLAN_PREVIEW__?<Plans record={{data:__BB_PLAN_PREVIEW__}} go={go} preview/>:<Disconnected route="membership"/>;
+  }
   if(!["membership","development","bb-device"].includes(screen)&&!screen.startsWith("bb-device/"))return null;
   if(!db.pilot)return <Disconnected route={screen.startsWith("bb-device")?"bb-device":"membership"}/>;
   if(!db.me.id)return <p role="status">Загружаем профиль…</p>;
@@ -370,11 +501,12 @@ export function BetaPage({pilot,go}){
     </>}
   </div>;
 }
-export function PublicBeta(){
+export function PublicBeta({plans=false}){
+  const record=useRecord("status",plans);
   useEffect(()=>{
-    const leave=()=>{if(location.hash!=="#beta")location.reload()};
+    const leave=()=>{if(location.hash!==(plans?"#plans":"#beta"))location.reload()};
     window.addEventListener("hashchange",leave);
     return ()=>window.removeEventListener("hashchange",leave);
-  },[]);
-  return <main className="wrap"><BetaPage pilot/></main>;
+  },[plans]);
+  return <main className="wrap">{plans?<Plans record={record}/>:<BetaPage pilot/>}</main>;
 }

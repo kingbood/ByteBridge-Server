@@ -32,7 +32,8 @@ export async function reportAttachment(file,consent){
   return {report,consent:true};
 }
 export async function subscriptionRequest(action,body={},signal,request=fetch) {
-  if(!["status","me","apply","confirm","optout","feedback","redeem","deactivate"].includes(action))
+  if(!["status","me","apply","confirm","optout","feedback","redeem","deactivate",
+    "services","boost","schedule","listingstats","keep","feed","events"].includes(action))
     throw Error("Неизвестное действие");
   let response,payload;
   try{

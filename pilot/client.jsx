@@ -95,7 +95,7 @@ function OTP({required=false}){
 }
 function Login(){
   useEffect(()=>{
-    const visit=()=>{if(isPublicTester(location.hash)||location.hash==="#beta")location.reload()}
+    const visit=()=>{if(isPublicTester(location.hash)||["#beta","#plans"].includes(location.hash))location.reload()}
     window.addEventListener("hashchange",visit)
     return ()=>window.removeEventListener("hashchange",visit)
   },[])
@@ -216,7 +216,7 @@ function Market({admin,notice}){
     return ()=>window.removeEventListener("focus",refresh)
   },[])
   if(account)return <Access admin={admin} notice={notice} close={()=>show(false)}/>
-  return <><div className="bb-status">ByteBridge · Без платежей <a href="/#membership">Подписка и устройства</a> <button onClick={()=>show(true)}>Доступ</button> <button onClick={async()=>{await request("/auth/logout",{});sessionStorage.clear();location.replace("/");location.reload()}}>Выйти</button></div><Shop/></>
+  return <><div className="bb-status">ByteBridge · Без платежей <a href="/#membership">Подписка и услуги</a> <button onClick={()=>show(true)}>Доступ</button> <button onClick={async()=>{await request("/auth/logout",{});sessionStorage.clear();location.replace("/");location.reload()}}>Выйти</button></div><Shop/></>
 }
 // Public documentation and the generic installer only. Do not mount Shop,
 // request account data or resume any pending jobs on these two guest routes.
@@ -253,4 +253,4 @@ function PublicTester(){
 const certificate=location.hash.match(/^#certificate\/([a-f0-9-]{36})$/)?.[1]
 if(certificate)app.render(<Certificate id={certificate}/>)
 else if(isPublicTester(location.hash))app.render(<PublicTester/>)
-else request("/auth/me").then(me=>app.render(<Market admin={me.admin} notice={me.notice}/>)).catch(()=>app.render(location.hash==="#beta"?<PublicBeta/>:<Login/>))
+else request("/auth/me").then(me=>app.render(<Market admin={me.admin} notice={me.notice}/>)).catch(()=>app.render(["#beta","#plans"].includes(location.hash)?<PublicBeta plans={location.hash==="#plans"}/>:<Login/>))

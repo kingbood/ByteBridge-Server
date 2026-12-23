@@ -131,6 +131,13 @@ async function test(){
     await openSection(center);
     await visible(text(panel.locator(".bm-banner"),"Закрытая бета"));
     await width(admin,"center");
+    await choose("Продвижения");
+    await visible(text(panel,"Активировать или продлить"));
+    await choose("Поднятия");
+    await visible(text(panel,"Выдать поднятия"));
+    await choose("Статистика монетизации");
+    await visible(text(panel,"Эффективность объявлений"));
+    await width(admin,"services");
     await choose("Основатели ByteBridge");
     await visible(text(panel,"pilot-member@example.invalid"));
     await choose("Одобрить");
@@ -161,11 +168,13 @@ async function test(){
       await plans.scrollIntoViewIfNeeded();
       await guest.evaluate(async()=>{await document.fonts.ready});
       assert.equal(await plans.locator(".passport-gloss").count(),3);
-      assert.equal(await plans.locator('[aria-current=true] .passport-hardware').innerText(),"PRO");
+      assert.equal(await plans.locator('[aria-current=true] .bb-tier-title .passport-hardware').innerText(),"PRO");
       assert.equal(await plans.locator("s").count(),2);
       assert.deepEqual(await plans.locator("h3").allTextContents(),["FREE","PRO","BUSINESS"]);
       assert.doesNotMatch(await plans.innerText(),/passport|паспорт|membership|0?[123]\s*\/\s*0?3\b/i);
-      assert.doesNotMatch((await plans.locator(".bb-tariff").allInnerTexts()).join(" "),/bytebridge/i);
+      assert.doesNotMatch((await plans.locator(".bb-tier-title").allInnerTexts()).join(" "),/byte\s*bridge/i);
+      assert.equal(await plans.getByRole("heading",{name:"Byte Bridge Tester"}).count(),3);
+      assert.doesNotMatch(await plans.innerText(),/Рекомендуем/i);
       assert.equal(await plans.locator(".bb-tier-title .sample").count(),1);
       assert.equal(await plans.locator("[aria-current=true] .bb-tier-title .sample").innerText(),"Текущий");
       const result=await plans.evaluate(el=>({
