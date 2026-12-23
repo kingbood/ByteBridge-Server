@@ -150,7 +150,7 @@ async function smoke(){
     assert.equal(await button("Встать в очередь").count(),0);
     if(process.env.BB_TEST_PAGES_DIST==="1"){
       const before=calls.length;
-      await page.route(origin+"/demo/",route=>route.fulfill({contentType:"text/html; charset=utf-8",body:read("index.html")}));
+      await page.route(origin+"/demo/",route=>route.fulfill({contentType:"text/html; charset=utf-8",body:read(process.env.BB_PREVIEW_HTML||"index.html")}));
       await page.goto(origin+"/demo/#beta");
       await text("Сервер программы не подключён").waitFor();
       assert.equal(calls.length,before);

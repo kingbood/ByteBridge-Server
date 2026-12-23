@@ -15,7 +15,7 @@ export function Diagnostics(){
  <p>Разрешить администрации видеть в журнале будущие неуспешные проверки за 30 дней. Включает модель, версию Windows, драйвер, датчики, этап и причину остановки. Отключение убирает записи из журнала. Исходные отчёты сделки сохраняются отдельно.</p>
  <button className="secondary" onClick={()=>change(on==null?undefined:!on)}>{on===null?'Обновить':on?'Отключить журнал':'Разрешить журнал сбоев'}</button>{error}</details>
 }
-const labels={demo:'Показывать демонстрационные товары',registration:'Регистрация открыта',invite:'Только по приглашениям',publishing:'Разрешить создание и публикацию',maintenance:'Технические работы · закрыть доступ участникам'}
+const labels={demo:'Показывать демонстрационные товары',registration:'Разрешить регистрацию по правилам центра монетизации',publishing:'Разрешить создание и публикацию',maintenance:'Технические работы · закрыть доступ участникам'}
 export function Operations({refresh}){
  const [report,set]=React.useState(),[draft,edit]=React.useState(),[note,say]=React.useState(''),[busy,lock]=React.useState(false)
  async function load(save=false){

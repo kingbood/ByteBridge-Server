@@ -7,6 +7,10 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const pilot=process.argv.includes("--pilot");
 const offline=process.argv.includes("--offline");
 const hosted=!pilot&&!offline;
+// Preview the hosted artifact without overwriting tracked pages or the guide.
+const preview=hosted&&process.argv.includes("--preview");
+const output=preview?join(root,"pilot/dist/pages"):root;
+if(preview)await mkdir(output,{recursive:true});
 const mime = { webp: "image/webp", mp4: "video/mp4", ttf: "font/ttf", txt: "text/plain" };
 const embedded = {};
 for (const name of ["hero.webp", "new-year-bb.webp", "holiday-offers.webp", "manrope.ttf", "data/parts-license.txt", ...(await readdir(join(root, "public"))).filter((file) => /^p[0-9]+\.webp$/.test(file)), ...await mediaList("parts"), ...await mediaList("guides"), ...await mediaList("journal"), ...(await mediaList("fonts")).filter(name=>name.endsWith(".ttf"))]) {
@@ -216,7 +220,7 @@ let css = (await readFile(join(root, "app/globals.css"), "utf8"))
   .replace("/manrope.ttf", embedded["/manrope.ttf"]) +
   await readFile(join(root, "app/marketplace.css"), "utf8") + await readFile(join(root, "app/account.css"), "utf8") + await readFile(join(root, "app/dark-theme.css"), "utf8") + await readFile(join(root, "app/passport-type.css"), "utf8") + await readFile(join(root, "app/tester.css"), "utf8") + await readFile(join(root, "app/admin.css"), "utf8");
 const {buildGuide}=await import("./build-guide.mjs");
-if(!pilot)await buildGuide(root,css,embedded);
+if(!pilot&&!preview)await buildGuide(root,css,embedded);
 if(pilot){
   const out=join(root,"pilot/dist");
   await mkdir(out,{recursive:true});
@@ -231,7 +235,7 @@ if(hosted){
 }
 for (const name of ["/fonts/Anton-Regular.ttf", "/fonts/PixelifySans.ttf", "/fonts/Oswald.ttf"]) css = css.replaceAll(name, assets[name]);
 const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-await writeFile(join(root, offline?"offline.html":"index.html"), `<!doctype html>
+await writeFile(join(output, offline?"offline.html":"index.html"), `<!doctype html>
 <html lang="ru" class="dark">
 <head>
 <meta charset="utf-8">
@@ -255,7 +259,7 @@ ${await readFile(join(root,"tools/pages-loader.html"),"utf8")}
 </html>`);
 if(hosted){
   const {gzipSync}=await import("node:zlib");
-  const html=await readFile(join(root,"index.html"));
+  const html=await readFile(join(output,"index.html"));
   const bytes=gzipSync(html).length;
   console.log("Pages HTML (gzip):",bytes,"bytes");
   if(html.includes(embedded["/hero.webp"])||html.includes(embedded["/manrope.ttf"]))

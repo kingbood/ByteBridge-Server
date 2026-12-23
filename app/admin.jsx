@@ -1,10 +1,13 @@
 import {Operations,SystemPreview} from "./operations"
+import Monetization from "./monetization"
 import React from "react"
 import Calibration from "./calibration/Panel"
 
 const pages={
  overview:["Обзор","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
  system:["Система","M3 4h18v13H3zM8 21h8M12 17v4"],
+ subscriptions:["Подписки","M3 6h18v13H3zM3 10h18M7 15h4"],
+ monetization:["Центр управления монетизацией","M4 5h16M4 12h16M4 19h16M9 3v4m6 3v4m-7 3v4"],
  lots:["Объявления","M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 5l9 5"],
  drafts:["Черновики","M14 3H4v18h16V11M9 12l10-10 3 3-10 10-4 1z"],
  categories:["Категории","M3 4h7l11 11-6 6L3 10zM7 8h.1"],
@@ -71,11 +74,12 @@ export default function Admin({db,busy,update,open,all,cats,statuses,money,badge
  return <div className="ad-shell">
   <nav className="ad-nav" aria-label="Администрирование">
    <strong>ByteBridge <i>ADMIN</i></strong>
-   {Object.entries(pages).map(([k,[title]])=><button key={k} aria-current={tab===k?'page':undefined} onClick={()=>switchTo(k)}><Icon id={k}/>{title}{counts[k]>0&&<em>{counts[k]}</em>}</button>)}
+   {Object.entries(pages).filter(([k])=>db.pilot||!['subscriptions','monetization'].includes(k)).map(([k,[title]])=><button key={k} aria-current={tab===k?'page':undefined} onClick={()=>switchTo(k)}><Icon id={k}/>{title}{counts[k]>0&&<em>{counts[k]}</em>}</button>)}
   </nav>
   <div className="ad-main">
    <div className="ad-row"><div><small>{db.localDemo?'Демо · Данные этого браузера':'Управление площадкой'}</small><h1>{pages[tab][0]}</h1></div><button className="ad-btn" disabled={busy} onClick={refresh}>↻ Обновить</button></div>
    {tab==="system"&&(db.pilot?<Operations refresh={refresh}/>:<SystemPreview/>)}
+   {db.pilot&&['subscriptions','monetization'].includes(tab)&&<Monetization key={tab} accounts={tab==='subscriptions'}/>}
    {tab==='calibration'&&<Calibration pilot={!!db.pilot} refreshKey={db}/>}
    {tab==='overview'&&<>
     <div className="ad-metrics">{summary.map(([k,title,n,st])=><button key={k} onClick={()=>switchTo(k,'',st)}><span><Icon id={k}/>{title}</span><b>{n}</b></button>)}</div>
