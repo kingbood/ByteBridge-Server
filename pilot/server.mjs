@@ -68,6 +68,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       db.exec('BEGIN IMMEDIATE')
       try{
         subs.ctl.due()
+        if(!ops.settings().maintenance)subs.due()
         const r=await fn()
         db.exec(r instanceof Response&&!r.ok?'ROLLBACK':'COMMIT')
         return r
@@ -85,7 +86,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
     else check(++v.n<=n,429,'Слишком много запросов. Подождите минуту.')
   }
   let pendingAuth=0
-  return createServer(async(req,res)=>{
+  const server=createServer(async(req,res)=>{
     const send=(status,value)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(value))}
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -147,7 +148,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       const setSession=s=>res.setHeader('Set-Cookie',cookie+'='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(s?28800:0)+(local?'':'; Secure'))
       if(post&&method){
         rate('subscription:'+method+':'+ip,method==='apply'?8:method==='confirm'?12:method==='pair'?30:240)
-        const data=await body(req,method==='admin'?256000:method==='feedback'?120000:4096)
+        const data=await body(req,method==='admin'||method==='feed'?262144:method==='feedback'?120000:method==='keep'?16384:4096)
         const answer=await tx(()=>{
           const policy=ops.settings()
           if(method==='status'||method==='plans')return subs.publicInfo(policy.registration&&!policy.maintenance)
@@ -280,7 +281,9 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         subs.beforeMarket(actor.id,data)
         const request=new Request(origin+'/api',post?{method:'POST',headers:{'content-type':'application/json',origin,
           'user-agent':req.headers['user-agent']||'','sec-ch-ua-mobile':req.headers['sec-ch-ua-mobile']||''},body:JSON.stringify(data)}:{})
-        return handleRequest(request,{DB,BB_SHOW_DEMO:policy.demo,BB_PILOT:authority,BB_FOUNDER_BADGES:subs.visible(actor.id),BB_ADMIN_ID:actor.admin?actor.id:null},{userId:actor.id})
+        const response=await handleRequest(request,{DB,BB_SHOW_DEMO:policy.demo,BB_PILOT:authority,BB_RECORD:subs.record,BB_FOUNDER_BADGES:subs.visible(actor.id),BB_ADMIN_ID:actor.admin?actor.id:null},{userId:actor.id})
+        if(post&&response.ok&&['publish','restore','cancel','resolve'].includes(data.type))subs.afterMarket()
+        return response
       })
       if(Buffer.isBuffer(result)){
         res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':result.length,'Cross-Origin-Resource-Policy':'same-origin'})
@@ -294,6 +297,11 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       send(error.status||500,{error:error.status?error.message:'Операция недоступна'})
     }
   })
+  // Use the same serialized writer as interactive requests, including on idle servers.
+  const timer=setInterval(()=>tx(()=>{}).catch(e=>console.error('scheduled services',e.code||e.name)),60000)
+  timer.unref()
+  server.once('close',()=>clearInterval(timer))
+  return server
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   process.umask(0o077)

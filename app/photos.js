@@ -11,9 +11,9 @@ export function exposePhotos(row){
     row.photo=row.photos[0]
   }
 }
-export function savePhotos(input,validate,previous,photoUrl){
+export function savePhotos(input,validate,previous,photoUrl,limit=10){
   if(input.photos===undefined)return true
-  if(!Array.isArray(input.photos)||input.photos.length>10)return false
+  if(!Array.isArray(input.photos)||input.photos.length>limit)return false
   const allowed=new Map()
   if(photoUrl)for(const data of unpackPhotos(previous))allowed.set(photoUrl(data),data)
   const items=input.photos.map(src=>allowed.get(src)||validate(src))

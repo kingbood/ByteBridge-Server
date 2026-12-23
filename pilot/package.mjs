@@ -19,7 +19,7 @@ const include=(file,target=file)=>{
   mkdirSync(dirname(path),{recursive:true})
   cpSync(join(root,file),path,{recursive:true,filter:f=>f!==join(root,'public','intro.mp4')})
 }
-for(const name of ['subscriptions','tester-subscriptions','membership','billing-journal','subscription-policy','subscription-stats','backup-key'])
+for(const name of ['subscriptions','tester-subscriptions','membership','billing-journal','subscription-policy','subscription-stats','backup-key','promotion-service','promoted-feed','listing-limits'])
  include('pilot/'+name+'.mjs')
 for(const f of ['ops-check.mjs','accounts.mjs','check-accounts.mjs','version.json','deploy.sh','restore.sh','load.mjs','operations.mjs','calibration.mjs','server.mjs','store.mjs','verify.mjs','ledger.mjs','check.mjs','README.md','bytebridge.service','Caddyfile.example','backup.sh','bytebridge-backup.service','bytebridge-backup.timer','dist/index.html','dist/client.css','dist/client.js'])include('pilot/'+f)
 for(const f of readdirSync(join(root,'drizzle')))if(/^\d+_.*\.sql$/.test(f))include('drizzle/'+f)

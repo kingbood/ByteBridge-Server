@@ -9,13 +9,19 @@ export function untestedListing(listing) {
     !["hardwareCheck","laptopReport","reportId","notebookPin","notebookSeal","modelReview","testerDraft","testId"]
       .some(key => listing[key]!=null);
 }
+// Links only. No third-party player, tracking script or server-side URL fetch.
+export function productVideo(url){
+  if(typeof url!=="string"||url.length>160)return false
+  return /^https:\/\/(?:(?:www\.)?youtube\.com\/watch\?v=[\w-]{11}|youtu\.be\/[\w-]{11}|rutube\.ru\/video\/[a-fA-F0-9]{32}\/?|(?:vkvideo\.ru|vk\.com)\/video-?\d{1,15}_\d{1,15})$/.test(url)
+}
 export function listingFields(a, old = {}) {
   const d = { ...old, ...a };
   const city = text(d.city, 60), phone = text(d.phone, 30).replace(/[ ()-]/g, "");
   if (!Number.isInteger(d.price) || d.price < 1 || d.price > 99999999 || !city ||
       (phone && !/^\+?[0-9]{10,15}$/.test(phone)) ||
       (d.condition && !conditions.includes(d.condition))) return null;
-  return { city, price: d.price, descr: text(d.descr, 1200), phone, condition: d.condition || "Б/у" };
+  if(d.videos!==undefined&&(!Array.isArray(d.videos)||d.videos.length>5||new Set(d.videos).size!==d.videos.length||!d.videos.every(productVideo)))return null;
+  return { city, price: d.price, descr: text(d.descr, 1200), phone, condition: d.condition || "Б/у",...(d.videos?{videos:d.videos}:{}) };
 }
 export function photo(value) {
   return typeof value === "string" && value.length < 300000 &&

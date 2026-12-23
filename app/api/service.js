@@ -176,6 +176,10 @@ export async function handleRequest(req, env, user) {
           str(p.name, 60) || me.name,
           id,
         );
+        if(env.BB_RECORD){
+          const previous=new Set(JSON.parse(me.prefs).fav||[])
+          for(const lot of new Set(fav))if(!previous.has(lot))env.BB_RECORD(id,lot,"favorite")
+        }
         me = await one("SELECT * FROM members WHERE id=?", id);
         break;
       }
@@ -232,7 +236,7 @@ export async function handleRequest(req, env, user) {
           next=uuid;break;
         }
         if(a.cat==="laptop"&&!isNewListing(a)&&!env.BB_PAGES&&!env.BB_PILOT)return fail("Проверка ноутбуков доступна в локальной версии сайта.");
-        if(!savePhotos(a,photo)) return fail("Неверные фотографии");
+        if(!savePhotos(a,photo,null,null,env.BB_PILOT?30:10)) return fail("Неверные фотографии");
         const fields = listingFields(a);
         if (typeof a.cat !== "string" || !Object.hasOwn(cats, a.cat) || !str(a.name) || !fields)
           return fail("Проверь данные объявления и номер для связи");
@@ -261,7 +265,7 @@ export async function handleRequest(req, env, user) {
         if (!lot) return fail("Нет доступа", 403);
         const old = JSON.parse(lot.data), fields = listingFields(a, old);
         if(old.cat==="laptop"&&lot.state==="draft"&&!old.notebookPin&&str(a.name))old.name=str(a.name);
-        if(!savePhotos(a,photo,lot.photo,env.BB_PILOT ? data=>env.BB_PILOT.photoUrl(key,data):null)) return fail("Неверные фотографии");
+        if(!savePhotos(a,photo,lot.photo,env.BB_PILOT ? data=>env.BB_PILOT.photoUrl(key,data):null,env.BB_PILOT?30:10)) return fail("Неверные фотографии");
         if (env.BB_PILOT && a.photo && a.photo === env.BB_PILOT.photoUrl(key,lot.photo)) delete a.photo;
         if (!fields || (!a.photos && a.photo && !photo(a.photo))) return fail("Проверь данные объявления");
         const changed=isNewListing(old)!==isNewListing(fields);
@@ -296,6 +300,8 @@ export async function handleRequest(req, env, user) {
           : await run(`UPDATE questions SET answer=? WHERE id=? AND answer IS NULL
             AND lot IN (SELECT id FROM lots WHERE seller=?)`, body, key, id);
         if (!r.meta.changes) return fail("Переписка недоступна", 403);
+        if(env.BB_RECORD&&a.type==="question"&&!await one("SELECT 1 FROM questions WHERE lot=? AND buyer=? AND id<>? LIMIT 1",key,id,uuid))
+          env.BB_RECORD(id,key,"dialog")
         break;
       }
       case "review": {

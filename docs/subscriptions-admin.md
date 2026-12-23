@@ -43,9 +43,9 @@
 | Продажи | `salePro`, `saleBusiness`, `monthly`, `yearly` | Параметры будущих продаж тарифов и периодов. Нет платёжного провайдера |
 | Выдача | `trialPro`, `trialBusiness`, `betaPro` | Пробный PRO, ручной пробный BUSINESS, автоматический PRO при допуске |
 | Представление | `promoCodes`, `planPage`, `testerOffers` | Применение промокодов, показ тарифов, будущие предложения тестера |
-| Объявления | `limitListings`, `limitPhotos`, `limitVideos` | Проверка активных объявлений и числа фото. Видео зарезервировано |
+| Объявления | `limitListings`, `limitPhotos`, `limitVideos` | Проверка активных объявлений, числа фото и ссылок на видео |
 | Пробные квоты | `testQuotas`, `freeBumps`, `freePromotion` | Источник квоты поднятий, бесплатное поднятие и продвижение в пределах тестового бюджета |
-| Услуги | `paidBumps`, `autoBumps`, `paidPromotion`, `promotionDiscount`, `listingAnalytics` | Будущие услуги, право на скидку и расширенная аналитика. Продвижение объявлений не запускается |
+| Услуги | `paidBumps`, `autoBumps`, `paidPromotion`, `promotionDiscount`, `listingAnalytics` | Автоподнятие, скидка и подробная статистика. Платные операции заблокированы. См. [выдачу услуг](promotion-service.md) |
 | Тестер | `testerLimits`, `scenario` | Ограничение профессиональных функций по тарифу и запуск конструктора сценариев |
 | Резерв тестера | `multiTest`, `multiGpu`, `queue`, `loops`, `compare`, `cloudHistory`, `remote`, `pdf`, `corporate` | Права под отдельные модули. Недоступные модули не выдаются в подписанном документе |
 | Сообщество | `founderProgram`, `founderAuto`, `badges` | Новая выдача, автоматический номер и показ значков |

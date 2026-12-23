@@ -4,6 +4,12 @@ import {configuration,resolveFlags} from './subscription-policy.mjs'
 import {testerPortal} from './tester-subscriptions.mjs'
 import {membership} from './membership.mjs'
 import {statistics,monthly,setCosts} from './subscription-stats.mjs'
+import {promotionService} from './promotion-service.mjs'
+import {promotedFeed} from './promoted-feed.mjs'
+import {listingLimits} from './listing-limits.mjs'
+
+export const publicPlans=c=>Object.fromEntries(Object.entries(c.plans).map(([name,p])=>
+ [name,{...p,annualSavings:Math.max(0,p.month*12-p.year)}]))
 
 const text=(s,n,min=0)=>{check(typeof s==='string'&&s.trim().length>=min&&s.length<=n,400,'Проверьте длину поля.');return s.trim()}
 export function subscriptions(store){
@@ -35,6 +41,11 @@ export function subscriptions(store){
   return {...profile,actor,optout,revision,...resolveFlags(config,{...profile,actor,optout,admin,activated})}
  }
  const portal=testerPortal(store,service,rights)
+ const promotions=promotionService({db,clock,service,ctl,rights})
+ const feed=promotedFeed({db,clock,share:()=>ctl.current().config.services.promotedPercent,
+  validate:(row,d)=>(!d.hardwareCheck||store.authority.validListing(row.id,d))&&
+   (!d.laptopReport||store.authority.validNotebook(row.seller,row.id,d))})
+ const limits=listingLimits({db,clock,ctl,rights})
  function registration(){return ctl.current().config.registration==='invite'}
  function enroll(actor,invite){
   const digest=hash(invite||'')
@@ -50,7 +61,7 @@ export function subscriptions(store){
   const seats=service.betaStats(c),{features}=resolveFlags(c)
   return {...seats,mode:c.mode,registration:c.registration,registrationEnabled:enabled,revision,features,
    founderOpen:c.registration==='invite'&&features.includes('founderProgram')&&features.includes('founderAuto')&&seats.founderRemaining>0,
-   autoPro:features.includes('betaPro'),plans:features.includes('planPage')?c.plans:null,prices:c.prices,
+   autoPro:features.includes('betaPro'),plans:features.includes('planPage')?publicPlans(c):null,prices:c.prices,durations:c.services.durations,
    payments:false,businessApplication:c.businessApplication}
  }
  function apply(b,enabled){
@@ -67,22 +78,24 @@ export function subscriptions(store){
   const additionalFounders=sub.features.includes('badges')?Object.fromEntries(all('SELECT actor,number FROM bb_founders WHERE revokedAt IS NULL AND actor IS NOT NULL').map(f=>[f.actor,f.number])):{}
   const offers=Object.fromEntries(['PRO','BUSINESS'].map(tier=>{
    const month=service.quote(actor,tier,'month')
-   return [tier,{month:month.total,year:service.quote(actor,tier,'year').total,discount:month.discount}]
+   const year=service.quote(actor,tier,'year').total
+   return [tier,{month:month.total,year,annualSavings:Math.max(0,month.total*12-year),discount:month.discount}]
   }))
   const feedback=sub.features.includes('feedback')?all(`SELECT f.id,f.kind,f.text,f.createdAt,
    coalesce(o.status,f.status) status,CASE WHEN o.id IS NULL THEN f.reply ELSE o.reply END reply,l.duplicate IS NOT NULL merged
    FROM bb_feedback f LEFT JOIN bb_feedback_links l ON l.duplicate=f.id LEFT JOIN bb_feedback o ON o.id=l.original
    WHERE f.actor=? OR (l.duplicate IS NULL AND f.kind='idea' AND f.status IN ('planned','development','done'))
    ORDER BY f.createdAt DESC LIMIT 100`,actor):[]
-  const published=one("SELECT count(*) n FROM lots WHERE seller=? AND state='published'",actor).n
-  return {...sub,devices:service.devices(actor),usage:{...service.quota(actor),listings:{used:published,limit:sub.features.includes('limitListings')?c.plans[sub.tier].listings:null}},
-   prices:c.prices,plans:sub.features.includes('planPage')?c.plans:null,offers,offer:offers.PRO,additionalFounders,feedback,founderMax:c.beta.founderMax,payments:false,businessApplication:c.businessApplication}
+  const {media,listings}=limits.usage(actor)
+  return {...sub,devices:service.devices(actor),usage:{...service.quota(actor),listings},media,services:promotions.summary(actor),
+   prices:c.prices,plans:sub.features.includes('planPage')?publicPlans(c):null,offers,offer:offers.PRO,additionalFounders,feedback,founderMax:c.beta.founderMax,payments:false,businessApplication:c.businessApplication}
  }
  function actions(id,b){
   const {action,target,params={}}=b
   check(ctl.allowed(id),403,'Нет полномочий управления монетизацией.')
   check(typeof action==='string'&&params&&typeof params==='object'&&!Array.isArray(params))
   if(action==='preview')return ctl.prepare(b)
+  if(action==='service')return promotions.admin(id,b)
   if(action==='applyConfig')return {revision:ctl.confirm(id,b)}
   if(action==='savePreset'){ctl.preset(id,b.name,b.config);return {ok:true}}
   if(action==='cancelSchedule'){ctl.cancel(id,b.id);return {ok:true}}
@@ -102,7 +115,8 @@ export function subscriptions(store){
    return {...ctl.info(),owner:ctl.owner(id),users,
     person:person?{...person,...service.current(target),devices:service.devices(target),usage:service.quota(target),history:service.history(target)}:null,
     founders:service.founders(),stats:service.stats(),beta:service.betaStats(),promos:service.promos(),timeline:service.history(),
-    metrics:statistics(db,clock),monthly:monthly(db,clock),payments:false,
+    metrics:statistics(db,clock),monthly:monthly(db,clock),payments:false,services:promotions.adminStats(),traffic:feed.summary(),
+    listings:all("SELECT l.id,l.seller,json_extract(l.data,'$.name') name,a.login FROM lots l JOIN accounts a ON a.id=l.seller JOIN members m ON m.id=l.seller WHERE l.state='published' AND m.blocked=0 AND (? IS NULL OR l.seller=?) ORDER BY l.created DESC LIMIT 200",person?.id??null,person?.id??null),
     requests:all("SELECT id,contact,note,status,createdAt FROM bb_requests WHERE status NOT IN ('used','rejected') ORDER BY createdAt LIMIT 200"),
     feedback:all('SELECT id,actor,text,kind,createdAt,status,reply,(report IS NOT NULL) AS attached,original FROM bb_feedback LEFT JOIN bb_feedback_links ON duplicate=id ORDER BY createdAt DESC LIMIT 100')}
   }
@@ -161,6 +175,19 @@ export function subscriptions(store){
   switch(action){
    case 'admin':return actions(id,b)
    case 'me':return detail(id)
+   case 'services':return promotions.detail(id,b.lot)
+   case 'boost':return promotions.use(id,b)
+   case 'schedule':return promotions.auto(id,b)
+   case 'keep':return limits.keep(id,b.lots)
+   case 'feed':return feed.feed(id,b)
+   case 'events':return feed.events(id,b)
+   case 'listingstats':{
+    const report=feed.stats(id,b)
+    // Keep service reports available independently of subsequent plan changes.
+    if(!rights(id).features.includes('listingAnalytics')&&!one("SELECT id FROM bb_promotions WHERE actor=? AND lot=? LIMIT 1",id,b.lot))
+     return {ok:true,basic:true,total:report.total,spend:report.spend,bumps:report.bumps}
+    return report
+   }
    case 'usage':return detail(id).usage
    case 'features':return rights(id)
    case 'confirm':return portal.confirm(id,b.userCode)
@@ -184,17 +211,7 @@ export function subscriptions(store){
    default:check(false,404)
   }
  }
- function beforeMarket(actor,b){
-  if(!b||!['create','edit','publish','restore'].includes(b.type))return
-  const key=typeof b.id==='string'?b.id.trim().slice(0,180):''
-  const seller=['publish','restore'].includes(b.type)?one('SELECT seller FROM lots WHERE id=?',key)?.seller:actor
-  if(!seller||!one('SELECT id FROM accounts WHERE id=?',seller))return
-  const {tier,features}=rights(seller)
-  const plan=ctl.current().config.plans[tier]
-  if(features.includes('limitListings')&&['publish','restore'].includes(b.type))
-   check(one("SELECT count(*) n FROM lots WHERE seller=? AND state='published'",seller).n<plan.listings,409,'Достигнут лимит опубликованных объявлений.')
-  if(features.includes('limitPhotos')&&['create','edit'].includes(b.type))
-   check((Array.isArray(b.photos)?b.photos.length:b.photo?1:0)<=plan.photos,409,'Достигнут лимит фотографий тарифа.')
- }
- return {ctl,service,portal,rights,registration,enroll,publicInfo,apply,web,visible,beforeMarket}
+ function due(){limits.due();promotions.due()}
+ return {ctl,service,portal,rights,registration,enroll,publicInfo,apply,web,visible,
+  beforeMarket:limits.before,afterMarket:limits.discover,record:feed.record,due}
 }

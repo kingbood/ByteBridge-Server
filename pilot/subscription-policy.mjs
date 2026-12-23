@@ -21,7 +21,8 @@ const catalog={
 }
 export const testerKeys=Object.keys(catalog.tester).filter(k=>k!=='testerLimits')
 const commerce=['salePro','saleBusiness','monthly','yearly','paidBumps','paidPromotion','testerOffers']
-const unavailable=['autoBumps','listingAnalytics','votes','remote','corporate','multiTest','multiGpu','queue','loops','compare','cloudHistory','pdf','limitVideos']
+const unavailable=['votes','remote','corporate','multiTest','multiGpu','queue','loops','compare','cloudHistory','pdf']
+const serviceDefaults=()=>({bumpIntervalHours:24,promotedPercent:20,durations:{1:24,3:72,7:168},testMode:false})
 export const flags=Object.entries(catalog).flatMap(([group,items])=>Object.entries(items).map(([key,title])=>({
  key,title,group,ready:!commerce.includes(key)&&!unavailable.includes(key),billing:commerce.includes(key),
  oneTime:['paidBumps','paidPromotion'].includes(key)
@@ -43,7 +44,7 @@ export function template(mode='closed'){
  else on.push('limitListings','trialPro','salePro','monthly','yearly')
  if(release)on.push('saleBusiness','paidBumps','paidPromotion','promotionDiscount','limitPhotos','limitVideos','testerOffers')
  else on.push('freePromotion')
- const pro=['scenario','queue','loops','compare','multiTest','multiGpu','pdf','cloudHistory','promotionDiscount']
+ const pro=['scenario','queue','loops','compare','multiTest','multiGpu','pdf','cloudHistory','promotionDiscount','autoBumps']
  const rules=Object.fromEntries(flags.map(({key})=>{
   const access=testerKeys.includes(key)?'plan':on.includes(key)?'all':'off'
   return [key,{mode:access,audience:'founders',users:[],percent:0,experimental:false}]
@@ -52,10 +53,14 @@ export function template(mode='closed'){
  rules.testQuotas.mode=closed?'group':release?'off':'all'
  rules.testQuotas.audience='beta'
  rules.earlyAccess.mode='group'
+ rules.autoBumps.mode='plan'
+ rules.promotionDiscount.mode='plan'
+ rules.listingAnalytics.mode='all'
  if(release){rules.paidBumps.mode='paid';rules.paidPromotion.mode='paid'}
  return {mode,registration:closed?'invite':'open',businessApplication:mode==='public',
   beta:{capacity:100,days:90,founderMax:100,founderDiscount:30,trialDays:14,bumps:5,promotions:2},
   prices:{bump:2900,day1:4900,day3:12000,day7:24500},
+  services:serviceDefaults(),
   plans:{FREE:tier(0,0,10,10,1,0,0,0,1,30,['cloudHistory']),
    PRO:tier(39900,399000,30,20,3,5,10,3,1,365,pro),
    BUSINESS:tier(99000,990000,100,30,5,20,20,10,5,1095,[...pro,'corporate','listingAnalytics'])},
@@ -68,6 +73,10 @@ export function validateConfig(c){
  for(const [k,v] of Object.entries(c.beta))invalid(int(v,['capacity','days','founderMax'].includes(k)?1:0,k==='founderDiscount'?100:['days','trialDays'].includes(k)?3650:100000),k)
  invalid(c.beta.capacity>=c.beta.founderMax,'Число основателей больше числа участников')
  for(const [k,v] of Object.entries(c.prices))invalid(int(v,0,100000000),k)
+ const s=c.services
+ invalid(exact(s,Object.keys(defaults.services))&&exact(s.durations,['1','3','7'])&&typeof s.testMode==='boolean','Услуги')
+ invalid(int(s.promotedPercent,0,20)&&int(s.bumpIntervalHours,1,8760),'Частота поднятий и доля продвижения')
+ invalid(Object.values(s.durations).every(n=>int(n,1,8760))&&s.durations[1]<s.durations[3]&&s.durations[3]<s.durations[7],'Сроки продвижения по возрастанию')
  for(const [key,p] of Object.entries(c.plans)){
   invalid(exact(p,Object.keys(defaults.plans.FREE)),key)
   for(const [k,v] of Object.entries(p))if(k!=='features')invalid(int(v,k==='staff'?1:0,k==='discount'?100:['month','year'].includes(k)?100000000:100000),key+' '+k)
@@ -132,6 +141,15 @@ export function configuration(db,clock){
  // Read early pilot drafts without rewriting historical revisions.
  function decode(value){
   const c=JSON.parse(value)
+  if(!Object.hasOwn(c,'services')){
+   c.services=serviceDefaults()
+   // Preserve deliberately customized access rules in existing revisions.
+   if(c.mode!=='custom'){
+    const updated=template(c.mode)
+    for(const key of ['autoBumps','promotionDiscount','listingAnalytics'])c.flags[key]=updated.flags[key]
+    for(const tier of ['PRO','BUSINESS'])if(!c.plans[tier].features.includes('autoBumps'))c.plans[tier].features.push('autoBumps')
+   }
+  }
   c.flags.testQuotas??=template(c.mode==='custom'&&c.registration==='open'?'public':c.mode).flags.testQuotas
   return c
  }
@@ -177,7 +195,9 @@ export function configuration(db,clock){
      features.includes('planPage')?[c.prices,...tierKeys.map(k=>[c.plans[k].month,c.plans[k].year])]:null,
      features.includes('freeBumps')?(features.includes('testQuotas')?c.beta.bumps:p.bumps):null,
      features.includes('freePromotion')?c.beta.promotions:null,
-     features.includes('promotionDiscount')?p.discount:null])
+     features.includes('promotionDiscount')?p.discount:null,c.services.promotedPercent,
+     features.includes('freeBumps')?c.services.bumpIntervalHours:null,
+     features.includes('freePromotion')?c.services.durations:null,u.admin?c.services.testMode:null])
   }
   return rows.filter(u=>{
    if(!['TRIAL','ACTIVE','CANCELLED'].includes(u.state)||u.endsAt!==null&&u.endsAt<=now)u.tier='FREE'
