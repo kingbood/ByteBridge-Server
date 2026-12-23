@@ -1,4 +1,6 @@
 import {operations} from './operations.mjs'
+import {subscriptions} from './subscriptions.mjs'
+import {nativeMethods} from './tester-subscriptions.mjs'
 import {unpackPhotos} from "../app/photos.js"
 import {createServer} from 'node:http'
 import {promisify} from 'node:util'
@@ -39,6 +41,7 @@ function file(req,res,path){
 }
 export function application(store,origin,installer=process.env.BB_SETUP){
   const {db,authority,DB,clock}=store,url=new URL(origin)
+  const subs=subscriptions(store)
   const ops=operations(store,join(dirname(installer||join(root,'ByteBridge-Setup.exe')),'tester-release.json'))
   const notice={
     operator:process.env.BB_OPERATOR||'',contact:process.env.BB_CONTACT||'',retention:process.env.BB_RETENTION||''
@@ -64,6 +67,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
     const result=queue.then(async()=>{
       db.exec('BEGIN IMMEDIATE')
       try{
+        subs.ctl.due()
         const r=await fn()
         db.exec(r instanceof Response&&!r.ok?'ROLLBACK':'COMMIT')
         return r
@@ -88,14 +92,17 @@ export function application(store,origin,installer=process.env.BB_SETUP){
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' http://127.0.0.1:*/bytebridge/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'self' bytebridge:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     try{
-      const path=new URL(req.url,origin).pathname,post=req.method==='POST',native=['/v1/claim','/v1/reports','/v1/checkpoint'].includes(path)
+      const path=new URL(req.url,origin).pathname,post=req.method==='POST'
+      const method=/^\/v1\/subscriptions\/([a-z]+)$/.exec(path)?.[1]
+      const command=method==='deactivate'&&req.headers.authorization?'deactivate-native':method
+      const native=nativeMethods.includes(command)||['/v1/claim','/v1/reports','/v1/checkpoint'].includes(path)
       const photoId=!post&&/^\/photos\/([a-f0-9-]{36})$/.exec(path)?.[1]
       const ip=local?req.socket.remoteAddress:req.headers['x-real-ip']||req.socket.remoteAddress
       check(req.headers.host===url.host,403)
       if(!post){
         check(['GET','HEAD'].includes(req.method),405)
         if(/^\/about\/(story\.css|story\.js|cloud\.js|night\.js|tag[123]\.svg)$/.test(path))return file(req,res,join(root,'public',path))
-        if(path==='/registration')return send(200,await tx(()=>{const {invite,registration,maintenance}=ops.settings();return {invite,registration:registration&&!maintenance,notice}}))
+        if(path==='/registration')return send(200,await tx(()=>{const {registration,maintenance}=ops.settings();return {invite:subs.registration(),registration:registration&&!maintenance,notice}}))
         if(path==='/health')return send(200,{ok:true})
         if(path==='/'||/^\/product\/[a-zA-Z0-9-]+\/?$/.test(path))return file(req,res,join(root,'pilot/dist','index.html'))
         if(['/client.js','/client.css'].includes(path))return file(req,res,join(root,'pilot/dist',path))
@@ -136,6 +143,24 @@ export function application(store,origin,installer=process.env.BB_SETUP){
       if(post)check(native?!req.headers.origin:req.headers.origin===origin&&!['cross-site','same-site'].includes(req.headers['sec-fetch-site']),403)
       const sid=(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)
       const setSession=s=>res.setHeader('Set-Cookie',cookie+'='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(s?28800:0)+(local?'':'; Secure'))
+      if(post&&method){
+        rate('subscription:'+method+':'+ip,method==='apply'?8:method==='confirm'?12:method==='pair'?30:240)
+        const data=await body(req,method==='admin'?256000:method==='feedback'?120000:4096)
+        const answer=await tx(()=>{
+          const policy=ops.settings()
+          if(method==='status'||method==='plans')return subs.publicInfo(policy.registration&&!policy.maintenance)
+          if(method==='apply')return subs.apply(data,policy.registration&&!policy.maintenance)
+          if(native){
+            check(!policy.maintenance,503)
+            return subs.portal.native(command,data,req.headers.authorization)
+          }
+          const actor=read('SELECT a.id,a.admin,m.blocked FROM sessions s JOIN accounts a ON a.id=s.actor JOIN members m ON m.id=a.id WHERE s.id=? AND s.expires>?',hash(sid||''),clock())
+          check(actor&&!actor.blocked,401,'Войдите в профиль')
+          check(!policy.maintenance||actor.admin,503)
+          return subs.web(method,actor,data)
+        })
+        return send(200,answer)
+      }
       if(post&&native){
         rate('native'+ip,240)
         const data=await body(req,path==='/v1/reports'?reportBytes:path==='/v1/checkpoint'?70000:4096)
@@ -172,12 +197,13 @@ export function application(store,origin,installer=process.env.BB_SETUP){
             const policy=ops.settings()
             check(policy.registration&&!policy.maintenance,403,'Регистрация временно закрыта')
             check(a.invite==null||typeof a.invite==='string',400,'Проверьте код приглашения.')
-            const invite=!policy.invite&&!a.invite?{admin:0}:read('DELETE FROM invites WHERE code=? AND expires>? RETURNING admin',hash(String(a.invite)),clock())
+            const invite=!subs.registration()&&!a.invite?{admin:0}:read('DELETE FROM invites WHERE code=? AND expires>? RETURNING admin',hash(String(a.invite)),clock())
             check(invite&&!row&&!read('SELECT id FROM accounts WHERE login=?',login),403,'Проверьте приглашение или выберите другой логин.')
             id=randomUUID()
             recovery=security.enroll(id,invite.admin,a)
             run('INSERT INTO accounts VALUES(?,?,?,?,?)',id,login,salt,pwd.toString('hex'),invite.admin)
             run('INSERT INTO members(id,name,role,prefs) VALUES(?,?,?,?)',id,login,invite.admin?'admin':'member',JSON.stringify({registeredAt:clock()}))
+            subs.enroll(id,a.invite)
           }else{
             // The async password hash must not race a reset, logout or deletion.
             const current=self?loggedIn():read('SELECT * FROM accounts WHERE id=?',id||'')
@@ -196,6 +222,7 @@ export function application(store,origin,installer=process.env.BB_SETUP){
             if(reset||self){
               recovery=security.recovery(id)
               run('DELETE FROM sessions WHERE actor=?',id)
+              subs.portal.revoke(id)
               if(reset)run('UPDATE accounts SET pwd=?,salt=? WHERE id=?',pwd.toString('hex'),salt,id)
             }
           }
@@ -248,9 +275,10 @@ export function application(store,origin,installer=process.env.BB_SETUP){
           return {done:!!j.received,expired:j.expires<=clock(),...(listing?{sellerListing:true,sellerDraft:!!listing.stub}:{})}
         }
         check(path==='/api',404)
+        subs.beforeMarket(actor.id,data)
         const request=new Request(origin+'/api',post?{method:'POST',headers:{'content-type':'application/json',origin,
           'user-agent':req.headers['user-agent']||'','sec-ch-ua-mobile':req.headers['sec-ch-ua-mobile']||''},body:JSON.stringify(data)}:{})
-        return handleRequest(request,{DB,BB_SHOW_DEMO:policy.demo,BB_PILOT:authority,BB_ADMIN_ID:actor.admin?actor.id:null},{userId:actor.id})
+        return handleRequest(request,{DB,BB_SHOW_DEMO:policy.demo,BB_PILOT:authority,BB_FOUNDER_BADGES:subs.visible(actor.id),BB_ADMIN_ID:actor.admin?actor.id:null},{userId:actor.id})
       })
       if(Buffer.isBuffer(result)){
         res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':result.length,'Cross-Origin-Resource-Policy':'same-origin'})

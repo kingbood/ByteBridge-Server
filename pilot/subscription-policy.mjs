@@ -38,7 +38,7 @@ const tier=(month,year,listings,photos,videos,bumps,discount,devices,staff,histo
 export function template(mode='closed'){
  invalid(modes.includes(mode),'Этап запуска')
  const release=mode==='release',closed=mode==='closed'||mode==='custom'
- const on=['promoCodes','planPage','freeBumps','badges','feedback','earlyAccess','founderProgram','testerLimits']
+ const on=['promoCodes','planPage','freeBumps','badges','feedback','earlyAccess','founderProgram','testerLimits','trialBusiness']
  if(closed)on.push('betaPro','founderAuto','freePromotion')
  else on.push('limitListings','trialPro','salePro','monthly','yearly')
  if(release)on.push('saleBusiness','paidBumps','paidPromotion','promotionDiscount','limitPhotos','limitVideos','testerOffers')
@@ -49,6 +49,7 @@ export function template(mode='closed'){
   return [key,{mode:access,audience:'founders',users:[],percent:0,experimental:false}]
  }))
  rules.feedback.mode='group'
+ rules.trialBusiness.mode='off'
  rules.earlyAccess.mode='group'
  if(release){rules.paidBumps.mode='paid';rules.paidPromotion.mode='paid'}
  return {mode,registration:closed?'invite':'open',businessApplication:mode==='public',
@@ -70,6 +71,7 @@ export function validateConfig(c){
   invalid(exact(p,Object.keys(defaults.plans.FREE)),key)
   for(const [k,v] of Object.entries(p))if(k!=='features')invalid(int(v,k==='staff'?1:0,k==='discount'?100:['month','year'].includes(k)?100000000:100000),key+' '+k)
   invalid(key!=='FREE'||p.month===0&&p.year===0,'Бесплатный тариф')
+  invalid(p.devices<=512,'Устройства')
   invalid(Array.isArray(p.features)&&new Set(p.features).size===p.features.length&&p.features.every(k=>typeof k==='string'&&Object.hasOwn(defaults.flags,k)),key+' права')
  }
  for(const {key,title,oneTime} of flags){
@@ -147,6 +149,34 @@ export function configuration(db,clock){
   invalid(!issued||prev.beta.founderMax===c.beta.founderMax,'Число основателей фиксировано после первой выдачи')
   return c
  }
+ function presetForMode(mode){
+  const c=template(mode)
+  const previous=current().config
+  c.beta.founderMax=previous.beta.founderMax
+  c.beta.capacity=previous.beta.capacity
+  return c
+ }
+ function impact(from,to){
+  const rows=all(`SELECT a.id actor,a.admin,s.tier,s.endsAt,s.state,
+   f.number founder,e.closed=1 AND e.kind='participant' beta,o.actor IS NOT NULL optout
+   FROM accounts a LEFT JOIN bb_subscriptions s ON s.actor=a.id
+   LEFT JOIN bb_founders f ON f.actor=a.id AND f.revokedAt IS NULL
+   LEFT JOIN bb_enrollments e ON e.actor=a.id LEFT JOIN bb_optout o ON o.actor=a.id`)
+  const now=clock()
+  const identify=(c,u)=>{
+   const {features,experimental}=resolveFlags(c,u),p=c.plans[u.tier]
+   return JSON.stringify([features,experimental,p.devices,p.historyDays,p.staff,
+     ...['Listings','Photos','Videos'].map(n=>features.includes('limit'+n)?p[n.toLowerCase()]:null),
+     features.includes('planPage')?[c.prices,...tierKeys.map(k=>[c.plans[k].month,c.plans[k].year])]:null,
+     features.includes('freeBumps')?(c.registration==='invite'&&u.beta?c.beta.bumps:p.bumps):null,
+     features.includes('freePromotion')&&(c.mode==='public'||c.registration==='invite'&&u.beta)?c.beta.promotions:null,
+     features.includes('promotionDiscount')?p.discount:null])
+  }
+  return rows.filter(u=>{
+   if(!['TRIAL','ACTIVE','CANCELLED'].includes(u.state)||u.endsAt!==null&&u.endsAt<=now)u.tier='FREE'
+   return identify(from,u)!==identify(to,u)
+  }).length
+ }
  function prepare(input){
   let c
   if(input.restore!=null){
@@ -155,7 +185,7 @@ export function configuration(db,clock){
   }else if(input.preset){
    const row=one('SELECT config FROM bb_presets WHERE name=?',input.preset)
    check(row,404);c=JSON.parse(row.config)
-  }else if(input.mode)c=template(input.mode)
+  }else if(input.mode)c=presetForMode(input.mode)
   else c={...input.config,mode:'custom'}
   validate(c)
   const {revision,config:before}=current()
@@ -169,7 +199,7 @@ export function configuration(db,clock){
    }
   }
   diff(before,c,'')
-  const affected=one('SELECT COUNT(*) n FROM accounts').n
+  const affected=impact(before,c)
   const at=input.at??null
   invalid(at===null||int(at,clock()+1000,8640000000000000),'Дата переключения')
   return {config:c,revision,at,changed,changedValues,affected,confirmation:dataHash([revision,c,at,affected])}
@@ -214,7 +244,7 @@ export function configuration(db,clock){
   const r=run("UPDATE bb_schedule SET status='cancelled' WHERE id=? AND status='pending'",id)
   check(r.changes,409);audit(actor,'schedule.cancelled',{id,status:'pending'},{id,status:'cancelled'})
  }
- const info=()=>({...current(),flags,templates:Object.fromEntries(modes.map(m=>[m,template(m)])),
+ const info=()=>({...current(),flags,templates:Object.fromEntries(modes.map(m=>[m,presetForMode(m)])),
   presets:all('SELECT * FROM bb_presets ORDER BY name').map(r=>({...r,config:JSON.parse(r.config)})),
   schedule:all('SELECT id,at,status,actor,base FROM bb_schedule ORDER BY at DESC LIMIT 50'),
   history:all('SELECT * FROM bb_controls ORDER BY id DESC LIMIT 100').map(r=>({...r,previous:JSON.parse(r.previous),following:JSON.parse(r.following)})),

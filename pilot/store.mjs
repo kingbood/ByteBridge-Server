@@ -2,6 +2,7 @@ import {accounts} from './accounts.mjs'
 import {createHmac,sign,verify} from 'node:crypto'
 import {DatabaseSync,backup} from 'node:sqlite'
 import {fingerprint} from "./verify.mjs"
+import {backupKey,readSubscriptionKey,checkSubscriptionKey} from './backup-key.mjs'
 import {createPublicKey,createPrivateKey,generateKeyPairSync,randomBytes} from 'node:crypto'
 import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync} from 'node:fs'
 import {join,resolve} from 'node:path'
@@ -19,11 +20,21 @@ export function open(dir=directory,clock=Date.now){
     writeFileSync(keyfile,pair.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600,flag:'wx'})
   }
   const key=createPrivateKey(readFileSync(keyfile))
+  const subscriptionFile=join(dir,'subscription-key.pem')
+  if(!existsSync(subscriptionFile)){
+    if(existsSync(path))backupKey(dir)
+    const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+    writeFileSync(subscriptionFile,pair.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600,flag:'wx'})
+  }
+  const subscriptionKey=readSubscriptionKey(dir)
   const db=new DatabaseSync(path,{timeout:5000})
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;')
   const files=readdirSync(join(root,'drizzle')).filter(f=>/^\d+_.*\.sql$/.test(f)).sort()
   const version=db.prepare('PRAGMA user_version').get().user_version
-  if(version>files.length)throw Error('Нужна новая версия программы')
+  try{
+    if(version>files.length)throw Error('Нужна новая версия программы')
+    checkSubscriptionKey(db,subscriptionKey,{bind:true})
+  }catch(error){db.close();throw error}
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;')
   for(const [i,name] of files.entries()){
     if(i<version)continue
     db.exec('BEGIN IMMEDIATE;'+readFileSync(join(root,'drizzle',name),'utf8')+';PRAGMA user_version='+(i+1)+';COMMIT;')
@@ -105,7 +116,7 @@ export function open(dir=directory,clock=Date.now){
     db.prepare('INSERT INTO invites VALUES(?,?,?)').run(hash(code),clock()+86400000,+admin)
     return code
   }
-  return {db,authority,DB,invite,clock,dir,security:accounts(db,key,clock)}
+  return {db,authority,DB,invite,clock,dir,subscriptionKey,security:accounts(db,key,clock)}
 }
 export async function saveCopy(store,target){
   const out=resolve(target)
@@ -115,10 +126,15 @@ export async function saveCopy(store,target){
   // Login sessions and pending bearer tickets should not come back after a restore.
   const copy=new DatabaseSync(path)
   try{
+    for(const table of ['bb_pairing','bb_tokens','bb_invite_kind'])
+      if(copy.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table))copy.exec('DELETE FROM '+table)
     copy.exec("DELETE FROM sessions;DELETE FROM invites;DELETE FROM notebook_tokens;UPDATE account_auth SET rescue=NULL;UPDATE jobs SET ticket=NULL,expires=0 WHERE received IS NULL;PRAGMA wal_checkpoint(TRUNCATE);")
     if(copy.prepare("PRAGMA integrity_check").get().integrity_check!=='ok')throw Error('Ошибка проверки копии')
   }finally{copy.close()}
   writeFileSync(join(out,'issuer.pem'),readFileSync(join(store.dir,'issuer.pem')),{mode:0o600,flag:'wx'})
+  writeFileSync(join(out,'subscription-key.pem'),readFileSync(join(store.dir,'subscription-key.pem')),{mode:0o600,flag:'wx'})
+  if(backupKey(out)!==fingerprint(createPublicKey(store.subscriptionKey)))
+    throw Error('Subscription key fingerprint mismatch in snapshot')
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   process.umask(0o077)

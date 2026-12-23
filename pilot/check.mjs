@@ -118,7 +118,8 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.equal((await req('/registration')).registration,false)
   await configure({invite:false,demo:true},2)
   assert.equal((await api(seller)).showDemo,true)
-  await req('/auth/register',{login:'guest',terms:'beta-1',privacy:'beta-1',password:randomBytes(16).toString('hex')})
+  // The legacy system switch cannot bypass the owner's closed-beta policy.
+  await req('/auth/register',{login:'guest',terms:'beta-1',privacy:'beta-1',password:randomBytes(16).toString('hex')},'',403)
   await configure({},3)
   assert(!(await api(seller)).showDemo)
   await ops(seller,{action:'diagnostics',enabled:true})

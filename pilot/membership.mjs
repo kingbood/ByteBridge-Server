@@ -146,15 +146,17 @@ export function membership(db,clock,getConfig){
       if(enrollment(actor))return current(actor)
       if(admin)kind='admin'
       else check(['participant','test','bot','technical'].includes(kind))
-      const cfg=getConfig(actor),closed=cfg.registration==='invite'
-      if(closed&&kind==='participant')check(betaStats(cfg).remaining>0,409,'Все места закрытой беты заняты.')
+      const base=getConfig(),closed=base.registration==='invite'
+      if(closed&&kind==='participant')check(betaStats(base).remaining>0,409,'Все места закрытой беты заняты.')
       run('INSERT INTO bb_enrollments(actor,kind,closed,joinedAt) VALUES(?,?,?,?)',actor,kind,+closed,now)
       audit(actor,issuer,'admit',null,{kind,closed})
       if(kind==='participant'){
+        // Evaluate beta audience rules only after the admission record exists.
+        const cfg=getConfig(actor)
         if(closed){
-          betaTrial(actor,issuer,cfg,now)
           if(enabled(cfg,'founderProgram')&&enabled(cfg,'founderAuto')&&betaStats(cfg).founderRemaining>0)
             grantFounder(actor,issuer,cfg,now)
+          betaTrial(actor,issuer,getConfig(actor),now)
         }else if(enabled(cfg,'trialPro')&&cfg.beta.trialDays>0&&!tried(actor)&&!assignment(actor)){
           trial(actor,issuer,'PRO',now,now+cfg.beta.trialDays*day,'public')
         }
@@ -288,6 +290,20 @@ export function membership(db,clock,getConfig){
     return {tier,period,base,discount,total,currency:'RUB'}
   }
 
+  function stopRenewal(actor,issuer,now){
+    const prev=assignment(actor),status=effective(prev,now)
+    if(status.state==='CANCELLED')return
+    check(['ACTIVE','TRIAL'].includes(status.state)&&prev.endsAt!==null,409,'Нет подписки с конечным сроком.')
+    setPlan(actor,issuer,'cancel',{...prev,state:'CANCELLED'})
+  }
+  function cancel(actor){
+    return write(()=>{
+      const now=clock()
+      account(actor)
+      stopRenewal(actor,actor,now)
+      return current(actor,now)
+    })
+  }
   function admin(issuer,target,action,params={}){
     return write(()=>{
       check(account(issuer).admin,403,'Только для администратора.')
@@ -313,8 +329,7 @@ export function membership(db,clock,getConfig){
           break
         }
         case 'cancel':
-          check(['ACTIVE','TRIAL'].includes(status.state)&&prev.endsAt!==null,409,'Нет подписки с конечным сроком.')
-          set({state:'CANCELLED'})
+          stopRenewal(target,issuer,now)
           break
         case 'suspend':
           check(status.tier!=='FREE',409,'Подписка не активна.')
@@ -336,7 +351,7 @@ export function membership(db,clock,getConfig){
         }
         case 'founderGrant':
           grantFounder(target,issuer,cfg,now)
-          betaTrial(target,issuer,cfg,now)
+          betaTrial(target,issuer,getConfig(target),now)
           break
         case 'founderRevoke':
         case 'founderRestore':{
@@ -359,5 +374,5 @@ export function membership(db,clock,getConfig){
       return current(target,now)
     })
   }
-  return {admit,current,betaStats,founders,stats,admin,history,promos,quote,redeem,devices,activate,deactivate,touch,quota,consume}
+  return {admit,current,betaStats,founders,stats,admin,cancel,history,promos,quote,redeem,devices,activate,deactivate,touch,quota,consume}
 }

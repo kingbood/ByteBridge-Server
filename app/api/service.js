@@ -562,7 +562,8 @@ export async function handleRequest(req, env, user) {
     FROM subscriptions s LEFT JOIN members m ON m.id=s.seller
     WHERE s.subscriber=? AND (m.blocked=0 OR (s.seller='demo' AND ?=1))
     ORDER BY s.created DESC, s.seller`, id, +(!!env.BB_DEMO || !!env.BB_SHOW_DEMO));
-  const questions = await all(`SELECT id,lot,body,answer,created,(buyer=?) AS mine FROM questions
+  const badge=env.BB_PILOT&&env.BB_FOUNDER_BADGES?",(SELECT number FROM bb_founders WHERE actor=questions.buyer AND revokedAt IS NULL) AS buyerFounder":"";
+  const questions = await all(`SELECT id,lot,body,answer,created,(buyer=?) AS mine${badge} FROM questions
     WHERE buyer=? OR lot IN (SELECT id FROM lots WHERE seller=?) ORDER BY created DESC`, id, id, id);
   const activity = admin ? await all("SELECT * FROM activity ORDER BY created DESC LIMIT 100") : [];
   const orders = await all(
