@@ -3,7 +3,7 @@ import {hash,requireThat as check} from './ledger.mjs'
 import {configuration,resolveFlags} from './subscription-policy.mjs'
 import {testerPortal} from './tester-subscriptions.mjs'
 import {membership} from './membership.mjs'
-import {statistics} from './subscription-stats.mjs'
+import {statistics,monthly,setCosts} from './subscription-stats.mjs'
 
 const text=(s,n,min=0)=>{check(typeof s==='string'&&s.trim().length>=min&&s.length<=n,400,'Проверьте длину поля.');return s.trim()}
 export function subscriptions(store){
@@ -63,12 +63,15 @@ export function subscriptions(store){
   const c=ctl.current().config
   const sub=rights(actor)
   const additionalFounders=sub.features.includes('badges')?Object.fromEntries(all('SELECT actor,number FROM bb_founders WHERE revokedAt IS NULL AND actor IS NOT NULL').map(f=>[f.actor,f.number])):{}
-  const offer={month:service.quote(actor,'PRO','month').total,year:service.quote(actor,'PRO','year').total}
+  const offers=Object.fromEntries(['PRO','BUSINESS'].map(tier=>{
+   const month=service.quote(actor,tier,'month')
+   return [tier,{month:month.total,year:service.quote(actor,tier,'year').total,discount:month.discount}]
+  }))
   const feedback=sub.features.includes('feedback')?all(`SELECT id,kind,text,status,reply,createdAt FROM bb_feedback
    WHERE actor=? OR (kind='idea' AND status IN ('planned','development','done')) ORDER BY createdAt DESC LIMIT 100`,actor):[]
   const published=one("SELECT count(*) n FROM lots WHERE seller=? AND state='published'",actor).n
   return {...sub,devices:service.devices(actor),usage:{...service.quota(actor),listings:{used:published,limit:sub.features.includes('limitListings')?c.plans[sub.tier].listings:null}},
-   prices:c.prices,plans:sub.features.includes('planPage')?c.plans:null,offer,additionalFounders,feedback,founderMax:c.beta.founderMax,payments:false,businessApplication:c.businessApplication}
+   prices:c.prices,plans:sub.features.includes('planPage')?c.plans:null,offers,offer:offers.PRO,additionalFounders,feedback,founderMax:c.beta.founderMax,payments:false,businessApplication:c.businessApplication}
  }
  function actions(id,b){
   const {action,target,params={}}=b
@@ -79,6 +82,11 @@ export function subscriptions(store){
   if(action==='savePreset'){ctl.preset(id,b.name,b.config);return {ok:true}}
   if(action==='cancelSchedule'){ctl.cancel(id,b.id);return {ok:true}}
   if(action==='delegate'){ctl.delegate(id,target,b.enabled);return {ok:true}}
+  if(action==='costs'){
+   const before=monthly(db,clock),after=setCosts(db,clock,params)
+   ctl.audit(id,'costs',before,after)
+   return after
+  }
   if(action==='view'){
    const query=text(b.query||'',80)
    const users=all(`SELECT a.id,a.login,a.admin,m.name,m.blocked FROM accounts a JOIN members m ON m.id=a.id
@@ -89,7 +97,7 @@ export function subscriptions(store){
    return {...ctl.info(),owner:ctl.owner(id),users,
     person:person?{...person,...service.current(target),devices:service.devices(target),usage:service.quota(target),history:service.history(target)}:null,
     founders:service.founders(),stats:service.stats(),beta:service.betaStats(),promos:service.promos(),timeline:service.history(),
-    metrics:statistics(db,clock),payments:false,
+    metrics:statistics(db,clock),monthly:monthly(db,clock),payments:false,
     requests:all("SELECT id,contact,note,status,createdAt FROM bb_requests WHERE status NOT IN ('used','rejected') ORDER BY createdAt LIMIT 200"),
     feedback:all('SELECT id,actor,text,kind,createdAt,status,reply,(report IS NOT NULL) AS attached FROM bb_feedback ORDER BY createdAt DESC LIMIT 100')}
   }

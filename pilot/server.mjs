@@ -107,6 +107,8 @@ export function application(store,origin,installer=process.env.BB_SETUP){
         if(path==='/'||/^\/product\/[a-zA-Z0-9-]+\/?$/.test(path))return file(req,res,join(root,'pilot/dist','index.html'))
         if(['/client.js','/client.css'].includes(path))return file(req,res,join(root,'pilot/dist',path))
         if(path==='/public/manrope.ttf')return file(req,res,join(root,'public/manrope.ttf'))
+        if(/^\/fonts\/(?:Anton-Regular|PixelifySans|Oswald)\.ttf$/.test(path))
+          return file(req,res,join(root,'public',path.slice(1)))
         if(path==='/method.html'){
           if(guideHash)res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+` ; script-src ${guideHash}`)
           return file(req,res,guide)

@@ -67,6 +67,12 @@ test('Isolated pilot HTTP: owner, invitation, signed device, server controls, ex
  await req('admin',{action:'view'},'bb=moderator',403)
  await req('apply',{contact:'participant@example.test'})
  const view=await admin('view')
+ const costs={...view.monthly.costs,server:140000}
+ const params={month:view.monthly.month,version:0,costs}
+ await req('admin',{action:'costs',params},'bb=moderator',403)
+ assert.equal((await admin('costs',{params})).total,140000)
+ await admin('costs',{params},409)
+ assert.equal((await admin('view')).history.find(x=>x.action==='costs').following.total,140000)
  const {invite}=await admin('approve',{id:view.requests[0].id})
  assert.equal((await req('status')).used,0)
  const credentials={login:'participant',password:randomBytes(18).toString('hex'),terms:'beta-1',privacy:'beta-1'}
@@ -75,6 +81,10 @@ test('Isolated pilot HTTP: owner, invitation, signed device, server controls, ex
  const me=await req('me'),target=me.actor
  assert.equal(me.tier,'PRO');assert.equal(me.founder.number,1)
  assert.equal(me.offer.month,27930);assert.equal(me.offer.year,279300)
+ assert.equal(me.offers.PRO.discount,30);assert.equal(me.offers.BUSINESS.month,99000)
+ await admin('promoCreate',{params:{tier:'BUSINESS',discount:20,code:'BUSINESS20',expiresAt:now+86400000,maxUses:1}})
+ await req('redeem',{code:'BUSINESS20'})
+ assert.equal((await req('me')).offers.BUSINESS.month,79200)
  assert.equal(me.endsAt-now,90*86400000);assert.equal((await req('status')).remaining,99)
  await req('admin',{action:'grant',target,params:{tier:'BUSINESS',lifetime:true}},cookie,403)
  await req('feedback',{kind:'bug',text:'Отчёт',report:{test:1}},cookie,400)

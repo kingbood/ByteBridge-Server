@@ -1,6 +1,67 @@
 import {membership} from './membership.mjs'
 
 const day=86_400_000
+const participants=`WITH users AS (
+  SELECT a.id FROM accounts a LEFT JOIN bb_enrollments e ON e.actor=a.id
+  WHERE a.admin=0 AND (e.kind IS NULL OR e.kind='participant')
+)`
+
+// For both period and lifetime figures, use the settlement timestamp rather
+// than the date the order was initiated. A refunded order contributes nothing.
+function settledRevenue(db,now,start=0){
+  return db.prepare(participants+`, real AS (
+    SELECT o.* FROM bb_orders o JOIN users u ON u.id=o.actor
+    WHERE o.test=0 AND o.state='settled' AND o.amount>0 AND o.currency='RUB'
+    AND EXISTS (SELECT 1 FROM bb_payment_events e WHERE e.orderId=o.id AND e.kind='settled'
+      AND e.amount=o.amount AND e.provider!='local-test' AND e.created BETWEEN ? AND ?)
+    AND NOT EXISTS (SELECT 1 FROM bb_payment_events e WHERE e.orderId=o.id AND e.kind='refunded')
+  ) SELECT coalesce(sum(CASE WHEN kind IN ('subscription','renewal','change') THEN amount END),0) AS plans,
+    coalesce(sum(CASE WHEN kind='bump' THEN amount END),0) AS bumps,
+    coalesce(sum(CASE WHEN kind='promotion' THEN amount END),0) AS ads,
+    coalesce(sum(amount),0) AS total FROM real`).get(start,now)
+}
+
+const categories=['server','storage','domain','signing','services','other']
+const monthOf=now=>new Date(now).toISOString().slice(0,7)
+function ensureCosts(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS bb_monthly_costs(
+    month TEXT PRIMARY KEY, version INTEGER NOT NULL CHECK(version>0),
+    ${categories.map(k=>k+' INTEGER NOT NULL CHECK('+k+'>=0)').join(',')}
+  ) STRICT`)
+}
+export function monthly(db,clock=Date.now){
+  const now=clock(),month=monthOf(now)
+  ensureCosts(db)
+  const row=db.prepare('SELECT * FROM bb_monthly_costs WHERE month=?').get(month)
+  const costs=Object.fromEntries(categories.map(k=>[k,row?.[k]??0]))
+  const total=row?categories.reduce((sum,k)=>sum+costs[k],0):null
+  const revenue=settledRevenue(db,now,Date.parse(month+'-01T00:00:00Z')).total
+  return {month,revenue,total,costs,version:row?.version??0}
+}
+
+// Called in the same transaction as the authenticated administrative audit.
+// Both first write and subsequent edits require the observed revision.
+export function setCosts(db,clock,input){
+  const now=clock(),{month,costs,version}=input??{}
+  const conflict=()=>{throw Object.assign(Error('Месяц или расходы изменились. Обновите данные.'),{status:409})}
+  if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||
+    !Number.isSafeInteger(version)||version<0||version===Number.MAX_SAFE_INTEGER||
+    !costs||typeof costs!=='object'||Array.isArray(costs)||Object.keys(costs).length!==categories.length||
+    !categories.every(k=>Object.hasOwn(costs,k)&&Number.isSafeInteger(costs[k])&&costs[k]>=0)||
+    !Number.isSafeInteger(categories.reduce((sum,k)=>sum+costs[k],0)))
+    throw Object.assign(Error('Введите все шесть сумм в целых неотрицательных копейках.'),{status:400})
+  if(month!==monthOf(now))conflict()
+  ensureCosts(db)
+  const amounts=categories.map(k=>costs[k])
+  const updated=version===0
+    ?db.prepare(`INSERT INTO bb_monthly_costs(month,version,${categories.join(',')})
+      VALUES(?,1,?,?,?,?,?,?) ON CONFLICT(month) DO NOTHING`).run(month,...amounts)
+    :db.prepare(`UPDATE bb_monthly_costs SET version=version+1,${categories.map(k=>k+'=?').join(',')}
+      WHERE month=? AND version=?`).run(...amounts,month,version)
+  if(!updated.changes)conflict()
+  return monthly(db,()=>now)
+}
+
 // Keep aggregation on the pilot. Only counts, never report bodies, account
 // labels or device and session identifiers, leave this module.
 export function statistics(db,clock=Date.now){
@@ -8,10 +69,6 @@ export function statistics(db,clock=Date.now){
   const get=(sql,...args)=>db.prepare(sql).get(...args)
   const count=(sql,...args)=>get(sql,...args).n
   const table=name=>!!get("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",name)
-  const participants=`WITH users AS (
-    SELECT a.id FROM accounts a LEFT JOIN bb_enrollments e ON e.actor=a.id
-    WHERE a.admin=0 AND (e.kind IS NULL OR e.kind='participant')
-  )`
   const plans=membership(db,()=>now).stats()
   const activity=get(participants+`, active AS (
     SELECT x.actor,max(x.created) AS last,count(DISTINCT x.created / 86400000) AS days
@@ -86,15 +143,7 @@ export function statistics(db,clock=Date.now){
     'Паспорта заказов':count(participants+` SELECT count(*) n FROM order_passports p JOIN orders o ON o.id=p.orderId
       JOIN users u ON u.id=o.buyer JOIN lots l ON l.id=o.lot JOIN users s ON s.id=l.seller`)
   }
-  const revenue=get(participants+`, real AS (
-    SELECT o.* FROM bb_orders o JOIN users u ON u.id=o.actor
-    WHERE o.test=0 AND o.state='settled' AND o.amount>0 AND o.currency='RUB'
-    AND EXISTS (SELECT 1 FROM bb_payment_events e WHERE e.orderId=o.id AND e.kind='settled' AND e.amount=o.amount AND e.provider!='local-test')
-    AND NOT EXISTS (SELECT 1 FROM bb_payment_events e WHERE e.orderId=o.id AND e.kind='refunded')
-  ) SELECT coalesce(sum(CASE WHEN kind IN ('subscription','renewal','change') THEN amount END),0) AS plans,
-    coalesce(sum(CASE WHEN kind='bump' THEN amount END),0) AS bumps,
-    coalesce(sum(CASE WHEN kind='promotion' THEN amount END),0) AS ads,
-    coalesce(sum(amount),0) AS total FROM real`)
+  const revenue=settledRevenue(db,now)
   const monetization={
     'Пользователи FREE':plans.FREE,'Пользователи PRO':plans.PRO,'Пользователи BUSINESS':plans.BUSINESS,
     'Пробный период':plans.trial,'Действующие назначения':plans.active,

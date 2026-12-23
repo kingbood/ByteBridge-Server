@@ -38,7 +38,7 @@ const tier=(month,year,listings,photos,videos,bumps,discount,devices,staff,histo
 export function template(mode='closed'){
  invalid(modes.includes(mode),'Этап запуска')
  const release=mode==='release',closed=mode==='closed'||mode==='custom'
- const on=['promoCodes','planPage','freeBumps','badges','feedback','earlyAccess','founderProgram','testerLimits','trialBusiness']
+ const on=['promoCodes','planPage','freeBumps','badges','feedback','earlyAccess','founderProgram','testerLimits']
  if(closed)on.push('betaPro','founderAuto','freePromotion')
  else on.push('limitListings','trialPro','salePro','monthly','yearly')
  if(release)on.push('saleBusiness','paidBumps','paidPromotion','promotionDiscount','limitPhotos','limitVideos','testerOffers')
@@ -49,7 +49,6 @@ export function template(mode='closed'){
   return [key,{mode:access,audience:'founders',users:[],percent:0,experimental:false}]
  }))
  rules.feedback.mode='group'
- rules.trialBusiness.mode='off'
  rules.earlyAccess.mode='group'
  if(release){rules.paidBumps.mode='paid';rules.paidPromotion.mode='paid'}
  return {mode,registration:closed?'invite':'open',businessApplication:mode==='public',
@@ -247,7 +246,7 @@ export function configuration(db,clock){
  const info=()=>({...current(),flags,templates:Object.fromEntries(modes.map(m=>[m,presetForMode(m)])),
   presets:all('SELECT * FROM bb_presets ORDER BY name').map(r=>({...r,config:JSON.parse(r.config)})),
   schedule:all('SELECT id,at,status,actor,base FROM bb_schedule ORDER BY at DESC LIMIT 50'),
-  history:all('SELECT * FROM bb_controls ORDER BY id DESC LIMIT 100').map(r=>({...r,previous:JSON.parse(r.previous),following:JSON.parse(r.following)})),
+  history:all("SELECT * FROM bb_controls WHERE action!='view' ORDER BY id DESC LIMIT 100").map(r=>({...r,previous:JSON.parse(r.previous),following:JSON.parse(r.following)})),
   revisions:all('SELECT revision,actor,stamp FROM bb_revisions ORDER BY revision DESC LIMIT 100')})
  return {allowed,owner,delegate,audit,prepare,confirm,current,due,preset,cancel,info}
 }

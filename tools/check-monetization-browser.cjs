@@ -154,6 +154,27 @@ async function test(){
     await visible(text(guest,"#001"));
     await visible(text(guest,"279,30"));
     assert.equal((await status("closed")).used,1);
+    async function passports(size,light=false){
+      await guest.setViewportSize({width:size,height:800});
+      await guest.evaluate(light=>document.documentElement.classList.toggle("dark",!light),light);
+      const plans=guest.locator(".bb-sub-plans");
+      await plans.scrollIntoViewIfNeeded();
+      await guest.evaluate(async()=>{await document.fonts.ready});
+      assert.equal(await plans.locator(".passport-gloss").count(),3);
+      assert.equal(await plans.locator('[aria-current=true] .passport-hardware').innerText(),"PRO");
+      assert.equal(await plans.locator("s").count(),2);
+      assert.equal(await plans.locator(".passport-digital").first().innerText(),"Passport");
+      const result=await plans.evaluate(el=>({
+        fonts:document.fonts.check("60px Anton")&&document.fonts.check('30px "Pixelify Sans"'),
+        overflow:[...el.querySelectorAll(".bb-tariff,.passport-hardware,.scores strong,dl")].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className)
+      }));
+      assert.equal(result.fonts,true);
+      assert.deepEqual(result.overflow,[]);
+      assert.equal(await plans.locator(".scores strong").evaluateAll(items=>items.every(el=>el.clientHeight<=Math.ceil(parseFloat(getComputedStyle(el).lineHeight))+1)),true);
+      if(process.env.BB_SHOTS)await plans.screenshot({path:path.join(process.env.BB_SHOTS,"tariffs-"+size+(light?"-light":"")+".png")});
+    }
+    await passports(1366,true);
+    for(const size of [1366,920,320,375])await passports(size);
     await guest.setViewportSize({width:375,height:720});
     await width(guest,"member");
 
@@ -220,6 +241,11 @@ async function test(){
     await visible(text(guest,"279,30"));
     await choose("Аналитика");
     await visible(text(panel,"Аналитика развития ByteBridge"));
+    await panel.locator("summary").filter({hasText:"Расходы проекта"}).click();
+    await panel.getByLabel("Сервер",{exact:true}).fill("20.75");
+    await choose("Сохранить расходы");
+    await visible(text(panel.locator(".bm-cards"),"20,75"));
+    await active();
     await width(admin,"analytics-mobile");
 
     note("restricted administrator");

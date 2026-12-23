@@ -160,20 +160,31 @@ function CodeConfirmation({route,go,account}){
 }
 function PlanTable({data}){
   if(!enabled(data,"planPage")||!data.plans)return null;
-  return <section><h2>Тарифы ByteBridge</h2>
-    <div className="bb-sub-grid">{["FREE","PRO","BUSINESS"].map(name=>{
+  const tiers=["FREE","PRO","BUSINESS"].filter(name=>data.plans[name]);
+  return <section className="bb-sub-plans" aria-label="Тарифы ByteBridge"><h2>Тарифы ByteBridge</h2>
+    <div className="bb-sub-grid">{tiers.map((name,i)=>{
       const plan=data.plans[name];if(!plan)return null;
-      const price=name==="PRO"&&data.offer?data.offer:plan;
-      return <article className="bb-sub-panel" key={name}>
-        <h3>{name} {name===data.tier&&<small>Текущий</small>}</h3>
-        <strong>{formatPrice(price.month)} в месяц</strong>
-        <p>{formatPrice(price.year)} в год</p>
-        {price.month<plan.month&&<p>Базовая цена {formatPrice(plan.month)} в месяц</p>}
-        <dl>{[["Активные объявления",plan.listings],["Фотографии",plan.photos],["Видео",plan.videos],["Поднятия за месяц",plan.bumps],["Скидка на продвижение",plan.discount+"%"],["Устройства с проф. доступом",plan.devices],["Сотрудники с владельцем",plan.staff],["История в облаке, дней",plan.historyDays]].map(([label,n])=>
+      const price=data.offers?.[name]||(name==="PRO"&&data.offer?data.offer:plan);
+      const current=name===data.tier,discounted=price.month<plan.month||price.year<plan.year;
+      const caption=discounted?(name==="PRO"&&data.founder&&data.founder.discount===price.discount?"Скидка основателя":"Ваша скидка"):
+        {FREE:"Бесплатно и бессрочно",PRO:"Индивидуальный тариф",BUSINESS:"Тариф для команды"}[name];
+      return <article className="passport passport-gloss bb-tariff" key={name} aria-label={"Тариф "+name} aria-current={current||undefined}>
+        <div className="passport-topline"><span>BYTEBRIDGE / MEMBERSHIP</span>
+          <span className="sample">{current?"Текущий":String(i+1).padStart(2,"0")+" / "+String(tiers.length).padStart(2,"0")}</span></div>
+        <h3 className="passport-wordmark" aria-label={name}>
+          <span className="passport-hardware" aria-hidden="true">{name}</span>
+          <span className="passport-digital" aria-hidden="true">Passport</span>
+        </h3>
+        <div className="passid"><span>{caption}</span>{discounted&&price.discount>0&&<b>−{price.discount}%</b>}</div>
+        <div className="scores">{[["month","В месяц"],["year","В год"]].map(([key,title])=>
+          <div key={key}><small>{title}{price[key]<plan[key]&&<s aria-label={"Базовая цена "+formatPrice(plan[key])}>{formatPrice(plan[key])}</s>}</small>
+            <strong className={formatPrice(price[key]).length>9?"bb-large-price":undefined}>{formatPrice(price[key])}</strong>
+          </div>)}</div>
+        <dl>{[["Активные объявления",plan.listings],["Поднятия за месяц",plan.bumps],["Фото в объявлении",plan.photos],["Видео в объявлении",plan.videos],["Устройства с PRO",plan.devices],["Команда с владельцем",plan.staff],["Скидка на продвижение",plan.discount+"%"],["История в облаке, дней",plan.historyDays]].map(([label,n])=>
           <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}</dl>
       </article>
     })}</div>
-    <p>Здесь указаны условия тарифов. Часть функций ещё в разработке. Фактические возможности и квоты видны в профиле. Покупки и автоматические списания отключены.</p>
+    <p>В бете действуют квоты из профиля. Часть функций ещё в разработке. Покупки и автоматические списания отключены.</p>
   </section>;
 }
 

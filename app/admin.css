@@ -9,7 +9,9 @@
 .bm .bm-banner strong,.bm .bm-cards strong{display:block;font:800 21px/1.35 Manrope;letter-spacing:-.04em}
 .bm .bm-banner b{font-size:12px}
 .bm .bm-cards,.bm .bm-grid,.bm .bm-users{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:12px;align-items:start;margin:14px 0}
+.bm .bm-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
 .bm .bm-cards div{height:100%;padding:13px;border-left:3px solid var(--ad-blue);border-radius:0 10px 10px 0;background:var(--ad-bg)}
+@media(min-width:1420px){.bm .bm-cards{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .bm .bm-chips{margin:15px 0;gap:6px}
 .bm .bm-line{border-block-end:1px solid var(--ad-rule);padding:13px 0;justify-content:space-between}
 .bm .bm-line>:first-child{flex:1 1 200px;min-width:0}

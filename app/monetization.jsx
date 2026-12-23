@@ -185,9 +185,19 @@ function Feedback({items,run}){
   </form>
  </details>)}</>
 }
-function Stats({metrics}){
+function Expenses({monthly,run}){
+ const [costs,edit]=useState(monthly.costs)
+ const items={server:"Сервер",storage:"Хранилище",domain:"Домен",signing:"Подпись приложения",services:"Дополнительные сервисы",other:"Прочие расходы"}
+ return <details><summary>Расходы проекта · {monthly.month}</summary>
+  <p>Укажите фактические расходы за текущий месяц UTC в рублях. Отсутствие записи отображается прочерком.</p>
+  <div className="bm-grid">{entries(items).map(([k,label])=><Num key={k} money label={label} value={costs[k]} onChange={v=>edit({...costs,[k]:v})}/>)}</div>
+  <button onClick={()=>run("costs",{params:{month:monthly.month,version:monthly.version,costs}})}>Сохранить расходы</button>
+ </details>
+}
+function Stats({metrics,monthly,run}){
  return <><h2>Аналитика развития ByteBridge</h2>
   <p>Отображены только подтверждённые события. Прочерк означает, что измерений нет. Тестовые операции и бесплатные назначения исключены из выручки.</p>
+  <Expenses key={monthly.month+"-"+monthly.version} {...{monthly,run}}/>
   {entries({audience:"Аудитория",tester:"Тестер",market:"Маркетплейс",monetization:"Монетизация"}).map(([k,title])=>
    <details key={k} open={k==="audience"}><summary>{title}</summary>{entries(metrics[k]).map(([label,n])=>
     <div key={label} className="bm-line"><span>{label.replace(", коп.","")}</span><b>{n==null?"—":label.endsWith("коп.")?formatPrice(n):n}</b></div>)}</details>)}
@@ -212,7 +222,9 @@ function Review({preview,apply,close,flags}){
   <b>{modes[preview.config.mode]} · Затронуто аккаунтов {preview.affected}</b>
   <p>{preview.at?"Запланировано на "+dt(preview.at):"Вступит в силу после подтверждения."} Подписки и сроки, номера, постоянные скидки, данные и текущие проверки сохранятся. Списаний не будет.</p>
   <div className="bm-diff">{preview.changedValues.map(({field,from,to})=>
-   <div key={field} className="bm-line"><span>{label(field)}</span><small>{display(from,field)} → <b>{display(to,field)}</b></small></div>)}</div>
+   <div key={field} className="bm-line"><span>{label(field)}
+    {field.startsWith("flags.")&&flags.some(f=>!f.ready&&f.key===field.split(".")[1])&&<small>Только настройка на будущее. Функция останется недоступной.</small>}
+   </span><small>{display(from,field)} → <b>{display(to,field)}</b></small></div>)}</div>
   {!preview.changedValues.length&&<p>Изменений нет.</p>}
   <div className="bm-chips"><button onClick={close}>Назад</button>
    <button className="bm-primary" disabled={!preview.changedValues.length} onClick={apply}>{preview.at?"Подтвердить дату":"Подтвердить изменения"}</button></div>
@@ -260,7 +272,8 @@ export default function Monetization({accounts}){
  const check=()=>run("preview",{...source,revision,...(at?{at:Date.parse(at)}:{})})
  const select=id=>{go("accounts");changeQuery("");run("view",{target:id,query:""})}
  const list=flags.filter(f=>services.includes(f.key)?tab==="services":tab===f.group)
- const cards={"Пользователи":stats.total,"Основатели":beta.founders+" / "+beta.founderMax,"Подписки PRO и BUSINESS":stats.PRO+stats.BUSINESS,"Пробные периоды":stats.trial}
+ const cards={"Пользователи":stats.total,"Основатели":beta.founders+" / "+beta.founderMax,"Подписки PRO и BUSINESS":stats.PRO+stats.BUSINESS,"Пробные периоды":stats.trial,
+  "Выручка за месяц":formatPrice(data.monthly.revenue),"Расходы за месяц":data.monthly.total===null?"—":formatPrice(data.monthly.total)}
  const numbers=(part,fields,money=false)=><div className="bm-grid">{entries(fields).map(([k,label])=>
   <Num key={k} {...{money,label}} value={draft[part][k]} disabled={k==="founderMax"&&beta.founderSlotsUsed>0} onChange={v=>edit(c=>{c[part][k]=v})}/>)}</div>
  return <section ref={start} className="bm">
@@ -305,7 +318,7 @@ export default function Monetization({accounts}){
    {!!list.length&&<Rules {...{list,draft,edit}}/>}
    {tab==="founders"&&<Founders {...{data,run,select}}/>}
    {tab==="feedback"&&<Feedback items={data.feedback} run={run}/>}
-   {tab==="analytics"&&<Stats metrics={data.metrics}/>}
+   {tab==="analytics"&&<Stats metrics={data.metrics} monthly={data.monthly} run={run}/>}
    {tab==="history"&&<>
     <p>Восстановление создаёт новую версию. История сохраняется.</p>
     {data.revisions.map(r=><div key={r.revision} className="bm-line"><span>Версия {r.revision} · {dt(r.stamp)} · {r.actor||"Система"}</span>
