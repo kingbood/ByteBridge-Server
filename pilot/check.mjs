@@ -145,7 +145,12 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
   assert.equal(series.photo,pic)
   assert.equal((await fetch(origin+series.photos[1],{headers:{cookie:buyer}})).status,404)
   assert.equal((await fetch(origin+series.photos[1],{headers:{cookie:seller}})).status,200)
-  await action(seller,'edit',first,{photos:Array(11).fill(pic)},400)
+  // Closed beta has no commercial photo cap. The pilot still enforces its hard limit.
+  for(const size of [11,30]){
+    const updated=await action(seller,'edit',first,{photos:Array(size).fill(pic)})
+    assert.equal(updated.lots.find(l=>l.id===first).photos.length,size)
+  }
+  await action(seller,'edit',first,{photos:Array(31).fill(pic)},400)
   await action(seller,'edit',first,{photos:['/photos/other']},400)
   await action(seller,'edit',first,{photos:[pic],price:9999})
   await action(seller,'test',first,{},400)
