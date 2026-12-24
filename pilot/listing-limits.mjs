@@ -78,8 +78,8 @@ export function listingLimits({db,clock,ctl,rights}){
   }
   const photos=publish?unpackPhotos(row.photo).length:Array.isArray(b.photos)?b.photos.length:b.photo?1:0
   const videos=publish?JSON.parse(row.data).videos:b.videos
-  check(photos<=media.photos,409,'Достигнут лимит фотографий тарифа. Доступно '+media.photos+'.')
-  check(videos===undefined||Array.isArray(videos)&&videos.length<=media.videos,409,'Превышен лимит видео тарифа. Доступно '+media.videos+'.')
+  check(photos<=media.photos,409,'В объявление можно добавить до '+media.photos+' фото.')
+  check(videos===undefined||Array.isArray(videos)&&videos.length<=media.videos,409,'В объявление можно добавить до '+media.videos+' видео.')
  }
  return {usage,before,keep,due,discover}
 }

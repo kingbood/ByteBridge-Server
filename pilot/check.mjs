@@ -150,7 +150,7 @@ test('Two accounts, live checkpoints, signed passports, recheck, dispute and res
     const updated=await action(seller,'edit',first,{photos:Array(size).fill(pic)})
     assert.equal(updated.lots.find(l=>l.id===first).photos.length,size)
   }
-  await action(seller,'edit',first,{photos:Array(31).fill(pic)},400)
+  await action(seller,'edit',first,{photos:Array(31).fill(pic)},409)
   await action(seller,'edit',first,{photos:['/photos/other']},400)
   await action(seller,'edit',first,{photos:[pic],price:9999})
   await action(seller,'test',first,{},400)
