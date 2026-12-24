@@ -67,7 +67,7 @@ window.bbPages={
     }
     if(data.kind!==lot.cat)throw Error("Обновите страницу. Изменилась категория.")
     track(lot.id,data.job)
-    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.6.49","ByteBridge-"+data.ticket+".exe",onDownload)
+    handoff(action,"bytebridge://test/"+data.ticket,"/ByteBridge-Setup.exe?v=1.6.55","ByteBridge-"+data.ticket+".exe",onDownload)
   }
 }
 function Recovery({value}){
@@ -102,7 +102,12 @@ function Login(){
   const [policy,setPolicy]=useState({invite:true,registration:true})
   useEffect(()=>{request('/registration').then(setPolicy).catch(()=>{})},[])
   const [action,mode]=useState('login'),[busy,lock]=useState(false),[error,message]=useState(""),[code,save]=useState('')
-  useEffect(()=>{if(location.hash==="#register"&&policy.registration&&!policy.invite)mode("register")},[policy])
+  const [invitation]=useState(()=>/^#register\/([A-Za-z0-9_-]{24})$/.exec(location.hash)?.[1]||'')
+  useEffect(()=>{
+    // Keep an invitation out of HTTP requests, history and the signed-in URL.
+    if(invitation)history.replaceState(null,"",location.pathname)
+    if(policy.registration&&(invitation||location.hash==="#register"))mode("register")
+  },[policy,invitation])
   const signup=action==='register',reset=action==='reset',device=/^#bb-device(?:\/[A-Z0-9]{8})?$/.test(location.hash)
   return <main className="bb-login">
     <article>
@@ -125,7 +130,7 @@ function Login(){
         <label>Логин<input name="login" autoComplete="username" required pattern="[a-zA-Z0-9_]{3,30}" placeholder="Латиница, цифры и _"/></label>
         {reset&&<label>Резервный код<input name="recovery" type="password" autoComplete="off" required minLength={32} maxLength={32}/></label>}
         <label>{reset?"Новый пароль":"Пароль"}<input name="password" type="password" autoComplete={signup||reset?"new-password":"current-password"} required minLength={12} maxLength={160} placeholder="От 12 символов"/></label>
-        {signup&&<label>Одноразовое приглашение{policy.invite?"":" (по желанию)"}<input name="invite" type="password" autoComplete="off" required={policy.invite}/></label>}
+        {signup&&<label>Одноразовое приглашение{policy.invite?"":" (по желанию)"}<input name="invite" type="password" defaultValue={invitation} autoComplete="off" required={policy.invite}/></label>}
         <details className="bb-terms" open={error.includes("шестизначный")||undefined}><summary>Вход администратора</summary><OTP/></details>
         {signup&&<>
           <Policy notice={policy.notice}/>
